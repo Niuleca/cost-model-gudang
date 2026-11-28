@@ -406,6 +406,12 @@ export default function TenderPage() {
     for (const c of catatan) h.redFlags.push({ level: 'peringatan', kode: 'MASTER_DATA', pesan: c });
     for (const pesan of cekProduk()) h.redFlags.push({ level: 'peringatan', kode: 'PRODUK', pesan });
     setHasil(h); setCatatanMaster(catatan); if (pindahTab) keTab('Result'); setPesan(pindahTab ? null : 'Dihitung ulang — hasil terbaru ada di tab Result.'); if (!pindahTab) setTimeout(() => setPesan(null), 3000);
+    // Cost Model Warehouse: hasil hitung terbaru langsung disimpan ke tender (tanpa membuat versi baru) supaya daftar draft,
+    // Perbandingan harga & Excel daftar memakai angka yang sama dengan Result. "Simpan hasil sebagai versi baru" tetap manual.
+    if (simple && bisaEdit) {
+      const { error } = await sb.from('tenders').update({ hasil: h }).eq('id', t.id);
+      if (!error) setT(x => x && ({ ...x, hasil: h }));
+    }
   }
 
   /** Upload Excel: terapkan kolom tender & asumsi dari file, lalu hitung ulang dengan data master terbaru. */
@@ -525,6 +531,13 @@ export default function TenderPage() {
     setT(y => y && ({ ...y, asumsi: { ...y.asumsi, securityCleaningVsm: true, peranTetap: [...y.asumsi.peranTetap, ...tambah],
       costLines: y.asumsi.costLines.filter(c => !jasaOrang(c)) } })); setKotor(true);
   }, [simple, t?.id, bisaEdit, luasScVsm > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Cost Model Warehouse: saat tender dibuka, hitung ulang sekali dari input terbaru → hasil tersimpan selalu sama dengan isian
+  // (hasil lama / salinan duplikat tidak lagi muncul di daftar & Perbandingan harga)
+  const hitungAwal = useRef(false);
+  useEffect(() => {
+    if (!simple || !t || !bisaEdit || hitungAwal.current) return;
+    hitungAwal.current = true; void hitung(false);
+  }, [simple, t?.id, bisaEdit]); // eslint-disable-line react-hooks/exhaustive-deps
   // Simple CM: security & cleaning sudah di Manpower → baris jasa satpam / danru / cleaning di Lainnya dibuang & tidak direkomendasikan lagi
   useEffect(() => {
     if (!simple || !t || !bisaEdit || !t.asumsi.securityCleaningVsm) return;
