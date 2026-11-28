@@ -1,14 +1,15 @@
 'use client';
 import ExportButton from '@/components/ExportButton';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { Fragment, useEffect, useState } from 'react';
 import { supabaseBrowser } from '@/lib/supabase/client';
 import { rp, tanggal, INDUSTRI } from '@/lib/format';
 import { useProfile } from '@/lib/useProfile';
 import { STATUS, labelStatus, pillStatus } from '@/lib/status';
 
 import { STATUS_DRAFT as DRAFT } from '@/lib/status';
+import { namaDuplikat, duplikatTender } from '@/lib/duplikatTender';
 
 interface Baris { simpleCm?: boolean | null;
   id: string; kode: string | null; customer: string; kab_kota: string; provinsi: string; industri: string | null; status: string; versi: number; updated_at: string; created_at: string; pic: string | null;
@@ -35,11 +36,44 @@ export default function DaftarTender() {
   const [err, setErr] = useState<string | null>(null);
   const [fil, setFil] = useState({ q: '', status: '', industri: '', tahun: '', bagi: '' });
   const [draftSaja, setDraftSaja] = useState(false);
+  const router = useRouter();
+  const [pemilik, setPemilik] = useState<Record<string, string>>({});
+  // aksi per baris: duplikat (isi nama salinan) / hapus (konfirmasi ketik kode)
+  const [aksi, setAksi] = useState<{ id: string; jenis: 'dup' | 'hapus'; nama: string; ketik: string; sibuk: boolean; pesan: string | null } | null>(null);
   useEffect(() => { setDraftSaja(simple || new URLSearchParams(window.location.search).get('grup') === 'draft'); }, [simple]);
   useEffect(() => {
     supabaseBrowser().from('tenders').select('id, kode, customer, kab_kota, provinsi, industri, status, versi, updated_at, created_at, pic, hasil, created_by, contoh_publik, tender_akses(count), excel:asumsi->historis->ringkasan, simpleCm:asumsi->simpleCm').eq('jenis_tender', 'warehouse').order('updated_at', { ascending: false })
-      .then(({ data, error }: { data: Baris[] | null; error: { message: string } | null }) => { if (error) setErr(error.message); else setRows(data ?? []); });
+      .then(({ data, error }: { data: Baris[] | null; error: { message: string } | null }) => {
+        if (error) { setErr(error.message); return; }
+        setRows(data ?? []);
+        // nama pembuat (PIC bila kolom PIC kosong)
+        const ids = Array.from(new Set((data ?? []).map(x => x.created_by).filter(Boolean))) as string[];
+        if (ids.length) supabaseBrowser().from('profiles').select('id, full_name, email').in('id', ids)
+          .then(({ data: ps }: { data: { id: string; full_name: string | null; email: string | null }[] | null }) =>
+            setPemilik(Object.fromEntries((ps ?? []).map(p => [p.id, p.full_name || p.email || '']))));
+      });
   }, []);
+  const bolehHapus = (r: Baris) => !!profile && (profile.role === 'admin' || profile.role === 'manager' || (r.created_by === profile.id && DRAFT.includes(r.status)));
+  async function mulaiDup(r: Baris) {
+    setAksi({ id: r.id, jenis: 'dup', nama: '', ketik: '', sibuk: false, pesan: null });
+    const nama = await namaDuplikat(supabaseBrowser(), r.customer);
+    setAksi(x => x && x.id === r.id && x.jenis === 'dup' ? { ...x, nama } : x);
+  }
+  async function jalankan(r: Baris) {
+    if (!aksi) return;
+    setAksi({ ...aksi, sibuk: true, pesan: null });
+    const sb = supabaseBrowser();
+    if (aksi.jenis === 'dup') {
+      const h = await duplikatTender(sb, r.id, aksi.nama);
+      if (h.error || !h.id) { setAksi(x => x && { ...x, sibuk: false, pesan: h.error ?? 'Gagal menduplikat' }); return; }
+      router.push(urlTender({ id: h.id, simpleCm: r.simpleCm }));
+      return;
+    }
+    const { data, error } = await sb.from('tenders').delete().eq('id', r.id).select('id');
+    if (error) { setAksi(x => x && { ...x, sibuk: false, pesan: `Gagal menghapus: ${error.message}` }); return; }
+    if (!data?.length) { setAksi(x => x && { ...x, sibuk: false, pesan: 'Tidak terhapus — hanya pembuat tender (draft) atau admin yang bisa menghapus.' }); return; }
+    setRows(rs => rs.filter(x => x.id !== r.id)); setAksi(null);
+  }
 
   if (!loading && profile && !['admin', 'manager', 'solution_design', 'commercial', 'finance', 'penguji'].includes(profile.role)) {
     return (
@@ -80,24 +114,49 @@ export default function DaftarTender() {
       </div>
       <div className="tablewrap">
         <table>
-          <thead><tr><th>Kode</th><th>Customer</th><th>Industri</th><th>Lokasi</th><th>Status</th><th className="num">Biaya/bln</th><th className="num">GP komitmen</th><th>Red flag</th><th>Diubah</th></tr></thead>
+          <thead><tr><th>Kode</th><th>Customer</th><th>PIC</th><th>Industri</th><th>Lokasi</th><th>Status</th><th className="num">Biaya/bln</th><th className="num">GP komitmen</th><th>Red flag</th><th>Diubah</th><th>Aksi</th></tr></thead>
           <tbody>
-            {tampil.length === 0 && <tr><td colSpan={9} className="muted">Belum ada tender yang bisa Anda buka. Buat dari tombol Tender baru, atau minta rekan membagikan project-nya ke Anda.</td></tr>}
+            {tampil.length === 0 && <tr><td colSpan={11} className="muted">Belum ada tender yang bisa Anda buka. Buat dari tombol Tender baru, atau minta rekan membagikan project-nya ke Anda.</td></tr>}
             {tampil.map(r => {
               const kritis = r.hasil?.redFlags?.filter(f => f.level === 'kritis').length ?? 0;
               const gp = gpOf(r);
               const excel = !r.hasil && !!r.excel;
-              return (
-                <tr key={r.id}>
+              const ak = aksi?.id === r.id ? aksi : null;
+              return (<Fragment key={r.id}>
+                <tr>
                   <td><Link href={urlTender(r)}>{r.kode ?? r.id.slice(0, 8)}</Link>{(() => { const b = labelBagi(r, profile?.id); return <div><span className={`pill ${b.kelas}`} style={{ fontSize: 11 }}>{b.l}</span></div>; })()}</td>
-                  <td>{r.customer}{r.pic ? <div className="small muted">{r.pic}</div> : null}</td><td className="small">{r.industri ?? '—'}</td><td>{r.kab_kota}</td>
+                  <td>{r.customer}</td>
+                  <td className="small">{r.pic || (r.created_by ? pemilik[r.created_by] : '') || '—'}</td>
+                  <td className="small">{r.industri ?? '—'}</td><td>{r.kab_kota}</td>
                   <td><span className={`pill ${pillStatus(r.status)}`}>{labelStatus(r.status)}</span> <span className="small muted">v{r.versi}</span></td>
                   <td className="num">{rp(biayaOf(r))}</td>
                   <td className="num">{gp == null ? '—' : (gp * 100).toFixed(1) + '%'}</td>
                   <td>{excel ? <span className="pill info">data Excel</span> : r.hasil ? (kritis ? <span className="pill bad">{kritis} kritis</span> : <span className="pill ok">aman</span>) : '—'}</td>
                   <td className="small">{tanggal(r.updated_at)}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    <button type="button" className="ghost" style={{ padding: '3px 10px' }} onClick={() => mulaiDup(r)} title="Salin isian & hasil ke tender baru">Duplikat</button>{' '}
+                    {bolehHapus(r) && <button type="button" className="danger" style={{ padding: '3px 10px' }} onClick={() => setAksi({ id: r.id, jenis: 'hapus', nama: '', ketik: '', sibuk: false, pesan: null })}>Hapus</button>}
+                  </td>
                 </tr>
-              );
+                {ak && <tr className="baris-aksi"><td colSpan={11}>
+                  {ak.jenis === 'dup'
+                    ? <div className="row" style={{ alignItems: 'end', margin: 0 }}>
+                        <label className="f" style={{ margin: 0, minWidth: 260 }}>Nama customer untuk salinan {r.kode}
+                          <input value={ak.nama} placeholder="menyiapkan nama…" onChange={e => setAksi({ ...ak, nama: e.target.value })} autoComplete="off" /></label>
+                        <button disabled={ak.sibuk || !ak.nama.trim()} onClick={() => jalankan(r)}>{ak.sibuk ? 'Menyalin…' : 'Buat salinan'}</button>
+                        <button className="ghost" onClick={() => setAksi(null)}>Batal</button>
+                        <span className="small muted">Semua isian & hasil disalin · status Draft, versi 1 · akses berbagi tidak ikut.</span>
+                      </div>
+                    : <div className="row" style={{ alignItems: 'end', margin: 0 }}>
+                        <label className="f" style={{ margin: 0, minWidth: 260 }}>Hapus permanen {r.kode} ({r.customer})? Ketik <b>{r.kode ?? r.customer}</b>
+                          <input value={ak.ketik} onChange={e => setAksi({ ...ak, ketik: e.target.value })} autoComplete="off" /></label>
+                        <button className="danger" disabled={ak.sibuk || ak.ketik.trim() !== (r.kode ?? r.customer)} onClick={() => jalankan(r)}>{ak.sibuk ? 'Menghapus…' : 'Hapus permanen'}</button>
+                        <button className="ghost" onClick={() => setAksi(null)}>Batal</button>
+                        <span className="small muted">Versi hitung, quotation, log status & tugas implementasi ikut terhapus.</span>
+                      </div>}
+                  {ak.pesan && <p className="small error" role="alert" style={{ margin: '6px 0 0' }}>{ak.pesan}</p>}
+                </td></tr>}
+              </Fragment>);
             })}
           </tbody>
         </table>
