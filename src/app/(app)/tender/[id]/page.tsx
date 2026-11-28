@@ -280,6 +280,8 @@ export default function TenderPage() {
     const sisaPt = pt0.filter(r => !(r.roleName === 'Admin Inbound-Outbound' && Number(r.qty) === 1 && !(r.alat ?? []).length));
     if (sisaPt.length !== pt0.length) { row.asumsi.peranTetap = sisaPt; disesuaikan = true; }
     riwayat.current = { lalu: [], depan: [], terakhir: 0 };
+    // tender Cost Model Warehouse yang dibuka dari link lama /tender/… (perbandingan, dashboard, riwayat, dll) → pindah ke menu Cost Model Warehouse
+    if (row.asumsi?.simpleCm && !simple && typeof window !== 'undefined') { window.location.replace(`/simple/${row.id}${window.location.search}`); return; }
     setT(row); if (disesuaikan) setKotor(true); setProds((p.data ?? []) as Prod[]); setItems((it.data ?? []) as Item[]); setTarif((tf.data ?? []) as Tarif[]);
     setJabatan(((jb.data ?? []) as Jab[]).map(j => j.role_name));
     if (row.hasil) setHasil(row.hasil as HasilTender);
@@ -389,7 +391,8 @@ export default function TenderPage() {
   const [simpanOto, setSimpanOto] = useState(false);
   useEffect(() => {
     if (!kotor || !t || !profile || !bisaEdit) return;
-    const id = setTimeout(async () => { setSimpanOto(true); await simpan(); setSimpanOto(false); }, 2500);
+    // Cost Model Warehouse: setelah tersimpan, hasil langsung dihitung ulang & disimpan → draft, perbandingan dll ikut ter-update
+    const id = setTimeout(async () => { setSimpanOto(true); const ok = await simpan(); setSimpanOto(false); if (ok && simple) void hitung(false, true); }, 2500);
     return () => clearTimeout(id);
   }, [kotor, t]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -398,14 +401,15 @@ export default function TenderPage() {
     return () => window.removeEventListener('beforeunload', f);
   }, []);
 
-  async function hitung(pindahTab = true) {
+  async function hitung(pindahTab = true, diam = false) {
     if (!t) return;
-    setPesan('Menghitung…');
+    if (!diam) setPesan('Menghitung…');
     const { master, catatan } = await muatMaster(sb, t);
     const h = hitungTender(keInput(t), master);
     for (const c of catatan) h.redFlags.push({ level: 'peringatan', kode: 'MASTER_DATA', pesan: c });
     for (const pesan of cekProduk()) h.redFlags.push({ level: 'peringatan', kode: 'PRODUK', pesan });
-    setHasil(h); setCatatanMaster(catatan); if (pindahTab) keTab('Result'); setPesan(pindahTab ? null : 'Dihitung ulang — hasil terbaru ada di tab Result.'); if (!pindahTab) setTimeout(() => setPesan(null), 3000);
+    setHasil(h); setCatatanMaster(catatan); if (pindahTab) keTab('Result');
+    if (!diam) { setPesan(pindahTab ? null : 'Dihitung ulang — hasil terbaru ada di tab Result.'); if (!pindahTab) setTimeout(() => setPesan(null), 3000); }
     // Cost Model Warehouse: hasil hitung terbaru langsung disimpan ke tender (tanpa membuat versi baru) supaya daftar draft,
     // Perbandingan harga & Excel daftar memakai angka yang sama dengan Result. "Simpan hasil sebagai versi baru" tetap manual.
     if (simple && bisaEdit) {
@@ -536,7 +540,7 @@ export default function TenderPage() {
   const hitungAwal = useRef(false);
   useEffect(() => {
     if (!simple || !t || !bisaEdit || hitungAwal.current) return;
-    hitungAwal.current = true; void hitung(false);
+    hitungAwal.current = true; void hitung(false, true);
   }, [simple, t?.id, bisaEdit]); // eslint-disable-line react-hooks/exhaustive-deps
   // Simple CM: security & cleaning sudah di Manpower → baris jasa satpam / danru / cleaning di Lainnya dibuang & tidak direkomendasikan lagi
   useEffect(() => {
