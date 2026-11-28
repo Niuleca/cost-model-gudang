@@ -11,7 +11,7 @@ interface Ov {
   skema: string; status: string; created_at: string; durasi_kontrak_bulan: number; jumlah_shift: number;
   biaya_bulan: number | null; pendapatan_bulan: number | null; gp_persen: number | null; headcount: number | null; luas_m2: number | null;
   posisi_palet: number | null; tarif_storage: number | null; uom_storage: string | null; tarif_handling_in: number | null;
-  tarif_handling_out: number | null; uom_handling: string | null;
+  tarif_handling_out: number | null; uom_handling: string | null; uom_handling_out: string | null; simple_cm: boolean | null;
 }
 
 const median = (xs: number[]) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
@@ -31,7 +31,7 @@ export default function Perbandingan() {
   const pembanding = useMemo(() => rows.filter(r => r.id !== acuan
     && (!f.industri || r.industri === f.industri) && (!f.provinsi || r.provinsi === f.provinsi) && (!f.tipe || r.tipe_gudang === f.tipe)
     && (!f.hasil || (f.hasil === 'menang' ? MENANG.includes(r.status) : f.hasil === 'kalah' ? KALAH.includes(r.status) : true))
-    && (!ref || (r.uom_storage === ref.uom_storage && r.uom_handling === ref.uom_handling))), [rows, acuan, f, ref]);
+    && (!ref || (r.uom_storage === ref.uom_storage && r.uom_handling === ref.uom_handling && (r.uom_handling_out ?? r.uom_handling) === (ref.uom_handling_out ?? ref.uom_handling)))), [rows, acuan, f, ref]);
 
   const biayaM2 = (r: Ov) => r.biaya_bulan && r.luas_m2 ? Number(r.biaya_bulan) / Number(r.luas_m2) : null;
   const med = {
@@ -57,7 +57,7 @@ export default function Perbandingan() {
             { key: 'status', label: 'Status' }, { key: 'jumlah_shift', label: 'Shift', type: 'number' }, { key: 'luas_m2', label: 'Luas (m²)', type: 'number' },
             { key: 'headcount', label: 'Headcount', type: 'number' }, { key: 'tarif_storage', label: 'Tarif storage', type: 'number' }, { key: 'uom_storage', label: 'UoM storage' },
             { key: 'tarif_handling_in', label: 'Tarif handling in', type: 'number' }, { key: 'tarif_handling_out', label: 'Tarif handling out', type: 'number' },
-            { key: 'uom_handling', label: 'UoM handling' }, { key: 'biaya_m2', label: 'Biaya per m² per bulan', type: 'number' }, { key: 'gp_persen', label: 'GP', type: 'percent' }]} /></div>
+            { key: 'uom_handling', label: 'UoM handling in' }, { key: 'uom_handling_out', label: 'UoM handling out' }, { key: 'biaya_m2', label: 'Biaya per m² per bulan', type: 'number' }, { key: 'gp_persen', label: 'GP', type: 'percent' }]} /></div>
       <div className="card">
         <div className="grid3">
           <label className="f" htmlFor="acuan">Tender acuan
@@ -95,13 +95,13 @@ export default function Perbandingan() {
 function Baris({ r, acuan, biayaM2 }: { r: Ov; acuan?: boolean; biayaM2: (r: Ov) => number | null }) {
   return (
     <tr style={acuan ? { background: 'var(--input)' } : undefined}>
-      <td><Link href={`/tender/${r.id}`}>{r.kode}</Link>{acuan && <span className="pill info" style={{ marginLeft: 6 }}>acuan</span>}<div className="small muted">{r.customer}</div></td>
+      <td><Link href={`/${r.simple_cm ? 'simple' : 'tender'}/${r.id}`}>{r.kode}</Link>{acuan && <span className="pill info" style={{ marginLeft: 6 }}>acuan</span>}<div className="small muted">{r.customer}</div></td>
       <td className="small">{r.industri ?? '—'}</td><td className="small">{r.kab_kota}</td>
       <td><span className={`pill ${pillStatus(r.status)}`}>{labelStatus(r.status)}</span></td>
       <td className="num">{r.jumlah_shift}</td><td className="num">{angka(r.luas_m2)}</td><td className="num">{r.headcount ?? '—'}</td>
       <td className="num">{rp(r.tarif_storage)}<div className="small muted">/{r.uom_storage ?? '-'}</div></td>
       <td className="num">{rp(r.tarif_handling_in)}<div className="small muted">/{r.uom_handling ?? '-'}</div></td>
-      <td className="num">{rp(r.tarif_handling_out)}</td><td className="num">{rp(biayaM2(r))}</td><td className="num">{persen(r.gp_persen)}</td>
+      <td className="num">{rp(r.tarif_handling_out)}<div className="small muted">/{r.uom_handling_out ?? r.uom_handling ?? '-'}</div></td><td className="num">{rp(biayaM2(r))}</td><td className="num">{persen(r.gp_persen)}</td>
       <td className="small">{tanggal(r.created_at)}</td>
     </tr>
   );
