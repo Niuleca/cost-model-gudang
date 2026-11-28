@@ -110,7 +110,17 @@ export function MatriksKategori({ h, nilai, onUbah, tenderId, setara, onSetara }
         <thead><tr><th>Kategori</th><th className="num">Biaya/bln</th>{kol.map(b => <th key={b} className="num">{BUCKET_LABEL[b]}</th>)}<th className="num">Total</th><th>Sumber</th>{lihatDasar && <th>Dasar default (simulasi)</th>}</tr></thead>
         <tbody>{mx.map(r => {
           const o = isi(r.kelompok);
-          const nilaiSel = (b: Bucket) => (hs && (b === 'handling_in' || b === 'handling_out')) ? (r.porsi[b] ?? 0) : o ? (o[b] ?? 0) : (r.porsi[b] ?? 0);
+          // setara per palet: porsi handling (in + out) dari isian terbaru dibagi menurut volume in : out — tidak memakai hasil hitung lama
+          // (dulu storage dari isian baru tapi in/out dari hasil lama → total bisa 137.5%)
+          const nilaiSel = (b: Bucket) => {
+            const hd = b === 'handling_in' || b === 'handling_out';
+            if (hs && hd) {
+              if (!o) return r.porsi[b] ?? 0;
+              const tot = (o.handling_in ?? 0) + (o.handling_out ?? 0);
+              return b === 'handling_in' ? tot * hs.porsiIn : tot * (1 - hs.porsiIn);
+            }
+            return o ? (o[b] ?? 0) : (r.porsi[b] ?? 0);
+          };
           const jml = kol.reduce((a, b) => a + nilaiSel(b), 0);
           const salah = Math.abs(jml - 1) > 0.0005;
           return <tr key={r.kelompok} className={r.override ? 'baris-ubah' : undefined}>
