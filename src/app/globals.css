@@ -1337,3 +1337,8 @@ td.td-isian { background: #fffaf0; }
 .sc-total > div.utama .sc-tarif b small { font-size: 11px; font-weight: 400; opacity: .85; margin-left: 2px; }
 .sc-total > div.utama .sc-tarif > div > small { grid-column: 1 / -1; font-size: 10.5px; color: rgba(255,255,255,.75); }
 .sc-total > div.utama .sc-tarif-ket { font-size: 10.5px; color: rgba(255,255,255,.7); }
+/* Summary cost & tarif (gabungan): rate card & cost allocation di bawah donut, sisanya di bawah tabel kategori */
+.sc-kanan { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sc-kanan > .card, .sc-slot-bawah > .card, .sc-slot-bawah > section { margin: 0; box-shadow: none; }
+.sc-kanan > .card { padding: 12px; }
+.sc-slot-bawah { display: grid; gap: 12px; margin-top: 14px; min-width: 0; }
