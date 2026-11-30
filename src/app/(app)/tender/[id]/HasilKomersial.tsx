@@ -181,7 +181,7 @@ export default function HasilKomersial({ h, marginManual, onMargin, kurs, onKurs
       </>}
 
       {tBawah && <>
-      {rk && <div className="grid2 rk-grafik">
+      {rk && potong !== 'bawah' && <div className="grid2 rk-grafik">
         <Grafik judul="Biaya vs harga per layanan" keterangan="per bulan" kategori={h.rateCard.map(r => BUCKET_LABEL[r.bucket])}
           seri={[{ nama: 'Biaya/bln', nilai: h.rateCard.map(r => r.biayaBulan) }, { nama: 'Harga/bln', nilai: h.rateCard.map(r => r.hargaBulan) }]}
           jenis="kolom" pilihan={['kolom', 'batang']} fmt={rp} fmtSumbu={ringkasRp} />

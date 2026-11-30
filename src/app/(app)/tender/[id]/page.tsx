@@ -930,7 +930,7 @@ export default function TenderPage() {
         uomRateCard={a.uomRateCard ?? {}} onUomRateCard={uomRateCard => setA({ uomRateCard })} hariTarif={a.hariTarifHarian} onHariTarif={hariTarifHarian => setA({ hariTarifHarian })} uomManual={a.uomManual ?? {}} onUomManual={uomManual => setA({ uomManual })} onBukaAlokasi={() => bukaRincian('Cost Allocation')}
         layananJual={a.layananJual ?? {}} onLayananJual={layananJual => setA({ layananJual })} tambahan={a.tarifTambahan ?? []} onTambahan={tarifTambahan => setA({ tarifTambahan })}
         basisTarif={a.basisTarif} onBasisTarif={basisTarif => setA({ basisTarif })} />);
-  const panelSummaryCost = (slotDonut?: React.ReactNode, slotTarif?: React.ReactNode, slotBawah?: React.ReactNode) => {
+  const panelSummaryCost = (slot: { atas?: React.ReactNode; kiri?: React.ReactNode; donut?: React.ReactNode; bawah?: React.ReactNode } = {}) => {
     if (!hasil) return <div className="card"><p>Belum dihitung.</p><div className="row"><button onClick={() => hitung(false)}>Hitung sekarang</button></div></div>;
     const rows = hasil.biaya.map(b => ({ ...b, kat: katBaris(b) }));
     const total = hasil.totalBiayaBulan, tot = total || 1;
@@ -954,8 +954,9 @@ export default function TenderPage() {
           <span className="small muted">Urut dari biaya terbesar · klik nama kategori untuk tampil / sembunyikan rincian · <b>Revisi</b> membuka pop-up ubah harga</span></div>
         <div className="row" style={{ margin: 0 }}>
           <button type="button" className="ghost sc-revisi" onClick={() => setBukaKat(semuaBuka ? {} : Object.fromEntries(kats.map(k => [k.c.k, true])))}>{semuaBuka ? '▴ Tutup semua rincian' : '▾ Buka semua rincian'}</button>
-          <button type="button" className="ghost sc-revisi" onClick={() => hitung(false)}>Hitung ulang</button></div>
+          </div>
       </div>
+      {slot.atas && <div className="sc-slot-atas">{slot.atas}</div>}
       <div className="sc-atas">
         <div className="sc-total">
           <div className="utama"><span>Total biaya / bulan</span><b>{rp(total)}</b>
@@ -969,13 +970,13 @@ export default function TenderPage() {
           <div><span>Total biaya / tahun</span><b>{rp(total * 12)}</b></div>
           {isi[0] && <div><span>Biaya terbesar</span><b>{isi[0].c.l} · {pct(isi[0].sub)}</b></div>}
           {isi[1] && <div><span>Terbesar ke-2</span><b>{isi[1].c.l} · {pct(isi[1].sub)}</b></div>}
+          {slot.kiri}
         </div>
         <div className="sc-kanan">
           <Grafik judul="Komposisi biaya per kategori" keterangan="per bulan" kategori={isi.map(k => k.c.l)} seri={[{ nama: 'Biaya/bln', nilai: isi.map(k => k.sub) }]}
             jenis="donut" pilihan={['donut', 'pie', 'batang', 'kolom', 'combo']} fmt={rp} fmtSumbu={ringkasRp} warnaPerKategori tinggi={210} />
-          {slotDonut}</div>
+          {slot.donut}</div>
       </div>
-      {slotTarif && <div className="sc-bagian"><h3 className="sc-judul">Tarif & margin per layanan</h3><div className="sc-slot">{slotTarif}</div></div>}
       <div className="sc-bagian"><h3 className="sc-judul">Biaya per kategori</h3></div>
       <div className="tablewrap"><table className="sc-tabel">
         <colgroup><col style={{ width: '33%' }} /><col style={{ width: '25%' }} /><col style={{ width: '13%' }} /><col style={{ width: '13%' }} /><col style={{ width: '16%' }} /></colgroup>
@@ -1003,7 +1004,7 @@ export default function TenderPage() {
         })}
           <tr className="pd-sub"><td colSpan={2}><b>Total</b></td><td className="num out">{rp(total)}</td><td className="num out">{rp(total * 12)}</td><td><b>100%</b></td></tr>
         </tbody></table></div>
-      {slotBawah && <div className="sc-bagian"><h3 className="sc-judul">Hasil hitung & simulasi</h3><div className="sc-slot-bawah">{slotBawah}</div></div>}
+      {slot.bawah && <div className="sc-bagian"><h3 className="sc-judul">Simulasi & red flag</h3><div className="sc-slot-bawah">{slot.bawah}</div></div>}
     </div>;
   };
   const bukaRincianBiaya = (k: string) => {
@@ -1203,7 +1204,7 @@ export default function TenderPage() {
 
       {tab === TAB_EXCEL && a.historis && <HistorisPanel h={a.historis} nama={(t.kode ?? t.customer).replace(/[^\w]+/g, '_')} />}
 
-      {simple && langkah === '4.1' && panelSummaryCost(hasilPanelUntuk('4.1-alokasi'), hasilPanelUntuk('4.1-rate'), hasilPanelUntuk('4.1-bawah'))}
+      {simple && langkah === '4.1' && panelSummaryCost({ atas: hasilPanelUntuk('4.1-hero'), kiri: hasilPanelUntuk('4.1-alokasi'), donut: hasilPanelUntuk('4.1-rate'), bawah: hasilPanelUntuk('4.1-bawah') })}
       <div className={modalBuka ? 'sc-lapis' : 'wiz-mati'} onMouseDown={e => { if (modalBuka && e.target === e.currentTarget) tutupModal(); }}>
       <div className={modalBuka ? 'sc-modal' : 'wiz-mati'} role={modalBuka ? 'dialog' : undefined} aria-modal={modalBuka || undefined} aria-label={modalBuka ? `Revisi ${judulModal}` : undefined}>
       {modalBuka && <div className="sc-modal-kepala">
@@ -1700,7 +1701,7 @@ function HasilPanel({ langkah, onBukaKategori, ekstraManpower, drill = false, be
   const komersialProps = { hariTarif, onHariTarif, h, marginManual, onMargin, kurs, onKurs, kontrakBulan, pajak, onPajak, uomRateCard, onUomRateCard, uomManual, onUomManual, layananJual, onLayananJual, tambahan, onTambahan, basisTarif, onBasisTarif, onBukaKategori };
   return (
     <>
-      {(!langkah || langkah === '4.1-bawah') && (() => {
+      {(!langkah || langkah === '4.1-hero') && (() => {
         const s0 = h.simulasi[0];
         const sell = s0?.pendapatanBulan ?? 0, cost = h.totalBiayaBulan, profit = s0?.gp ?? sell - cost;
         const kpi: [string, string, string?, boolean?][] = [
@@ -1746,20 +1747,16 @@ function HasilPanel({ langkah, onBukaKategori, ekstraManpower, drill = false, be
         </section>;
       })()}
       {langkah === '4.1-alokasi' && h.rateCard.length > 0 && (() => {
+        // porsi biaya per layanan (cost allocation) — kotak seperti total biaya, di kolom kiri di bawah "Terbesar ke-2"
         const totA = h.rateCard.reduce((x, r) => x + r.biayaBulan, 0) || 1;
-        const ubah = h.alokasiLayanan?.matriks?.filter(r => r.override).length ?? 0;
-        // ringkas (di bawah donut Summary cost): judul + bar proporsi + angka per layanan, tanpa donut kedua
-        return <div className="ca-ringkas">
-          <div className="ca-kepala"><div><b>Cost allocation</b> <span className="small muted">· pembagian biaya ke layanan · {ubah ? `${ubah} kategori diubah manual` : 'default simulasi (cost-to-serve)'}</span></div>
-            {h.alokasiLayanan && <button type="button" className="ghost sc-revisi" onClick={onBukaAlokasi}>Atur cost allocation</button>}</div>
-          <div className="ca-bar" role="img" aria-label={h.rateCard.map(r => `${BUCKET_LABEL[r.bucket]} ${persen(r.biayaBulan / totA)}`).join(', ')}>
-            {h.rateCard.map((r, i) => <i key={r.bucket} style={{ width: `${r.biayaBulan / totA * 100}%`, background: warnaKe(i) }} title={`${BUCKET_LABEL[r.bucket]} · ${rp(r.biayaBulan)}/bln`} />)}</div>
-          <div className="ca-angka">{h.rateCard.map((r, i) => <div key={r.bucket} className="ca-item">
-            <i style={{ background: warnaKe(i) }} /><span>{BUCKET_LABEL[r.bucket]}</span>
-            <b>{persen(r.biayaBulan / totA)}</b><span className="small muted">{rp(r.biayaBulan)}/bln</span></div>)}</div>
-        </div>;
+        return <>{h.rateCard.map((r, i) => <div key={r.bucket} className="sc-alokasi">
+          <span><i style={{ background: warnaKe(i) }} />{BUCKET_LABEL[r.bucket]} · porsi biaya</span>
+          <b>{persen(r.biayaBulan / totA)} <small>{rp(r.biayaBulan)}/bln</small></b></div>)}</>;
       })()}
       {langkah === '4.1-rate' && <HasilKomersial bagian="tarif" ringkas potong="atas" {...komersialProps} />}
+      {langkah === '4.1-rate' && h.alokasiLayanan && <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', margin: 0 }}>
+        <span className="small muted">Cost allocation: {h.alokasiLayanan.matriks?.filter(r => r.override).length ? `${h.alokasiLayanan.matriks.filter(r => r.override).length} kategori diubah manual` : 'default simulasi (cost-to-serve)'}</span>
+        <button type="button" onClick={onBukaAlokasi}>Atur cost allocation</button></div>}
       {langkah === '4.1-bawah' && <HasilKomersial bagian="tarif" ringkas potong="bawah" {...komersialProps} />}
       {langkah === '4.2' && <HasilKomersial bagian="kurs" {...komersialProps} />}
       {langkah === '4.3' && <HasilKomersial bagian="capex" ringkas {...komersialProps} />}

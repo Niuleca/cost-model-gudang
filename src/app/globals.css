@@ -1358,3 +1358,15 @@ td.td-isian { background: #fffaf0; }
 .ca-ringkas .ca-item { padding: 6px 10px; }
 .sc-slot-bawah .hasil-hero-kepala h2 { display: none; }
 .sc-slot-bawah .hasil-hero { padding: 0; border: 0; background: transparent; }
+/* Summary cost & tarif v2: hasil hitung + tombol di atas; porsi layanan di kolom kiri; rate card & margin di bawah donut */
+.sc-slot-atas { margin: 4px 0 14px; }
+.sc-slot-atas > .hasil-hero { padding: 0; border: 0; background: transparent; margin: 0; }
+.sc-slot-atas .hasil-hero-kepala h2 { font-size: 15px; }
+.sc-total > div.sc-alokasi span { display: flex; align-items: center; gap: 6px; }
+.sc-total > div.sc-alokasi span i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; flex: none; }
+.sc-total > div.sc-alokasi b small { font-size: 11px; font-weight: 400; opacity: .8; margin-left: 4px; }
+.sc-kanan > .card { padding: 0; }
+.sc-kanan > .card > .sc-kepala h2 { font-size: 14px; }
+.sc-kanan .rk-tabel { font-size: 12.5px; }
+.sc-kanan .rk-tabel select { min-width: 120px !important; max-width: 170px; }
+.sc-kanan .rk-grafik { display: none; }
