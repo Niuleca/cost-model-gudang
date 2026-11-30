@@ -1342,3 +1342,19 @@ td.td-isian { background: #fffaf0; }
 .sc-kanan > .card, .sc-slot-bawah > .card, .sc-slot-bawah > section { margin: 0; box-shadow: none; }
 .sc-kanan > .card { padding: 12px; }
 .sc-slot-bawah { display: grid; gap: 12px; margin-top: 14px; min-width: 0; }
+/* Summary cost & tarif: bagian-bagian berurutan dengan judul kecil, tanpa kartu di dalam kartu */
+.sc-bagian { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); min-width: 0; }
+.sc-bagian:has(> .sc-judul:only-child) { margin-bottom: 6px; }
+.sc-judul { margin: 0 0 10px; font-size: 14px; font-weight: 700; color: var(--res-ink); letter-spacing: .01em; }
+.sc-slot > .card, .sc-slot-bawah > .card, .sc-slot-bawah > section, .sc-kanan > .card { border: 0; padding: 0; margin: 0; background: transparent; box-shadow: none; }
+.sc-slot > .card > .sc-kepala h2, .sc-slot-bawah > .card > .sc-kepala h2 { display: none; }
+.sc-slot-bawah { display: grid; gap: 20px; }
+.sc-slot-bawah > .card + .card, .sc-slot-bawah > section + .card { padding-top: 14px; border-top: 1px dashed var(--line); }
+.ca-ringkas { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--res-line); border-radius: 12px; background: var(--res); }
+.ca-kepala { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ca-bar { display: flex; height: 10px; border-radius: 6px; overflow: hidden; gap: 2px; background: var(--surface); }
+.ca-bar i { display: block; height: 100%; min-width: 2px; }
+.ca-ringkas .ca-angka { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.ca-ringkas .ca-item { padding: 6px 10px; }
+.sc-slot-bawah .hasil-hero-kepala h2 { display: none; }
+.sc-slot-bawah .hasil-hero { padding: 0; border: 0; background: transparent; }
