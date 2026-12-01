@@ -1,5 +1,6 @@
 import './globals.css';
 import NumberInputFix from '@/components/NumberInputFix';
+import { SKRIP_TEMA } from '@/lib/tema';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
@@ -12,8 +13,9 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="id">
+    <html lang="id" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: SKRIP_TEMA }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <meta name="theme-color" content="#ffffff" />

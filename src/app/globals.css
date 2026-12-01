@@ -96,7 +96,7 @@ button, .btn {
   font: 500 14px var(--body); border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink);
   padding: 8px 16px; border-radius: 8px; cursor: pointer; transition: background .12s, border-color .12s; justify-content: center; text-decoration: none; display: inline-flex; gap: 6px; align-items: center;
 }
-button:hover:not(:disabled), .btn:hover { background: #000; }
+button:hover:not(:disabled), .btn:hover { background: var(--accent-hover, #000); }
 button.ghost, .btn.ghost { background: var(--white); color: var(--ink); border-color: var(--line-strong); }
 button.ghost:hover:not(:disabled), .btn.ghost:hover { background: var(--g100); border-color: var(--g400); }
 button.danger { background: var(--white); color: var(--bad); border-color: #e3c4c0; }
@@ -271,6 +271,7 @@ tr[style*="var(--link)"] { background: var(--res-strong) !important; }
 .legend-hasil i { width: 14px; height: 14px; border-radius: 3px; background: var(--res-strong); border: 1px solid var(--res-line); display: inline-block; }
 .bahasa-pilih { display: inline-flex; align-items: center; gap: 4px; align-self: center; margin-right: 6px; }
 .bahasa-pilih select { min-width: 0; width: auto; padding: 4px 6px; font-size: 12px; border-radius: 8px; }
+@media (min-width: 1401px) and (max-width: 1500px) { .topnav .ddbtn { padding-left: 8px; padding-right: 8px; } }
 .xl-prev table { font-size: 12px; }
 .xl-prev td, .xl-prev th { white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; padding: 4px 8px; height: auto; }
 .xl-prev td:first-child, .xl-prev th:first-child { position: sticky; left: 0; background: var(--surface-2); z-index: 1; }
@@ -784,6 +785,7 @@ a { color: var(--rak); }
 .bahasa-pilih { margin-right: 2px; flex: none; }
 .bahasa-pilih select { width: auto; padding: 4px 22px 4px 8px; font-size: 12px; }
 .bahasa-pilih select[aria-label='Satuan panjang'] { max-width: 64px; }
+.tema-pilih select { max-width: 72px; padding-left: 7px; padding-right: 18px; }
 .ddlabel { display: inline-block; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .ddmenu { z-index: 70; }
 @media (max-width: 1240px) { .brand-oleh { display: none; } .ddbtn { padding-left: 8px; padding-right: 8px; } .ddlabel { max-width: 150px; } }
@@ -1415,3 +1417,27 @@ td.td-isian { background: #fffaf0; }
 .sc-slot-atas .hasil-hero-kepala > div:first-child { flex: 1 1 auto; min-width: 0; }
 .sc-slot-atas .hasil-hero-kepala > .hasil-aksi { flex: none; }
 @media (max-width: 760px) { .sc-slot-atas .hasil-hero-kepala { flex-wrap: wrap; } }
+
+/* ===== Tema: Leca (hitam + oranye) & LX Pantos (merah CI) — default "Umum" = :root ===== */
+:root[data-tema="leca"] {
+  --bg: #f4f2f0; --ink: #141414; --line: #e2dcd6; --line-strong: #c9bfb6;
+  --accent: #f26b1d; --accent-ink: #ffffff; --floor: #141414;
+  --res: #fff2e8; --res-strong: #ffe1cc; --res-ink: #141414; --res-line: #f5c29c;
+  --link-ink: #c4520f; --accent-hover: #d85a12;
+}
+:root[data-tema="leca"] .topbar { background: #141414; color: #fff; border-bottom: 2px solid #f26b1d; }
+:root[data-tema="leca"] .topbar .ddbtn { color: #bdb5ae; }
+:root[data-tema="leca"] .topbar .ddbtn:hover, :root[data-tema="leca"] .topbar .dd.open .ddbtn { color: #fff; }
+:root[data-tema="leca"] .topbar .ddbtn.on { color: #fff; border-bottom-color: #f26b1d; }
+:root[data-tema="leca"] .brand-oleh { color: #bdb5ae; border-left-color: #3a3a3a; }
+:root[data-tema="leca"] .burger-app span { background: #fff; }
+
+:root[data-tema="lx"] {
+  --bg: #f5f1f1; --muted: #756762; --line: #e3dbda; --line-strong: #d8cecc;
+  --accent: #aa2d2a; --accent-ink: #ffffff; --floor: #2b2322;
+  --res: #f8f3f3; --res-strong: #ebe5e5; --res-ink: #982b2f; --res-line: #d8cecc;
+  --link-ink: #aa2d2a; --accent-hover: #753146;
+}
+:root[data-tema="lx"] .topbar { background: #fff; border-bottom: 3px solid #aa2d2a; }
+:root[data-tema="lx"] .topbar .ddbtn.on { color: #aa2d2a; border-bottom-color: #aa2d2a; }
+:root[data-tema="lx"] .brand-nama { color: #aa2d2a; }

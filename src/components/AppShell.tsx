@@ -11,6 +11,7 @@ import { PRICE_PAGES } from '@/lib/masterTabs';
 import { KATEGORI_BISNIS } from '@/lib/kategoriBisnis';
 import { BAHASA, useBahasa, type Bahasa } from '@/lib/i18n';
 import { useBrandingSaya } from './BrandingProfil';
+import { TEMA, useTema, type Tema } from '@/lib/tema';
 
 type Item = { href: string; label: string; roles: AppRole[] | 'semua'; pisah?: boolean; grup?: string; segera?: boolean; /** menu 2 kolom: kolom tempat item ini */ kolom?: string };
 /** Penguji boleh membuat & membuka project miliknya sendiri (dan yang dibagikan ke mereka). */
@@ -91,6 +92,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => { setBuka(null); setLaci(false); }, [path]);
   // Menu HP: panel geser (laci) dengan akordeon per menu
   const [laci, setLaci] = useState(false);
+  const [tema, setTema] = useTema();
   const [grupLaci, setGrupLaci] = useState<string | null>(null);
   useEffect(() => {
     document.body.classList.toggle('laci-buka', laci);
@@ -199,6 +201,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <label className="bahasa-pilih" title={t('Bahasa')}><span aria-hidden="true">🌐</span>
             <select aria-label={t('Bahasa')} value={bahasa} onChange={e => setBahasa(e.target.value as Bahasa)}>
               {BAHASA.map(b => <option key={b.v} value={b.v} title={b.l}>{b.short}</option>)}</select></label>
+          <label className="bahasa-pilih tema-pilih" title={`${t('Tema')}: ${TEMA.find(x => x.v === tema)?.l ?? ''}`}>
+            <select aria-label={t('Tema')} value={tema} onChange={e => setTema(e.target.value as Tema)}>
+              {TEMA.map(x => <option key={x.v} value={x.v} title={x.l}>{x.short}</option>)}</select></label>
           <PilihSatuanPanjang className="bahasa-pilih" />
           {Dropdown({ id: 'akun', kanan: true, item: profile && profile.status && profile.status !== 'aktif' ? [] : AKUN,
             label: `${profile?.full_name || profile?.email?.split('@')[0] || '…'}${profile ? ` · ${profile.is_master ? 'Super Admin' : ROLE_LABEL[profile.role]}` : ''}${nPending ? ` (${nPending})` : ''}` })}
@@ -232,6 +237,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <label><span>{t('Bahasa')}</span>
                 <select aria-label={t('Bahasa')} value={bahasa} onChange={e => setBahasa(e.target.value as Bahasa)}>
                   {BAHASA.map(b => <option key={b.v} value={b.v}>{b.l}</option>)}</select></label>
+              <label><span>{t('Tema')}</span>
+                <select aria-label={t('Tema')} value={tema} onChange={e => setTema(e.target.value as Tema)}>
+                  {TEMA.map(x => <option key={x.v} value={x.v}>{x.l}</option>)}</select></label>
               <div className="laci-satuan-wadah"><span>{t('Satuan panjang')}</span><PilihSatuanPanjang className="laci-satuan" /></div>
             </div>
             <div className="laci-akun">
