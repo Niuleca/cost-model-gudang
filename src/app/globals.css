@@ -1385,3 +1385,8 @@ td.td-isian { background: #fffaf0; }
 .rk-tabel tr.rk-op td { background: var(--surface); }
 .rk-tabel tr.rk-gp td { border-top: 1px solid var(--line); }
 .rk-tabel b.neg { color: var(--bad, #b91c1c); }
+/* rate card ringkas: kolom rapat sesuai isi, semua terlihat */
+.sc-kanan .rk-tabel th.k-jual, .sc-kanan .rk-tabel td.out { width: 1%; }
+.sc-kanan .rk-tabel select { max-width: 190px; width: auto; }
+.sc-kanan .rk-tabel th, .sc-kanan .rk-tabel td { padding: 4px 5px; }
+.sc-kanan .rk-tabel td:first-child { white-space: nowrap; }
