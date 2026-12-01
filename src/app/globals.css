@@ -1276,7 +1276,7 @@ td.td-isian { background: #fffaf0; }
 .rk-atur > summary { cursor: pointer; padding: 6px 10px; font-size: 13px; font-weight: 600; }
 .rk-atur[open] > summary { border-bottom: 1px solid var(--line); }
 .rk-atur-isi { display: grid; gap: 10px; padding: 10px; }
-.rk-tabel .k-ppn { display: none; }
+.rk-tabel .k-ppn, .rk-tabel .k-bln, .rk-tabel .k-harga { display: none; }
 .rk-grafik { align-items: start; }
 .gf-pie.samping .gf-legenda-pie { max-width: 440px; }
 .rk-tabel td.td-isian .small.muted, .rk-tabel td.td-isian > div.small.muted { display: none; }
@@ -1395,3 +1395,23 @@ td.td-isian { background: #fffaf0; }
 .rk-roundup input { width: auto !important; min-width: 0 !important; }
 .sc-kanan .rk-tabel select { max-width: 150px; }
 .sc-kanan .tablewrap { overflow-x: auto; }
+
+/* Pengaturan pajak + ceklis Roundup tarif dalam satu bar */
+.rk-atur-baris { position: relative; }
+.rk-atur-baris > .rk-roundup { position: absolute; top: 5px; right: 10px; margin: 0; background: var(--surface-2); padding-left: 8px; }
+.rk-atur-baris > .rk-atur > summary { padding-right: 130px; }
+/* Summary cost & tarif v3 (layout mockup): KPI gelap di atas, Selling price + Luas + Manpower gelap di kiri */
+.sc-total > div.sc-gelap { background: var(--res-ink); border-color: var(--res-ink); }
+.sc-total > div.sc-gelap span, .sc-total > div.sc-gelap b { color: #fff; }
+.sc-total > div.sc-gelap b { font-size: 18px; }
+.sc-total > div.utama .sc-tarif { margin-top: 6px; border-top: 0; padding-top: 0; }
+.sc-slot-atas .kpis-hasil { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 900px) { .sc-slot-atas .kpis-hasil { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sc-slot-atas .kpis-hasil .kpi b { font-size: 19px; }
+.sc-slot-atas .hasil-hero-kepala { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.sc-slot-atas .hasil-aksi { margin: 0 !important; }
+.rk-atur-baris:not(:has(.rk-roundup)) > .rk-atur > summary { padding-right: 10px; }
+.sc-slot-atas .hasil-hero-kepala { flex-wrap: nowrap; }
+.sc-slot-atas .hasil-hero-kepala > div:first-child { flex: 1 1 auto; min-width: 0; }
+.sc-slot-atas .hasil-hero-kepala > .hasil-aksi { flex: none; }
+@media (max-width: 760px) { .sc-slot-atas .hasil-hero-kepala { flex-wrap: wrap; } }

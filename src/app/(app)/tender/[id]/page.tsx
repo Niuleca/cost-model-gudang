@@ -961,7 +961,7 @@ export default function TenderPage() {
       {slot.atas && <div className="sc-slot-atas">{slot.atas}</div>}
       <div className="sc-atas">
         <div className="sc-total">
-          <div className="utama"><span>Total biaya / bulan</span><b>{rp(total)}</b>
+          <div className="utama"><span>{slot.atas ? 'Selling price' : 'Total biaya / bulan'}</span>{!slot.atas && <b>{rp(total)}</b>}
             {/* tarif jual per unit (sudah termasuk margin, excl. PPN) per layanan — sama dengan 4.1 Tarif per layanan */}
             {(hasil.rateCard ?? []).filter(r => r.tarifPerUnit > 0).length > 0 && <div className="sc-tarif">
               {(hasil.rateCard ?? []).filter(r => r.tarifPerUnit > 0).map(r => <div key={r.bucket}>
@@ -969,9 +969,14 @@ export default function TenderPage() {
                 <b>{rp(r.tarifPerUnit)}<small>/{r.uom}</small></b>
                 <small>GP {persen(r.gpPersen ?? 0)} · biaya {rp(r.biayaPerUnit)}</small></div>)}
               <small className="sc-tarif-ket">tarif per unit sudah termasuk margin · excl. PPN</small></div>}</div>
-          <div><span>Total biaya / tahun</span><b>{rp(total * 12)}</b></div>
-          {isi[0] && <div><span>Biaya terbesar</span><b>{isi[0].c.l} · {pct(isi[0].sub)}</b></div>}
-          {isi[1] && <div><span>Terbesar ke-2</span><b>{isi[1].c.l} · {pct(isi[1].sub)}</b></div>}
+          {slot.atas ? <>
+            <div className="sc-gelap"><span>Luas gudang</span><b>{angka(hasil.space?.totalM2 ?? 0)} m²</b></div>
+            <div className="sc-gelap"><span>Jumlah manpower</span><b>{hasil.totalHeadcount ?? 0} orang</b></div>
+          </> : <>
+            <div><span>Total biaya / tahun</span><b>{rp(total * 12)}</b></div>
+            {isi[0] && <div><span>Biaya terbesar</span><b>{isi[0].c.l} · {pct(isi[0].sub)}</b></div>}
+            {isi[1] && <div><span>Terbesar ke-2</span><b>{isi[1].c.l} · {pct(isi[1].sub)}</b></div>}
+          </>}
           {slot.kiri}
         </div>
         <div className="sc-kanan">
@@ -1706,9 +1711,15 @@ function HasilPanel({ langkah, onBukaKategori, ekstraManpower, drill = false, be
       {(!langkah || langkah === '4.1-hero') && (() => {
         const s0 = h.simulasi[0];
         const sell = s0?.pendapatanBulan ?? 0, cost = h.totalBiayaBulan, profit = s0?.gp ?? sell - cost;
-        const kpi: [string, string, string?, boolean?][] = [
-          // gabungan Summary cost: cost per bulan sudah ada di kotak Total biaya → tidak diulang
-          ...(langkah === '4.1-hero' ? [] : [['Cost per bulan', rp(cost), `per tahun ${rp(cost * 12)}`] as [string, string, string]]),
+        const kpi: [string, string, string?, boolean?][] = langkah === '4.1-hero' ? [
+          // Summary cost & tarif: 5 angka utama
+          ['Cost / month', rp(cost), `${angka(h.rateCard.length)} layanan · sebelum margin`, true],
+          ['Selling / month', rp(sell), 'bersih setelah PPh', true],
+          ['Profit / month', rp(profit), `margin ${persen(s0?.gpPersen)}`, true],
+          ['Annual cost', rp(cost * 12), '12 bulan', true],
+          ['Annual revenue', rp(sell * 12), `profit ${rp(profit * 12)}/thn`, true],
+        ] : [
+          ['Cost per bulan', rp(cost), `per tahun ${rp(cost * 12)}`],
           ['Selling per bulan', rp(sell), `per tahun ${rp(sell * 12)} · bersih setelah PPh`, true],
           ['Profit per bulan', rp(profit), `per tahun ${rp(profit * 12)}`, true],
           ['Margin (GP%)', persen(s0?.gpPersen), 'atas volume komitmen', true],

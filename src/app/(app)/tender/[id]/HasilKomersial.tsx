@@ -115,14 +115,16 @@ export default function HasilKomersial({ h, marginManual, onMargin, kurs, onKurs
       {rk ? <>
         <div className="sc-kepala"><h2 style={{ margin: 0 }}>Rate card & margin</h2>
           </div>
-        <details className="rk-atur"><summary>Pengaturan pajak, layanan dijual & dasar volume
-          <span className="small muted"> · PPh {pajak.pph} · PPN {pajak.ppn} {Math.round(pajak.ppnPersen * 1000) / 10}% · basis {btR.pakaiMgv ? 'MGV' : btR.basis}</span></summary>
-          <div className="rk-atur-isi">{pengaturan}</div></details>
-      </> : <><h2>Rate card & margin</h2>{pengaturan}</>}
-      {onRoundupTarif && <label className="small rk-roundup"><input type="checkbox" checked={!!roundupTarif} onChange={e => onRoundupTarif(e.target.checked)} />
-        {' '}Roundup tarif</label>}
+        <div className="rk-atur-baris">
+          <details className="rk-atur"><summary>Pengaturan pajak, layanan dijual & dasar volume
+            <span className="small muted"> · PPh {pajak.pph} · PPN {pajak.ppn} {Math.round(pajak.ppnPersen * 1000) / 10}% · basis {btR.pakaiMgv ? 'MGV' : btR.basis}</span></summary>
+            <div className="rk-atur-isi">{pengaturan}</div></details>
+          {onRoundupTarif && <label className="small rk-roundup"><input type="checkbox" checked={!!roundupTarif} onChange={e => onRoundupTarif(e.target.checked)} />Roundup tarif</label>}
+        </div>
+      </> : <><h2>Rate card & margin</h2>{pengaturan}
+        {onRoundupTarif && <label className="small rk-roundup"><input type="checkbox" checked={!!roundupTarif} onChange={e => onRoundupTarif(e.target.checked)} />Roundup tarif</label>}</>}
       <div className="tablewrap"><table className={rk ? 'rk-tabel' : undefined}>
-        <thead><tr><th>Layanan</th><th className="th-isian">{rk ? 'UoM' : 'Satuan tarif / UoM'}</th><th className="num">{rk ? 'MGV' : `Volume ${h.rateCard[0]?.basisVolume ?? 'komitmen'}`}</th><th className="num">{rk ? 'Monthly revenue' : 'Biaya/bln'}</th><th className="num k-unit" title="Biaya per unit sebelum margin (GP) & pajak = Biaya/bln ÷ volume">{rk ? 'Buying' : <>Biaya/unit<br /><span className="small muted">sebelum margin</span></>}</th><th className="num th-isian">{rk ? 'Margin' : 'GP% (isian)'}</th><th className="num k-harga">{rk ? 'Monthly cost' : 'Harga/bln'}</th><th className="num k-jual">{rk ? 'Selling' : 'Tarif excl. PPN'}</th><th className="num k-ppn">PPN</th><th className="num k-incl">Tarif incl. PPN</th></tr></thead>
+        <thead><tr><th>Layanan</th><th className="th-isian">{rk ? 'UoM' : 'Satuan tarif / UoM'}</th><th className="num">{rk ? 'MGV' : `Volume ${h.rateCard[0]?.basisVolume ?? 'komitmen'}`}</th><th className="num k-bln">Biaya/bln</th><th className="num k-unit" title="Biaya per unit sebelum margin (GP) & pajak = Biaya/bln ÷ volume">{rk ? 'Buying' : <>Biaya/unit<br /><span className="small muted">sebelum margin</span></>}</th><th className="num th-isian">{rk ? 'Margin' : 'GP% (isian)'}</th><th className="num k-harga">Harga/bln</th><th className="num k-jual">{rk ? 'Selling' : 'Tarif excl. PPN'}</th><th className="num k-ppn">PPN</th><th className="num k-incl">Tarif incl. PPN</th></tr></thead>
         <tbody>
           {h.rateCard.map(r => {
             const b = r.bucket as Bucket, v = marginManual[b];
@@ -162,26 +164,30 @@ export default function HasilKomersial({ h, marginManual, onMargin, kurs, onKurs
                   {onHariTarif ? <InputDesimal aria-label="Hari per bulan tarif harian" min={1} max={31} value={hariTarif ?? 30} style={{ width: 56, minWidth: 56, textAlign: 'right' }}
                     onChange={e => { const n = Number(e.target.value); onHariTarif(n > 0 ? n : undefined); }} /> : <b>{hariTarif ?? 30}</b>}<span className="muted">hari</span></div>}</td>
               <td className="num">{angka(r.volumeKomitmen)}</td>
-              <td className="num">{rp(rk ? r.hargaBulan : r.biayaBulan)}</td><td className="num k-unit">{rp(r.biayaPerUnit)}</td>
+              <td className="num k-bln">{rp(r.biayaBulan)}</td><td className="num k-unit">{rp(r.biayaPerUnit)}</td>
               <td className="num td-isian"><InputDesimal aria-label={`Margin ${BUCKET_LABEL[r.bucket]}`} step="0.1" value={v == null ? '' : Math.round(v * 1000) / 10}
                 placeholder={(Math.round((r.gpDefault ?? 0) * 1000) / 10).toString()} onChange={e => setM(b, e.target.value)} style={{ width: 80, minWidth: 80, textAlign: 'right' }} /> %
                 {v == null && <div className="small muted">default</div>}</td>
-              <td className="num k-harga">{rp(rk ? r.biayaBulan : r.hargaBulan)}</td>
+              <td className="num k-harga">{rp(r.hargaBulan)}</td>
               <td className={`num${pajak.ppn === 'exclude' ? ' out' : ''}`}>{rp(r.tarifPerUnit)}</td>
               <td className="num k-ppn">{rp(r.ppnPerUnit ?? 0)}</td>
               <td className={`num k-incl${pajak.ppn === 'include' ? ' out' : ''}`}>{rp(r.tarifInclPpn ?? r.tarifPerUnit)}</td></tr>;
           })}
-          {onTambahan && <BarisTambahan h={h} nilai={tambahan ?? []} onUbah={onTambahan} ppnInclude={pajak.ppn === 'include'} tukar={rk} />}
-          {mt && rk && <tr className="pd-sub"><td colSpan={3}><b>{tambahan?.length ? 'Total layanan utama' : 'Total (gabungan semua layanan)'}</b></td><td className="num"><b>{rp(mt.hargaBulan)}</b></td><td className="k-unit"></td>
-            <td className="num"><b>{persen(mt.gpPersen ?? 0)}</b></td><td className="num k-harga"><b>{rp(mt.biayaBulan)}</b></td><td></td></tr>}
+          {onTambahan && <BarisTambahan h={h} nilai={tambahan ?? []} onUbah={onTambahan} ppnInclude={pajak.ppn === 'include'} />}
           {mt && rk && (() => {
-            // Margin − OP = gross profit (persen dari harga sebelum PPh); OP default 8%, bisa diubah
+            // ringkas: kolom tampil = Layanan · UoM · MGV · Buying · Margin · Selling — total revenue & cost ditulis dengan label
             const op = opPersen ?? 0.08, mg = mt.gpPersen ?? 0, hg = mt.hargaSebelumPph || mt.hargaBulan || 0;
             return <>
-              <tr className="rk-op"><td colSpan={3}>OP <span className="small muted">(dipotong dari margin)</span></td><td className="num">−{rp(hg * op || 0)}</td><td className="k-unit"></td>
-                <td className="num">{onOpPersen ? <><InputDesimal aria-label="OP persen" step="0.1" value={Math.round(op * 1000) / 10} onChange={e => { const v = Number(e.target.value); if (Number.isFinite(v)) onOpPersen(v / 100); }} style={{ width: 64, minWidth: 64, textAlign: 'right' }} /> %</> : persen(op)}</td><td colSpan={2}></td></tr>
-              <tr className="pd-sub rk-gp"><td colSpan={3}><b>Gross profit</b> <span className="small muted">= margin {persen(mg)} − OP {persen(op)}</span></td><td className="num"><b>{rp(hg * (mg - op) || 0)}</b></td><td className="k-unit"></td>
-                <td className="num"><b className={mg - op < 0 ? 'neg' : undefined}>{persen(mg - op)}</b></td><td colSpan={2} className="small muted">per bulan</td></tr>
+              <tr className="pd-sub"><td colSpan={2}><b>{tambahan?.length ? 'Total layanan utama' : 'Total (gabungan semua layanan)'}</b></td>
+                <td colSpan={2} className="num"><span className="small muted">Revenue </span><b>{rp(mt.hargaBulan)}</b></td>
+                <td className="num"><b>{persen(mg)}</b></td>
+                <td className="num"><span className="small muted">Cost </span><b>{rp(mt.biayaBulan)}</b></td></tr>
+              <tr className="rk-op"><td colSpan={2}>OP <span className="small muted">(dipotong dari margin)</span></td>
+                <td colSpan={2} className="num">−{rp(hg * op || 0)}</td>
+                <td className="num">{onOpPersen ? <><InputDesimal aria-label="OP persen" step="0.1" value={Math.round(op * 1000) / 10} onChange={e => { const v = Number(e.target.value); if (Number.isFinite(v)) onOpPersen(v / 100); }} style={{ width: 54, minWidth: 54, textAlign: 'right' }} /> %</> : persen(op)}</td><td></td></tr>
+              <tr className="pd-sub rk-gp"><td colSpan={2}><b>Gross profit</b> <span className="small muted">= margin {persen(mg)} − OP {persen(op)}</span></td>
+                <td colSpan={2} className="num"><b>{rp(hg * (mg - op) || 0)}</b></td>
+                <td className="num"><b className={mg - op < 0 ? 'neg' : undefined}>{persen(mg - op)}</b></td><td className="small muted">per bulan</td></tr>
             </>;
           })()}
           {mt && !rk && <tr className="pd-sub"><td colSpan={3}><b>{tambahan?.length ? 'Total layanan utama' : 'Total (gabungan semua layanan)'}</b></td><td className="num"><b>{rp(mt.biayaBulan)}</b></td><td></td>

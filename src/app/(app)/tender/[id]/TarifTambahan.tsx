@@ -102,7 +102,7 @@ export function BarisTambahan({ h, nilai, onUbah, ppnInclude, tukar = false }: {
           <td><PilihSatuan nilai={x.satuan} set={v => ubah(x.id, { satuan: v })} /></td>
           <td className="num"><InputDesimal aria-label="Estimasi volume per bulan" value={x.volumeBulan ?? ''} placeholder="est. vol" onChange={e => ubah(x.id, { volumeBulan: num(e.target.value) })} {...inp(80)} /></td>
           {/* tukar (rate card ringkas): kolom ke-4 = monthly revenue, kolom harga = monthly cost */}
-          <td className="num">{tukar ? (c && c.pendapatanBulan > 0 ? rp(c.pendapatanBulan) : '—') : (c && c.biayaBulan > 0 ? rp(c.biayaBulan) : '—')}</td>
+          <td className="num k-bln">{tukar ? (c && c.pendapatanBulan > 0 ? rp(c.pendapatanBulan) : '—') : (c && c.biayaBulan > 0 ? rp(c.biayaBulan) : '—')}</td>
           <td className="num k-unit">{c ? rp(c.biayaPerUnit) : '…'}</td>
           <td className="num">{c?.tarifDiubah ? <>{c.biayaPerUnit > 0 ? persen(c.gpDipakai) : '—'}<div className="dasar-def">dari tarif</div></> : <>
             <InputDesimal aria-label="GP tarif tambahan" step="0.1" value={x.gp == null ? '' : Math.round(x.gp * 1000) / 10}
