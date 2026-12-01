@@ -4,8 +4,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-/** Palet kategori (urutan tetap, divalidasi colorblind-safe). Teks tetap memakai warna tinta, bukan warna seri. */
-export const PALET_GRAFIK = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'];
+/** Palet kategori (urutan tetap, divalidasi colorblind-safe). Teks tetap memakai warna tinta, bukan warna seri.
+ *  Warna seri ikut tema (lihat --gf1..--gf8 di globals.css); dipakai lewat style, bukan atribut, agar var() selalu jalan. */
+export const PALET_GRAFIK = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'].map((w, i) => `var(--gf${i + 1}, ${w})`);
 const ABU = '#a3a3a3';
 const TINTA = '#1f1f1f', TINTA2 = '#6b6b6b', GARIS_GRID = '#ececec', GARIS_SUMBU = '#cfcfcf';
 /** Warna kategori ke-i: 7 pertama berwarna, sisanya abu (dilipat ke "Lainnya" di pie). */
@@ -166,8 +167,8 @@ function Kanvas({ kategori, seri, jenis, fmt = v => ringkas(v), fmtSumbu, tinggi
       <div className="gf-plot" style={{ width: d, height: d }} onMouseLeave={() => setHover(null)}>
         <svg width={d} height={d} viewBox={`0 0 ${d} ${d}`} role="img" aria-label={`${judul}: ${isi.map(x => `${x.k} ${Math.round((x.v / (tot || 1)) * 100)}%`).join(', ')}`}>
           {irisan.length === 1
-            ? <circle cx={d / 2} cy={d / 2} r={r0 ? (r + r0) / 2 : r} fill={r0 ? 'none' : irisan[0].warna} stroke={r0 ? irisan[0].warna : 'none'} strokeWidth={r0 ? r - r0 : 0} onMouseEnter={() => setHover(0)} />
-            : irisan.map((x, j) => <path key={x.k} d={busur(d / 2, d / 2, hover === j ? r + 3 : r, r0, x.a0, x.a1)} fill={x.warna} stroke="#fff" strokeWidth={2} strokeLinejoin="round"
+            ? <circle cx={d / 2} cy={d / 2} r={r0 ? (r + r0) / 2 : r} style={{ fill: r0 ? 'none' : irisan[0].warna, stroke: r0 ? irisan[0].warna : 'none' }} strokeWidth={r0 ? r - r0 : 0} onMouseEnter={() => setHover(0)} />
+            : irisan.map((x, j) => <path key={x.k} d={busur(d / 2, d / 2, hover === j ? r + 3 : r, r0, x.a0, x.a1)} style={{ fill: x.warna }} stroke="#fff" strokeWidth={2} strokeLinejoin="round"
               opacity={hover == null || hover === j ? 1 : 0.55} onMouseEnter={() => setHover(j)} />)}
           {r0 > 0 && <text x={d / 2} y={d / 2 - 2} textAnchor="middle" fontSize={Math.max(12, Math.min(18, r0 / 3.2))} fontWeight={700} fill={TINTA}>
             {aktif ? `${Math.round((aktif.v / (tot || 1)) * 1000) / 10}%` : (tengah ?? fs(tot))}</text>}
@@ -208,8 +209,8 @@ function Kanvas({ kategori, seri, jenis, fmt = v => ringkas(v), fmtSumbu, tinggi
               <rect x={0} y={y} width={lebar} height={tinggiBaris} fill={hover === i ? 'rgba(0,0,0,.04)' : 'transparent'} />
               <text x={labW - 8} y={y + tinggiBaris / 2 + 4} fontSize={11.5} textAnchor="end" fill={TINTA}>{potong(k, labW - 12)}</text>
               {seg.map((g, j) => j === seg.length - 1
-                ? <path key={g.s.nama} d={batangH(by, g.x0, g.x1, tb)} fill={g.s.warna} />
-                : <rect key={g.s.nama} x={g.x0} y={by} width={Math.max(0.5, g.x1 - g.x0 - 2)} height={tb} fill={g.s.warna} />)}
+                ? <path key={g.s.nama} d={batangH(by, g.x0, g.x1, tb)} style={{ fill: g.s.warna }} />
+                : <rect key={g.s.nama} x={g.x0} y={by} width={Math.max(0.5, g.x1 - g.x0 - 2)} height={tb} style={{ fill: g.s.warna }} />)}
               {labelUjung && <text x={sx(acc) + 6} y={y + tinggiBaris / 2 + 4} fontSize={11} fill={TINTA}>{labelUjung(i)}</text>}
             </g>;
           })}
@@ -253,7 +254,7 @@ function Kanvas({ kategori, seri, jenis, fmt = v => ringkas(v), fmtSumbu, tinggi
             return <g key={k + i} onMouseEnter={() => setHover(i)}>
               <rect x={0} y={y} width={lebar} height={tinggiBaris} fill={hover === i ? 'rgba(0,0,0,.04)' : 'transparent'} />
               <text x={labW - 8} y={y + tinggiBaris / 2 + 4} fontSize={11.5} textAnchor="end" fill={TINTA}>{potong(k, labW - 12)}</text>
-              {kolom.map((s, j) => <path key={s.nama} d={batangH(gy + j * (tb + 2), x0, sx(s.nilai[i] || 0), tb)} fill={warnaKolom(s, i)} />)}
+              {kolom.map((s, j) => <path key={s.nama} d={batangH(gy + j * (tb + 2), x0, sx(s.nilai[i] || 0), tb)} style={{ fill: warnaKolom(s, i) }} />)}
               {m === 1 && <text x={Math.max(x0, sx(kolom[0].nilai[i] || 0)) + 5} y={y + tinggiBaris / 2 + 4} fontSize={10.5} fill={TINTA2}>{fs(kolom[0].nilai[i] || 0)}</text>}
             </g>; })}
         </svg>
@@ -279,12 +280,12 @@ function Kanvas({ kategori, seri, jenis, fmt = v => ringkas(v), fmtSumbu, tinggi
           <text x={kiri - 6} y={sy(t) + 3.5} fontSize={10.5} textAnchor="end" fill={TINTA2}>{fs(t)}</text></g>)}
         {kategori.map((k, i) => <g key={k + i} onMouseEnter={() => setHover(i)}>
           <rect x={kiri + band * i} y={atas} width={band} height={ph} fill={hover === i ? 'rgba(0,0,0,.04)' : 'transparent'} />
-          {kolom.map((s, j) => <path key={s.nama} d={batangV(cx(i) - grupW / 2 + j * (bw + 2), y0, sy(s.nilai[i] || 0), bw)} fill={warnaKolom(s, i)} />)}
+          {kolom.map((s, j) => <path key={s.nama} d={batangV(cx(i) - grupW / 2 + j * (bw + 2), y0, sy(s.nilai[i] || 0), bw)} style={{ fill: warnaKolom(s, i) }} />)}
           {i % langkahLabel === 0 && <text x={cx(i)} y={h - 9} fontSize={10.5} textAnchor="middle" fill={TINTA2}>{potong(k, band * langkahLabel - 6, 5.9)}</text>}
         </g>)}
         {garis.map(s => <g key={s.nama} pointerEvents="none">
-          <polyline points={s.nilai.map((v, i) => `${cx(i)},${sy(v || 0)}`).join(' ')} fill="none" stroke={s.warna} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-          {s.nilai.map((v, i) => <circle key={i} cx={cx(i)} cy={sy(v || 0)} r={hover === i ? 5 : 4} fill={s.warna} stroke="#fff" strokeWidth={2} />)}
+          <polyline points={s.nilai.map((v, i) => `${cx(i)},${sy(v || 0)}`).join(' ')} fill="none" style={{ stroke: s.warna }} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          {s.nilai.map((v, i) => <circle key={i} cx={cx(i)} cy={sy(v || 0)} r={hover === i ? 5 : 4} style={{ fill: s.warna }} stroke="#fff" strokeWidth={2} />)}
         </g>)}
       </svg>
       {hover != null && <div className="gf-tip" style={{ left: Math.min(lebar - 90, Math.max(90, cx(hover))), top: atas }}>{tip(hover)}</div>}

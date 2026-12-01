@@ -1424,6 +1424,8 @@ td.td-isian { background: #fffaf0; }
   --accent: #f26b1d; --accent-ink: #ffffff; --floor: #141414;
   --res: #fff2e8; --res-strong: #ffe1cc; --res-ink: #141414; --res-line: #f5c29c;
   --link-ink: #c4520f; --accent-hover: #d85a12;
+  /* grafik: oranye & hitam dulu, lalu turunan hangat */
+  --gf1: #f26b1d; --gf2: #2f2f2f; --gf3: #f7b27a; --gf4: #8a3b12; --gf5: #9c8f86; --gf6: #c4520f; --gf7: #5a5a5a; --gf8: #e3c2a6;
 }
 :root[data-tema="leca"] .topbar { background: #141414; color: #fff; border-bottom: 2px solid #f26b1d; }
 :root[data-tema="leca"] .topbar .ddbtn { color: #bdb5ae; }
@@ -1437,6 +1439,8 @@ td.td-isian { background: #fffaf0; }
   --accent: #aa2d2a; --accent-ink: #ffffff; --floor: #2b2322;
   --res: #f8f3f3; --res-strong: #ebe5e5; --res-ink: #982b2f; --res-line: #d8cecc;
   --link-ink: #aa2d2a; --accent-hover: #753146;
+  /* grafik: LX Red, warm gray, lalu turunan CI */
+  --gf1: #aa2d2a; --gf2: #8c7c76; --gf3: #e0a19c; --gf4: #3d3533; --gf5: #d8cecc; --gf6: #753146; --gf7: #d8706a; --gf8: #5c4a46;
 }
 :root[data-tema="lx"] .topbar { background: #fff; border-bottom: 3px solid #aa2d2a; }
 :root[data-tema="lx"] .topbar .ddbtn.on { color: #aa2d2a; border-bottom-color: #aa2d2a; }
