@@ -30,6 +30,7 @@ import { tampilSpek, ubahSpek, cekSpek, volSpek, type KolomSpek } from '@/lib/vo
 import { useProfile } from '@/lib/useProfile';
 import { bolehExport, sinkronStatusTender } from '@/lib/akses';
 import QuotationPanel from './QuotationPanel';
+import ProposalPanel from './ProposalPanel';
 import GudangPicker from './GudangPicker';
 import ItPanel from './ItPanel';
 import BiayaLainPanel from './BiayaLainPanel';
@@ -106,7 +107,8 @@ const MENU_SIMPLE: MenuSimple[] = [
     { id: '4.2', nama: 'Konversi mata uang', ke: 'Tarif & simulasi dalam mata uang lain' },
     { id: '4.3', nama: 'Summary manpower', ke: 'Manpower summary & rincian per task' },
     { id: '4.4', nama: 'Buat quotation', ke: 'Mengambil tarif, asumsi utama & volume dasar' },
-    { id: '4.5', nama: 'Export Excel', ke: 'Seluruh hasil hitung dalam satu file Excel' },
+    { id: '4.5', nama: 'Create PPT proposal', ke: 'Proposal customer: company profile + kebutuhan, solusi, commercial dari data tender ini' },
+    { id: '4.6', nama: 'Export Excel', ke: 'Seluruh hasil hitung dalam satu file Excel' },
   ] },
 ];
 /** Dua menu utama Simple CM: Input (Key Assumption, Volume, Warehouse Planning) dan Result. */
@@ -116,7 +118,7 @@ const LANGKAH_SIMPLE = MENU_SIMPLE.flatMap(m => m.langkah.map(l => ({ ...l, menu
 const LANGKAH_ID = LANGKAH_SIMPLE.map(l => l.id);
 const cariLangkah = (id: string) => LANGKAH_SIMPLE.find(l => l.id === id) ?? LANGKAH_SIMPLE[0];
 /** Tab rincian yang dibuka dari Result → langkah wizard (sisanya tetap dibuka sebagai halaman rincian). */
-const LANGKAH_DARI_TAB: Partial<Record<string, string>> = { 'Key Assumption': '1.1', 'Volume': '2.1', 'Warehouse Planning': '3.4', 'Produk': '1.4', 'Result': '4.1', 'Quotation': '4.4', 'Export': '4.5' };
+const LANGKAH_DARI_TAB: Partial<Record<string, string>> = { 'Key Assumption': '1.1', 'Volume': '2.1', 'Warehouse Planning': '3.4', 'Produk': '1.4', 'Result': '4.1', 'Quotation': '4.4', 'Export': '4.6' };
 const ARUS: { v: Arus; l: string }[] = [{ v: 'inbound', l: 'Inbound' }, { v: 'outbound', l: 'Outbound' }, { v: 'storage', l: 'Storage (stok)' }, { v: 'vas', l: 'VAS' }];
 const TOOLS = ['Manual', 'FL Counter Balance', 'FL Reach Truck SPR', 'FL Reach Truck DD', 'CBT', 'RT', 'Pallet Mover', 'Hand Pallet', 'Trolley', 'PC', 'Laptop', 'HT', 'Printer', 'Scanner RDT', 'RF', 'Wrapping Machine'];
 const UOM_ISI = ['case', 'karton', 'dus', 'inner', 'bag', 'sak', 'pack', 'pail', 'drum', 'ibc', 'pcs', 'botol', 'kaleng', 'sachet', 'unit', 'kg', 'liter'];
@@ -1137,7 +1139,7 @@ export default function TenderPage() {
     }
     return k;
   };
-  const OPSIONAL_SIMPLE = ['3.5', '3.6', '4.2', '4.4', '4.5'];
+  const OPSIONAL_SIMPLE = ['3.5', '3.6', '4.2', '4.4', '4.5', '4.6'];
   const statusLangkah = (id: string): 'ok' | 'kurang' | 'opsional' => (kurangLangkah(id).length ? 'kurang' : OPSIONAL_SIMPLE.includes(id) ? 'opsional' : 'ok');
   const barisLangkah = (m: MenuSimple) => <ol>{m.langkah.map(l => { const st = statusLangkah(l.id); return <li key={l.id}>
     <button type="button" aria-current={!pop && langkah === l.id ? 'step' : undefined} className={!pop && langkah === l.id ? 'on' : undefined} onClick={() => keLangkah(l.id)}>
@@ -1650,9 +1652,11 @@ export default function TenderPage() {
       {lihat('Quotation') && di('4.4') && <QuotationPanel tender={t} profile={profile} />}
       </fieldset>
       </div></div>
-      {lihat('Export') && di('4.5') && !bolehExport(profile) && <div className="card"><p>Export Excel hanya untuk <b>Super Admin</b> dan <b>manager</b>.</p></div>}
-      {lihat('Export') && di('4.5') && bolehExport(profile) && <ExportPanel siapkan={siapkanExport} namaFile={namaFileExport(nomorQ, t.kode ?? t.customer)} />}
-      {lihat('Export') && di('4.5') && bolehExport(profile) && <UploadExcelPanel t={t} bisaEdit={bisaEdit} onTerapkan={terapkanExcel} />}
+      {/* di luar fieldset: pengguna lihat-saja tetap bisa membuat PPT proposal */}
+      {simple && di('4.5') && <ProposalPanel t={t} hasil={hasil} profile={profile} />}
+      {lihat('Export') && di('4.6') && !bolehExport(profile) && <div className="card"><p>Export Excel hanya untuk <b>Super Admin</b> dan <b>manager</b>.</p></div>}
+      {lihat('Export') && di('4.6') && bolehExport(profile) && <ExportPanel siapkan={siapkanExport} namaFile={namaFileExport(nomorQ, t.kode ?? t.customer)} />}
+      {lihat('Export') && di('4.6') && bolehExport(profile) && <UploadExcelPanel t={t} bisaEdit={bisaEdit} onTerapkan={terapkanExcel} />}
       {!simple && tabIsi !== 'Result' && tabIsi !== 'Quotation' && tabIsi !== 'Export' && <div className="aksi-bawah">{aksi(false)}</div>}
       {simple && pop && !modalBuka && tabIsi !== 'Result' && <div className="aksi-bawah">{aksi(false)}</div>}
       {lanjutSimple}

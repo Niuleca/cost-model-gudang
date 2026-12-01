@@ -1458,3 +1458,18 @@ td.td-isian { background: #fffaf0; }
 .jenis-pop-isi { overflow: auto; padding: 12px; }
 .jenis-pop-isi > .card { box-shadow: none; border: 0; padding: 4px; }
 .sc-jenis-baris .bar-kat { height: 6px; }
+
+/* Create PPT proposal (4.5) */
+.proposal-panel { display: grid; gap: 14px; }
+.proposal-atas { display: flex; gap: 14px; align-items: end; flex-wrap: wrap; }
+.proposal-atas .f { min-width: 220px; }
+.proposal-bab { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px 18px; }
+.proposal-bab section { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--surface); }
+.proposal-bab h3 { font-size: 13px; margin: 0 0 6px; }
+.proposal-item { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: start; padding: 4px 0; cursor: pointer; }
+.proposal-item input { margin-top: 3px; }
+.proposal-item small { grid-column: 2; font-size: 11px; }
+.proposal-gambar { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.proposal-gambar .f { display: grid; gap: 4px; }
+.proposal-bawah { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px; }
+.proposal-panel .ok { color: var(--ok); } .proposal-panel .bad { color: var(--bad); }
