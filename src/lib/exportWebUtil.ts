@@ -32,6 +32,8 @@ export const A = (c: number, r: number) => `$${huruf(c)}$${r}`;
 export const R = (c: number, r: number) => `${huruf(c)}${r}`;
 export const q = (s: string) => `"${String(s).replace(/"/g, '""')}"`;
 export const g = { style: 'thin', color: { argb: C.GARIS } };
+/** Panggil setelah pakaiTemaExcel: garis bersama ikut warna tema. */
+export const segarkanGaris = () => { g.color.argb = C.GARIS; };
 export const KOTAK = { top: g, bottom: g, left: g, right: g };
 export const SUB = 'FFEDEDED';
 export const LAYANAN: Record<string, string> = { storage: 'Storage', handling_in: 'Handling In', handling_out: 'Handling Out', vas: 'VAS', manajemen: 'Manajemen' };
@@ -72,16 +74,16 @@ export class S {
       pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } } });
     this.ws.headerFooter = { oddFooter: `&L${nama}&RHalaman &P / &N` };
     for (let rr = 1; rr <= 3; rr++) for (let c = 1; c <= 24; c++) this.ws.getCell(rr, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: C.BANNER } };
-    const c1 = this.ws.getCell(1, 1); c1.value = 'LECA · TENDER'; c1.font = { size: 9, bold: true, color: { argb: 'FF9FB6D9' } };
+    const c1 = this.ws.getCell(1, 1); c1.value = `${C.MEREK} · TENDER`; c1.font = { size: 9, bold: true, color: { argb: C.LABEL } };
     const c2 = this.ws.getCell(2, 1); c2.value = judul; c2.font = { size: 16, bold: true, color: { argb: C.BANNER_INK } };
-    const c3 = this.ws.getCell(3, 1); c3.value = sub; c3.font = { size: 9, italic: true, color: { argb: 'FFC9D3E0' } };
+    const c3 = this.ws.getCell(3, 1); c3.value = sub; c3.font = { size: 9, italic: true, color: { argb: C.SUBBANNER } };
     this.ws.getRow(2).height = 24;
     MENU.forEach(([sh, l], i) => {
       const c = this.ws.getCell(4, i + 1);
       c.value = { text: l, hyperlink: `#'${sh}'!A1` };
       const on = sh === nama;
-      c.font = { size: 9, bold: on, underline: !on, color: { argb: on ? 'FFFFFFFF' : 'FF1F2A37' } };
-      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: on ? 'FF1F2A37' : 'FFE5E7EB' } };
+      c.font = { size: 9, bold: on, underline: !on, color: { argb: on ? 'FFFFFFFF' : C.MENU_INK } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: on ? C.MENU_ON : C.MENU_OFF } };
       c.alignment = { horizontal: 'center', vertical: 'middle', shrinkToFit: true };
       c.border = { left: { style: 'thin', color: { argb: 'FFFFFFFF' } }, right: { style: 'thin', color: { argb: 'FFFFFFFF' } } };
     });
