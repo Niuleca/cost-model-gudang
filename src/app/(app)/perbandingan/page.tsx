@@ -1,11 +1,11 @@
 'use client';
 import ExportButton from '@/components/ExportButton';
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { supabaseBrowser } from '@/lib/supabase/client';
 import { angka, persen, rp, tanggal, INDUSTRI } from '@/lib/format';
 import { labelStatus, pillStatus, MENANG, KALAH } from '@/lib/status';
-import Grafik, { ringkasRp } from '@/components/Grafik';
+import Grafik, { ringkasRp, warnaKe } from '@/components/Grafik';
 
 interface Ov {
   id: string; kode: string | null; customer: string; industri: string | null; provinsi: string; kab_kota: string; tipe_gudang: string;
@@ -116,51 +116,75 @@ function Baris({ r, acuan, biayaM2, dipilih, onPilih, penuh }: { r: Ov; acuan?: 
   );
 }
 
-/** Perbandingan project yang dicentang: kartu per project + infografik tarif, luas & throughput. */
+/** Perbandingan project yang dicentang: matriks (baris = ukuran, kolom = project) dengan batang mini & penanda
+ *  termurah/termahal, lalu 2 grafik ringkas. */
 function BandingTerpilih({ rows, onHapus, onKosongkan }: { rows: Ov[]; onHapus: (id: string) => void; onKosongkan: () => void }) {
-  if (!rows.length) return <div className="card banding-kosong small muted">Centang kolom <b>Banding</b> pada 2–{MAKS_PILIH} project di tabel untuk membandingkan tarif storage, handling in/out, luas & throughput beserta grafiknya.</div>;
+  if (!rows.length) return <div className="card banding-kosong small muted">Centang kolom <b>Banding</b> pada 2–{MAKS_PILIH} project di tabel untuk membandingkan tarif storage, handling in/out, luas & throughput.</div>;
+  const n = (x: number | null) => (x == null ? null : Number(x));
+  const uom = { storage: (r: Ov) => r.uom_storage ?? '-', in: (r: Ov) => r.uom_handling ?? '-', out: (r: Ov) => r.uom_handling_out ?? r.uom_handling ?? '-' };
+  type Ukuran = { label: string; nilai: (r: Ov) => number | null; satuan: (r: Ov) => string; uang?: boolean; murahBaik?: boolean };
+  const grup: { judul: string; ukuran: Ukuran[] }[] = [
+    { judul: 'Tarif (harga jual per unit)', ukuran: [
+      { label: 'Storage', nilai: r => n(r.tarif_storage), satuan: r => `/${uom.storage(r)}`, uang: true, murahBaik: true },
+      { label: 'Handling in', nilai: r => n(r.tarif_handling_in), satuan: r => `/${uom.in(r)}`, uang: true, murahBaik: true },
+      { label: 'Handling out', nilai: r => n(r.tarif_handling_out), satuan: r => `/${uom.out(r)}`, uang: true, murahBaik: true },
+    ] },
+    { judul: 'Kapasitas', ukuran: [
+      { label: 'Luas gudang', nilai: r => n(r.luas_m2), satuan: () => 'm²' },
+      { label: 'Volume storage / bln', nilai: r => n(r.vol_storage), satuan: r => uom.storage(r).replace(/\/bulan$/, '') },
+    ] },
+    { judul: 'Throughput per bulan', ukuran: [
+      { label: 'Inbound', nilai: r => n(r.vol_handling_in), satuan: r => uom.in(r) },
+      { label: 'Outbound', nilai: r => n(r.vol_handling_out), satuan: r => uom.out(r) },
+    ] },
+  ];
+  const fmt = (u: Ukuran, v: number | null) => (v == null || !v ? '—' : u.uang ? rp(v) : angka(v));
+  const kolGrid = { gridTemplateColumns: `minmax(150px, 1.1fr) repeat(${rows.length}, minmax(140px, 1fr))` };
   const nama = rows.map(r => r.kode ?? r.customer);
-  const uomBeda = (k: (r: Ov) => string | null) => new Set(rows.map(k).map(x => (x ?? '-').toLowerCase())).size > 1;
-  const peringatan = [uomBeda(r => r.uom_storage) && 'storage', uomBeda(r => r.uom_handling) && 'handling in', uomBeda(r => r.uom_handling_out ?? r.uom_handling) && 'handling out'].filter(Boolean) as string[];
-  const n = (x: number | null) => Number(x) || 0;
-  const sat = (r: Ov, k: 'storage' | 'in' | 'out') => (k === 'storage' ? r.uom_storage : k === 'in' ? r.uom_handling : r.uom_handling_out ?? r.uom_handling) ?? '-';
-  const rpSumbu = (v: number) => ringkasRp(v);
-  const angkaFmt = (v: number) => angka(v);
   return <div className="card banding">
     <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-      <h2 style={{ margin: 0 }}>Perbandingan {rows.length} project terpilih</h2>
+      <div><h2 style={{ margin: 0 }}>Perbandingan {rows.length} project</h2>
+        <p className="small muted" style={{ margin: '2px 0 0' }}>Batang = besar nilai dibanding project lain di baris yang sama · <span className="bd-tag murah">termurah</span> <span className="bd-tag mahal">termahal</span> hanya bila UoM sama</p></div>
       <button type="button" className="ghost" onClick={onKosongkan}>Kosongkan pilihan</button>
     </div>
-    {rows.length < 2 && <p className="small muted">Pilih minimal 1 project lagi untuk perbandingan.</p>}
-    {peringatan.length > 0 && <p className="small banding-warn">⚠ Satuan (UoM) {peringatan.join(', ')} berbeda antar project — tarif per unit tidak sebanding langsung; lihat UoM di bawah angka.</p>}
-    <div className="banding-kartu">
-      {rows.map(r => <div key={r.id} className="banding-satu">
-        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
-          <div><Link href={`/${r.simple_cm ? 'simple' : 'tender'}/${r.id}`}><b>{r.kode}</b></Link><div className="small muted">{r.customer}</div></div>
-          <button type="button" className="ghost banding-x" aria-label={`Hapus ${r.kode} dari perbandingan`} onClick={() => onHapus(r.id)}>✕</button>
-        </div>
-        <div className="small muted">{r.industri ?? '—'} · {r.kab_kota} · {r.jumlah_shift} shift</div>
-        <dl>
-          <dt>Storage</dt><dd><b>{rp(r.tarif_storage)}</b><span>/{sat(r, 'storage')}</span></dd>
-          <dt>Handling in</dt><dd><b>{rp(r.tarif_handling_in)}</b><span>/{sat(r, 'in')}</span></dd>
-          <dt>Handling out</dt><dd><b>{rp(r.tarif_handling_out)}</b><span>/{sat(r, 'out')}</span></dd>
-          <dt>Luas</dt><dd><b>{angka(r.luas_m2)}</b><span>m²</span></dd>
-          <dt>Storage / bln</dt><dd><b>{angka(r.vol_storage)}</b><span>{sat(r, 'storage').replace(/\/bulan$/, '')}</span></dd>
-          <dt>Throughput in / bln</dt><dd><b>{angka(r.vol_handling_in)}</b><span>{sat(r, 'in')}</span></dd>
-          <dt>Throughput out / bln</dt><dd><b>{angka(r.vol_handling_out)}</b><span>{sat(r, 'out')}</span></dd>
-        </dl>
+    {rows.length < 2 && <p className="small muted">Pilih minimal 1 project lagi.</p>}
+    <div className="bd-wrap"><div className="bd-matriks" style={kolGrid} role="table">
+      <div className="bd-pojok" role="columnheader" />
+      {rows.map((r, i) => <div key={r.id} className="bd-kepala" role="columnheader" style={{ borderTopColor: warnaKe(i) }}>
+        <div className="bd-kepala-atas"><Link href={`/${r.simple_cm ? 'simple' : 'tender'}/${r.id}`}>{r.kode}</Link>
+          <button type="button" className="ghost banding-x" aria-label={`Keluarkan ${r.kode}`} onClick={() => onHapus(r.id)}>✕</button></div>
+        <b className="bd-nama">{r.customer}</b>
+        <span className="small muted">{r.kab_kota} · {r.jumlah_shift} shift</span>
       </div>)}
-    </div>
+      {grup.map(g => <Fragment key={g.judul}>
+        <div className="bd-grup" role="rowheader" style={{ gridColumn: `1 / span ${rows.length + 1}` }}>{g.judul}</div>
+        {g.ukuran.map(u => {
+          const vs = rows.map(u.nilai);
+          const ada = vs.filter((v): v is number => v != null && v > 0);
+          const maks = Math.max(0, ...ada);
+          const samaUom = new Set(rows.filter((_, i) => vs[i]).map(r => u.satuan(r).toLowerCase())).size <= 1;
+          const min = ada.length > 1 && samaUom ? Math.min(...ada) : null, max = ada.length > 1 && samaUom ? maks : null;
+          return <Fragment key={u.label}>
+            <div className="bd-label" role="rowheader">{u.label}{!samaUom && <span className="bd-beda" title="UoM berbeda antar project — tidak sebanding langsung">UoM beda</span>}</div>
+            {rows.map((r, i) => {
+              const v = vs[i];
+              const tag = u.murahBaik && v ? (v === min ? 'murah' : v === max ? 'mahal' : '') : '';
+              return <div key={r.id} className="bd-sel" role="cell">
+                <div className="bd-angka"><b>{fmt(u, v)}</b>{v ? <span>{u.satuan(r)}</span> : null}{tag && <span className={`bd-tag ${tag}`}>{tag === 'murah' ? 'termurah' : 'termahal'}</span>}</div>
+                <div className="bd-bar"><i style={{ width: `${v && maks ? Math.max(3, (v / maks) * 100) : 0}%`, background: warnaKe(i), opacity: samaUom ? 1 : 0.45 }} /></div>
+              </div>;
+            })}
+          </Fragment>;
+        })}
+      </Fragment>)}
+    </div></div>
     {rows.length >= 2 && <div className="banding-grafik">
-      <Grafik judul="Tarif storage" keterangan="Rp per UoM storage (lihat kartu di atas)" kategori={nama} seri={[{ nama: 'Tarif storage', nilai: rows.map(r => n(r.tarif_storage)) }]}
-        jenis="kolom" pilihan={['kolom', 'batang']} warnaPerKategori fmt={rp} fmtSumbu={rpSumbu} />
-      <Grafik judul="Tarif handling in vs out" keterangan="Rp per UoM handling" kategori={nama} seri={[{ nama: 'Handling in', nilai: rows.map(r => n(r.tarif_handling_in)) }, { nama: 'Handling out', nilai: rows.map(r => n(r.tarif_handling_out)) }]}
-        jenis="kolom" pilihan={['kolom', 'batang']} fmt={rp} fmtSumbu={rpSumbu} />
-      <Grafik judul="Luas gudang (m²)" kategori={nama} seri={[{ nama: 'Luas', nilai: rows.map(r => n(r.luas_m2)) }]}
-        jenis="kolom" pilihan={['kolom', 'batang']} warnaPerKategori fmt={angkaFmt} fmtSumbu={angkaFmt} />
-      <Grafik judul="Throughput per bulan" keterangan="volume dasar tarif (MGV) handling in & out, satuan sesuai UoM" kategori={nama}
-        seri={[{ nama: 'Inbound', nilai: rows.map(r => n(r.vol_handling_in)) }, { nama: 'Outbound', nilai: rows.map(r => n(r.vol_handling_out)) }]}
-        jenis="kolom" pilihan={['kolom', 'batang']} fmt={angkaFmt} fmtSumbu={angkaFmt} />
+      <Grafik judul="Tarif per layanan" keterangan="tiap warna = 1 project (Rp per UoM masing-masing)" kategori={['Storage', 'Handling in', 'Handling out']}
+        seri={rows.map((r, i) => ({ nama: nama[i], nilai: [Number(r.tarif_storage) || 0, Number(r.tarif_handling_in) || 0, Number(r.tarif_handling_out) || 0] }))}
+        jenis="kolom" pilihan={['kolom', 'batang']} fmt={rp} fmtSumbu={(v: number) => ringkasRp(v)} />
+      <Grafik judul="Throughput per bulan" keterangan="volume dasar tarif (MGV), satuan sesuai UoM" kategori={['Inbound', 'Outbound']}
+        seri={rows.map((r, i) => ({ nama: nama[i], nilai: [Number(r.vol_handling_in) || 0, Number(r.vol_handling_out) || 0] }))}
+        jenis="kolom" pilihan={['kolom', 'batang']} fmt={(v: number) => angka(v)} fmtSumbu={(v: number) => angka(v)} />
     </div>}
   </div>;
 }
