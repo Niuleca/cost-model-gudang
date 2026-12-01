@@ -1424,7 +1424,6 @@ td.td-isian { background: #fffaf0; }
   --accent: #f26b1d; --accent-ink: #ffffff; --floor: #141414;
   --res: #fff2e8; --res-strong: #ffe1cc; --res-ink: #141414; --res-line: #f5c29c;
   --link-ink: #c4520f; --accent-hover: #d85a12;
-  --g700: #3a3a3a; --rak: #f26b1d; --rak-gelap: #c4520f; --rak-muda: #fff2e8;
   /* grafik: oranye & hitam dulu, lalu turunan hangat */
   --gf1: #f26b1d; --gf2: #2f2f2f; --gf3: #f7b27a; --gf4: #8a3b12; --gf5: #9c8f86; --gf6: #c4520f; --gf7: #5a5a5a; --gf8: #e3c2a6;
 }
@@ -1440,7 +1439,6 @@ td.td-isian { background: #fffaf0; }
   --accent: #aa2d2a; --accent-ink: #ffffff; --floor: #2b2322;
   --res: #f8f3f3; --res-strong: #ebe5e5; --res-ink: #982b2f; --res-line: #d8cecc;
   --link-ink: #aa2d2a; --accent-hover: #753146;
-  --ink: #2b2322; --g900: #2b2322; --g700: #5c4a46; --g600: #756762; --rak: #aa2d2a; --rak-gelap: #982b2f; --rak-muda: #f8f3f3;
   /* grafik: LX Red, warm gray, lalu turunan CI */
   --gf1: #aa2d2a; --gf2: #8c7c76; --gf3: #e0a19c; --gf4: #3d3533; --gf5: #d8cecc; --gf6: #753146; --gf7: #d8706a; --gf8: #5c4a46;
 }
@@ -1460,10 +1458,3 @@ td.td-isian { background: #fffaf0; }
 .jenis-pop-isi { overflow: auto; padding: 12px; }
 .jenis-pop-isi > .card { box-shadow: none; border: 0; padding: 4px; }
 .sc-jenis-baris .bar-kat { height: 6px; }
-
-/* Merek di header: Leca (default) / LX Pantos (tema LX) — ditukar lewat CSS agar tidak berkedip saat muat */
-.brand-leca { display: inline-flex; align-items: center; gap: 10px; }
-.brand-lx { display: none; font: 400 20px/1 var(--display); letter-spacing: -.02em; color: #756762; }
-.brand-lx b { color: #aa2d2a; font-weight: 800; }
-:root[data-tema="lx"] .brand-leca { display: none; }
-:root[data-tema="lx"] .brand-lx { display: inline; }

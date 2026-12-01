@@ -13,22 +13,7 @@ type WB = any; type WS = any;
 export const C = {
   HDR_RUMUS: 'FFC0C0C0', HDR_INPUT: 'FFE7E6E6', INPUT: 'FFFAF8F2', HASIL: 'FFD9D9D9',
   INK: 'FF1F1F1F', MUTED: 'FF6B6B6B', GARIS: 'FFBFBFBF', BANNER: 'FF1F2A37', BANNER_INK: 'FFFFFFFF', AKSEN: 'FF2F6FD0', KPI: 'FFEAF1FB', BAGIAN: 'FFF3F4F6',
-  LABEL: 'FF9FB6D9', SUBBANNER: 'FFC9D3E0', MENU_ON: 'FF1F2A37', MENU_OFF: 'FFE5E7EB', MENU_INK: 'FF1F2A37', TAB_RINGKAS: 'FF1F2A37', MEREK: 'LECA',
 };
-const C_DASAR = { ...C };
-/** Warna Excel mengikuti tema web yang dipilih (Umum / Leca / LX Pantos). Dipanggil sebelum menyusun workbook. */
-export const TEMA_EXCEL: Record<string, Partial<typeof C>> = {
-  umum: {},
-  leca: { INK: 'FF141414', BANNER: 'FF141414', AKSEN: 'FFF26B1D', KPI: 'FFFFF2E8', BAGIAN: 'FFF4F2F0', LABEL: 'FFF26B1D', SUBBANNER: 'FFBDB5AE',
-    MENU_ON: 'FFF26B1D', MENU_OFF: 'FFF4F2F0', MENU_INK: 'FF141414', TAB_RINGKAS: 'FF141414' },
-  lx: { INK: 'FF2B2322', MUTED: 'FF756762', GARIS: 'FFD8CECC', BANNER: 'FFAA2D2A', AKSEN: 'FFAA2D2A', KPI: 'FFEBE5E5', BAGIAN: 'FFF8F3F3', LABEL: 'FFEBE5E5', SUBBANNER: 'FFEBE5E5',
-    MENU_ON: 'FF982B2F', MENU_OFF: 'FFEBE5E5', MENU_INK: 'FF753146', TAB_RINGKAS: 'FF982B2F', MEREK: 'LX PANTOS' },
-};
-export function pakaiTemaExcel(tema?: string) {
-  let t = tema;
-  if (!t && typeof document !== 'undefined') t = document.documentElement.getAttribute('data-tema') ?? 'umum';
-  Object.assign(C, C_DASAR, TEMA_EXCEL[t ?? 'umum'] ?? {});
-}
 type Jenis = 'input' | 'hasil' | 'label' | 'teks';
 type Fmt = 'rp' | 'n0' | 'n2' | 'n3' | 'pct' | 'teks' | 'x';
 const NUMFMT: Record<Fmt, string | undefined> = { rp: '#,##0;[Red]-#,##0', n0: '#,##0', n2: '#,##0.00', n3: '#,##0.000', pct: '0.00%', teks: undefined, x: '0.0000' };
@@ -48,9 +33,9 @@ export class Lembar {
     this.ws.headerFooter = { oddFooter: `&L${nama}&RHalaman &P / &N` };
     const ws = this.ws;
     for (let rr = 1; rr <= 3; rr++) for (let c = 1; c <= 16; c++) ws.getCell(rr, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: C.BANNER } };
-    ws.getCell(1, 1).value = `${C.MEREK} · ${langkah}`; ws.getCell(1, 1).font = { size: 9, bold: true, color: { argb: C.LABEL } };
+    ws.getCell(1, 1).value = `LECA · ${langkah}`; ws.getCell(1, 1).font = { size: 9, bold: true, color: { argb: 'FF9FB6D9' } };
     ws.getCell(2, 1).value = judul; ws.getCell(2, 1).font = { size: 16, bold: true, color: { argb: C.BANNER_INK } };
-    ws.getCell(3, 1).value = sub; ws.getCell(3, 1).font = { size: 9, italic: true, color: { argb: C.SUBBANNER } };
+    ws.getCell(3, 1).value = sub; ws.getCell(3, 1).font = { size: 9, italic: true, color: { argb: 'FFC9D3E0' } };
     ws.getRow(2).height = 24;
     this.r = 5;
   }

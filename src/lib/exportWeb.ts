@@ -31,7 +31,7 @@ export function tulisModelWeb(wb: WB, d: DataWeb) {
   const sub0 = `${t.customer} · ${t.kode ?? ''} · ${t.kab_kota}, ${t.provinsi} · kontrak ${n} bln · diekspor ${new Date().toLocaleString('id-ID')}`;
 
   // Sheet dibuat sesuai urutan tab web; isi ditulis setelahnya (rujukan antar-sheet memakai nama/alamat).
-  const S0 = new S(wb, '0 Ringkasan', `${t.customer} — ${t.kode ?? ''}`, sub0, C.TAB_RINGKAS);
+  const S0 = new S(wb, '0 Ringkasan', `${t.customer} — ${t.kode ?? ''}`, sub0, 'FF1F2A37');
   const KA = new S(wb, SH.ka, 'Key Assumption', sub0);
   const VO = new S(wb, SH.vo, 'Volume', sub0);
   const GD = new S(wb, SH.wp, 'Warehouse Planning — gudang, space & racking', sub0);
@@ -41,7 +41,7 @@ export function tulisModelWeb(wb: WB, d: DataWeb) {
   const TE = new S(wb, SH.te, 'Technology & Equipment — MHE, IT & biaya lain', sub0);
   const UT = new S(wb, SH.um, 'Utilities Management — listrik & air', sub0);
   const CA = new S(wb, SH.ca, 'Cost Allocation — pembagian biaya ke layanan', sub0);
-  const HS = new S(wb, SH.rs, 'Result', sub0, C.AKSEN);
+  const HS = new S(wb, SH.rs, 'Result', sub0, 'FF2F6FD0');
   const QU = new S(wb, SH.qu, 'Quotation', sub0);
   const IT = TE, BL = TE;
   const DF = new S(wb, 'Daftar', 'Daftar pilihan (droplist) & data master', 'Sumber semua droplist di sheet lain — boleh ditambah di bawah tiap daftar', 'FF9CA3AF');

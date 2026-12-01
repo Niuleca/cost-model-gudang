@@ -194,7 +194,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className={`shell${embed ? ' shell-embed' : ''}`}>
       <header className="topbar">
-        <Link href="/beranda" className="brand" aria-label="Beranda"><span className="brand-leca"><LecaMark /><span className="brand-nama">Leca</span><span className="brand-oleh">by esapanghegar</span></span><span className="brand-lx"><b>LX</b> Pantos</span></Link>
+        <Link href="/beranda" className="brand" aria-label="Leca — beranda"><LecaMark /><span className="brand-nama">Leca</span><span className="brand-oleh">by esapanghegar</span></Link>
         <nav aria-label="Menu utama" ref={navRef} className="topnav">
           {(!profile || profile.status === undefined || profile.status === 'aktif') && menuTampil.map(m => <Fragment key={m.id}>{Dropdown(m)}</Fragment>)}
           <div className="sela" />

@@ -8,8 +8,7 @@ import type { ParamBiayaMp, RincianBiayaRole } from '@/lib/engine/biayaMp';
 import { tulisDataInput } from '@/lib/excelSinkron';
 import { keInput } from '@/lib/tender';
 import { tulisModelWeb } from '@/lib/exportWeb';
-import { segarkanGaris, type DaftarWeb } from '@/lib/exportWebUtil';
-import { pakaiTemaExcel } from '@/lib/exportRumus';
+import type { DaftarWeb } from '@/lib/exportWebUtil';
 
 type Baris = Record<string, unknown>;
 // Skema warna Excel: header rumus/hasil = silver, header input = abu-abu muda, sel input = broken white, sel hasil = abu-abu
@@ -115,7 +114,6 @@ export async function rapikanXlsx(buf: ArrayBuffer | Buffer | Uint8Array): Promi
 }
 
 async function susunWorkbook(p: DataExport) {
-  pakaiTemaExcel(); segarkanGaris();
   const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Leca — esapanghegar'; wb.created = new Date();
