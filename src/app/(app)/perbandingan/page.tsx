@@ -139,7 +139,7 @@ function BandingTerpilih({ rows, onHapus, onKosongkan }: { rows: Ov[]; onHapus: 
     ] },
   ];
   const fmt = (u: Ukuran, v: number | null) => (v == null || !v ? '—' : u.uang ? rp(v) : angka(v));
-  const kolGrid = { gridTemplateColumns: `minmax(150px, 1.1fr) repeat(${rows.length}, minmax(140px, 1fr))` };
+  const kolGrid = { gridTemplateColumns: `minmax(96px, 0.7fr) repeat(${rows.length}, minmax(0, 1fr))` };
   const nama = rows.map(r => r.kode ?? r.customer);
   return <div className="card banding">
     <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
@@ -153,7 +153,7 @@ function BandingTerpilih({ rows, onHapus, onKosongkan }: { rows: Ov[]; onHapus: 
       {rows.map((r, i) => <div key={r.id} className="bd-kepala" role="columnheader" style={{ borderTopColor: warnaKe(i) }}>
         <div className="bd-kepala-atas"><Link href={`/${r.simple_cm ? 'simple' : 'tender'}/${r.id}`}>{r.kode}</Link>
           <button type="button" className="ghost banding-x" aria-label={`Keluarkan ${r.kode}`} onClick={() => onHapus(r.id)}>✕</button></div>
-        <b className="bd-nama">{r.customer}</b>
+        <b className="bd-nama" title={r.customer}>{r.customer}</b>
         <span className="small muted">{r.kab_kota} · {r.jumlah_shift} shift</span>
       </div>)}
       {grup.map(g => <Fragment key={g.judul}>
