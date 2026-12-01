@@ -1,6 +1,7 @@
 'use client';
 import { UOM_TARIF_STANDAR } from '@/lib/engine/index.ts';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams } from 'next/navigation';
 import { BASIS_TARIF_DEFAULT, type BasisTarif } from '@/lib/engine/types';
 import type { HasilTender, Bucket } from '@/lib/engine/index.ts';
@@ -275,8 +276,36 @@ export default function HasilKomersial({ h, marginManual, onMargin, kurs, onKurs
 }
 
 /** Opex vs capex vs interest cost, tiap jenis bisa dibuka: per kategori → per item (dasar hitung, nilai investasi capex). */
-function RincianJenis({ h, ringkas = false }: { h: HasilTender; ringkas?: boolean }) {
-  const [buka, setBuka] = useState<Record<string, boolean>>({});
+/** Kotak ringkas Opex / Capex / Interest di kolom kiri Summary cost + pop-up isi per kategori & item. */
+export function RingkasJenis({ h }: { h: HasilTender }) {
+  const [pop, setPop] = useState(false);
+  const pj = h.perJenis ?? { opex: 0, capex: 0, interest: 0 };
+  const tot = pj.opex + pj.capex + pj.interest || 1;
+  const n = (k: string) => h.biaya.filter(b => (b.jenis ?? 'opex') === k && b.biayaBulan).length;
+  const rows = [{ k: 'opex', l: 'Opex', v: pj.opex }, { k: 'capex', l: 'Capex', v: pj.capex }, { k: 'interest', l: 'Interest cost', v: pj.interest }];
+  useEffect(() => {
+    if (!pop) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setPop(false); };
+    document.addEventListener('keydown', esc); document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', esc); document.body.style.overflow = ''; };
+  }, [pop]);
+  return <div className="sc-alokasi sc-jenis">
+    <span className="sc-jenis-kepala">Opex vs capex <small>investasi {rp(h.investasi)}</small></span>
+    {rows.map(r => <div key={r.k} className="sc-jenis-baris">
+      <span>{r.l} <small>({n(r.k)} item)</small></span>
+      <b>{persen(r.v / tot)} <small>{rp(r.v)}/bln</small></b>
+      <div className="bar-kat"><i style={{ width: `${(r.v / tot) * 100}%` }} /></div></div>)}
+    <button type="button" className="ghost sc-revisi" onClick={() => setPop(true)}>Lihat isi capex & opex</button>
+    {pop && createPortal(<div className="pv-latar" role="dialog" aria-modal="true" aria-label="Isi capex & opex" onClick={e => { if (e.target === e.currentTarget) setPop(false); }}>
+      <div className="pv-kotak jenis-pop">
+        <div className="pv-bar"><b>Isi capex & opex</b><span style={{ flex: 1 }} /><button type="button" className="ghost" onClick={() => setPop(false)}>Tutup ✕</button></div>
+        <div className="jenis-pop-isi"><RincianJenis h={h} bukaAwal /></div>
+      </div></div>, document.body)}
+  </div>;
+}
+
+function RincianJenis({ h, ringkas = false, bukaAwal = false }: { h: HasilTender; ringkas?: boolean; bukaAwal?: boolean }) {
+  const [buka, setBuka] = useState<Record<string, boolean>>(bukaAwal ? { opex: true, capex: true, interest: true } : {});
   const pj = h.perJenis ?? { opex: 0, capex: 0, interest: 0 };
   const tot = pj.opex + pj.capex + pj.interest || 1;
   const rows: { k: 'opex' | 'capex' | 'interest'; l: string; v: number; ket: string }[] = [
@@ -324,7 +353,7 @@ function RincianJenis({ h, ringkas = false }: { h: HasilTender; ringkas?: boolea
             ...(buka[r.k] && !kat.length ? [<tr key={`${r.k}-kosong`}><td colSpan={6} className="muted small" style={{ paddingLeft: 22 }}>Tidak ada item {r.l.toLowerCase()} di tender ini.</td></tr>] : []),
           ];
         })}
-        <tr className="pd-sub"><td><b>Total</b></td><td className="num">{rp(h.investasi)}</td><td className="num"><b>{rp(tot)}</b></td><td className="num"><b>{rp(tot * 12)}</b></td><td className="num"><b>100%</b></td><td></td></tr>
+        <tr className="pd-sub"><td><b>Total</b></td><td className="num">{rp(h.investasi)}</td><td className="num"><b>{rp(pj.opex + pj.capex + pj.interest)}</b></td><td className="num"><b>{rp((pj.opex + pj.capex + pj.interest) * 12)}</b></td><td className="num"><b>100%</b></td><td></td></tr>
       </tbody>
     </table></div>
   </div>;

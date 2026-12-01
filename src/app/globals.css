@@ -1445,3 +1445,16 @@ td.td-isian { background: #fffaf0; }
 :root[data-tema="lx"] .topbar { background: #fff; border-bottom: 3px solid #aa2d2a; }
 :root[data-tema="lx"] .topbar .ddbtn.on { color: #aa2d2a; border-bottom-color: #aa2d2a; }
 :root[data-tema="lx"] .brand-nama { color: #aa2d2a; }
+
+/* Ringkas Opex vs capex (kolom kiri Summary cost) + pop-up isinya */
+.sc-total > div.sc-jenis { display: grid; gap: 6px; }
+.sc-total > div.sc-jenis .sc-jenis-kepala { font-weight: 600; justify-content: space-between; }
+.sc-jenis-kepala small, .sc-jenis-baris small { font-weight: 400; color: var(--muted); font-size: 11px; }
+.sc-jenis-baris { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: baseline; }
+.sc-total > div.sc-jenis .sc-jenis-baris b { font-size: 14px; }
+.sc-jenis-baris .bar-kat { grid-column: 1 / -1; }
+.sc-jenis .sc-revisi { justify-self: start; margin-top: 2px; }
+.pv-kotak.jenis-pop { background: var(--surface); width: min(1100px, 100%); align-self: center; }
+.jenis-pop-isi { overflow: auto; padding: 12px; }
+.jenis-pop-isi > .card { box-shadow: none; border: 0; padding: 4px; }
+.sc-jenis-baris .bar-kat { height: 6px; }

@@ -54,6 +54,7 @@ import HistorisPanel from './HistorisPanel';
 import CostAllocation from './PembagianLayanan';
 import HasilKomersial, { type Kurs, type Pajak } from './HasilKomersial';
 import Grafik, { warnaKe, ringkasRp } from '@/components/Grafik';
+import { RingkasJenis } from './HasilKomersial';
 import PerbesarTabel from '@/components/PerbesarTabel';
 import StatusControl from '@/components/StatusControl';
 import { PilihUom, SelKonversi, gantiUom, RingkasanVolumeSemuaUom, RingkasanOrder } from './VolumeUom';
@@ -103,10 +104,9 @@ const MENU_SIMPLE: MenuSimple[] = [
   { no: 4, nama: 'Result', tab: 'Result', langkah: [
     { id: '4.1', nama: 'Summary cost & tarif', ke: 'Biaya per kategori (bisa direvisi), rate card & margin, cost allocation, simulasi volume — tarif per layanan & GP dalam satu halaman' },
     { id: '4.2', nama: 'Konversi mata uang', ke: 'Tarif & simulasi dalam mata uang lain' },
-    { id: '4.3', nama: 'Capex & Opex', ke: 'Item apa saja di capex dan opex, persentase biaya' },
-    { id: '4.4', nama: 'Summary manpower', ke: 'Manpower summary & rincian per task' },
-    { id: '4.5', nama: 'Buat quotation', ke: 'Mengambil tarif, asumsi utama & volume dasar' },
-    { id: '4.6', nama: 'Export Excel', ke: 'Seluruh hasil hitung dalam satu file Excel' },
+    { id: '4.3', nama: 'Summary manpower', ke: 'Manpower summary & rincian per task' },
+    { id: '4.4', nama: 'Buat quotation', ke: 'Mengambil tarif, asumsi utama & volume dasar' },
+    { id: '4.5', nama: 'Export Excel', ke: 'Seluruh hasil hitung dalam satu file Excel' },
   ] },
 ];
 /** Dua menu utama Simple CM: Input (Key Assumption, Volume, Warehouse Planning) dan Result. */
@@ -116,7 +116,7 @@ const LANGKAH_SIMPLE = MENU_SIMPLE.flatMap(m => m.langkah.map(l => ({ ...l, menu
 const LANGKAH_ID = LANGKAH_SIMPLE.map(l => l.id);
 const cariLangkah = (id: string) => LANGKAH_SIMPLE.find(l => l.id === id) ?? LANGKAH_SIMPLE[0];
 /** Tab rincian yang dibuka dari Result → langkah wizard (sisanya tetap dibuka sebagai halaman rincian). */
-const LANGKAH_DARI_TAB: Partial<Record<string, string>> = { 'Key Assumption': '1.1', 'Volume': '2.1', 'Warehouse Planning': '3.4', 'Produk': '1.4', 'Result': '4.1', 'Quotation': '4.5', 'Export': '4.6' };
+const LANGKAH_DARI_TAB: Partial<Record<string, string>> = { 'Key Assumption': '1.1', 'Volume': '2.1', 'Warehouse Planning': '3.4', 'Produk': '1.4', 'Result': '4.1', 'Quotation': '4.4', 'Export': '4.5' };
 const ARUS: { v: Arus; l: string }[] = [{ v: 'inbound', l: 'Inbound' }, { v: 'outbound', l: 'Outbound' }, { v: 'storage', l: 'Storage (stok)' }, { v: 'vas', l: 'VAS' }];
 const TOOLS = ['Manual', 'FL Counter Balance', 'FL Reach Truck SPR', 'FL Reach Truck DD', 'CBT', 'RT', 'Pallet Mover', 'Hand Pallet', 'Trolley', 'PC', 'Laptop', 'HT', 'Printer', 'Scanner RDT', 'RF', 'Wrapping Machine'];
 const UOM_ISI = ['case', 'karton', 'dus', 'inner', 'bag', 'sak', 'pack', 'pail', 'drum', 'ibc', 'pcs', 'botol', 'kaleng', 'sachet', 'unit', 'kg', 'liter'];
@@ -1130,14 +1130,14 @@ export default function TenderPage() {
       case '3.4':
         if (!((spaceH?.spaceRent ?? 0) > 0)) k.push('Luas belum bisa dihitung — lengkapi langkah 1.9 & 2.1');
         if (!(Number(a.space.excel?.lebarGudangM) > 0)) k.push('Lebar gudang (L)'); break;
-      case '4.1': case '4.3': case '4.4':
+      case '4.1': case '4.3':
         if (!hasil) { k.push('Belum dihitung — klik Hitung'); break; }
         if (id === '4.1' && t.skenario_aset === 'Rental' && !((hasil.perKelompok?.Fasilitas ?? 0) > 0)) k.push('Sewa gudang Rp0 — pilih gudang (3.1) atau isi harga sewa per m² di Rental Space');
         break;
     }
     return k;
   };
-  const OPSIONAL_SIMPLE = ['3.5', '3.6', '4.2', '4.5', '4.6'];
+  const OPSIONAL_SIMPLE = ['3.5', '3.6', '4.2', '4.4', '4.5'];
   const statusLangkah = (id: string): 'ok' | 'kurang' | 'opsional' => (kurangLangkah(id).length ? 'kurang' : OPSIONAL_SIMPLE.includes(id) ? 'opsional' : 'ok');
   const barisLangkah = (m: MenuSimple) => <ol>{m.langkah.map(l => { const st = statusLangkah(l.id); return <li key={l.id}>
     <button type="button" aria-current={!pop && langkah === l.id ? 'step' : undefined} className={!pop && langkah === l.id ? 'on' : undefined} onClick={() => keLangkah(l.id)}>
@@ -1643,16 +1643,16 @@ export default function TenderPage() {
       </>)}
 
       {simple && langkah === '4.1' && popKat && rincianBiayaSimple(popKat)}
-      {lihat('Result') && (!simple || (!popKat && ['4.2', '4.3', '4.4'].includes(langkah))) && hasilPanelUntuk(simple && !pop ? langkah : undefined)}
+      {lihat('Result') && (!simple || (!popKat && ['4.2', '4.3'].includes(langkah))) && hasilPanelUntuk(simple && !pop ? langkah : undefined)}
       {lihat('Cost Allocation') && <CostAllocation h={hasil} tenderId={t.id} onKeResult={() => keTab('Result')}
         alokasiKategori={a.alokasiKategori ?? {}} onAlokasiKategori={alokasiKategori => setA({ alokasiKategori })}
         handlingSetara={a.handlingSetara !== false} onHandlingSetara={v => setA({ handlingSetara: v })} />}
-      {lihat('Quotation') && di('4.5') && <QuotationPanel tender={t} profile={profile} />}
+      {lihat('Quotation') && di('4.4') && <QuotationPanel tender={t} profile={profile} />}
       </fieldset>
       </div></div>
-      {lihat('Export') && di('4.6') && !bolehExport(profile) && <div className="card"><p>Export Excel hanya untuk <b>Super Admin</b> dan <b>manager</b>.</p></div>}
-      {lihat('Export') && di('4.6') && bolehExport(profile) && <ExportPanel siapkan={siapkanExport} namaFile={namaFileExport(nomorQ, t.kode ?? t.customer)} />}
-      {lihat('Export') && di('4.6') && bolehExport(profile) && <UploadExcelPanel t={t} bisaEdit={bisaEdit} onTerapkan={terapkanExcel} />}
+      {lihat('Export') && di('4.5') && !bolehExport(profile) && <div className="card"><p>Export Excel hanya untuk <b>Super Admin</b> dan <b>manager</b>.</p></div>}
+      {lihat('Export') && di('4.5') && bolehExport(profile) && <ExportPanel siapkan={siapkanExport} namaFile={namaFileExport(nomorQ, t.kode ?? t.customer)} />}
+      {lihat('Export') && di('4.5') && bolehExport(profile) && <UploadExcelPanel t={t} bisaEdit={bisaEdit} onTerapkan={terapkanExcel} />}
       {!simple && tabIsi !== 'Result' && tabIsi !== 'Quotation' && tabIsi !== 'Export' && <div className="aksi-bawah">{aksi(false)}</div>}
       {simple && pop && !modalBuka && tabIsi !== 'Result' && <div className="aksi-bawah">{aksi(false)}</div>}
       {lanjutSimple}
@@ -1767,14 +1767,14 @@ function HasilPanel({ langkah, onBukaKategori, ekstraManpower, drill = false, be
           <span><i style={{ background: warnaKe(i) }} />{BUCKET_LABEL[r.bucket]} · porsi biaya</span>
           <b>{persen(r.biayaBulan / totA)} <small>{rp(r.biayaBulan)}/bln</small></b></div>)}</>;
       })()}
+      {langkah === '4.1-alokasi' && <RingkasJenis h={h} />}
       {langkah === '4.1-rate' && <HasilKomersial bagian="tarif" ringkas potong="atas" {...komersialProps} />}
       {langkah === '4.1-rate' && h.alokasiLayanan && <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', margin: 0 }}>
         <span className="small muted">Cost allocation: {h.alokasiLayanan.matriks?.filter(r => r.override).length ? `${h.alokasiLayanan.matriks.filter(r => r.override).length} kategori diubah manual` : 'default simulasi (cost-to-serve)'}</span>
         <button type="button" onClick={onBukaAlokasi}>Atur cost allocation</button></div>}
       {langkah === '4.1-bawah' && <HasilKomersial bagian="tarif" ringkas potong="bawah" {...komersialProps} />}
       {langkah === '4.2' && <HasilKomersial bagian="kurs" {...komersialProps} />}
-      {langkah === '4.3' && <HasilKomersial bagian="capex" ringkas {...komersialProps} />}
-      {langkah === '4.4' && (() => {
+      {langkah === '4.3' && (() => {
         const mp = h.manpower.filter(m => m.headcount > 0).sort((x, y) => y.headcount - x.headcount);
         const al = h.mhe.filter(m => m.unit > 0).sort((x, y) => y.unit - x.unit);
         return (mp.length > 0 || al.length > 0) && <div className="card"><div className="grid2">
@@ -1784,7 +1784,7 @@ function HasilPanel({ langkah, onBukaKategori, ekstraManpower, drill = false, be
             jenis="batang" pilihan={['batang', 'kolom', 'donut']} fmt={v => `${angka(v)} unit`} fmtSumbu={v => angka(v)} warnaPerKategori />}
         </div></div>;
       })()}
-      {langkah === '4.4' && ekstraManpower}
+      {langkah === '4.3' && ekstraManpower}
       {!langkah && <div className="tabs hasil-tab" role="tablist" aria-label="Bagian hasil">
         {([['ringkasan', 'Ringkasan & red flag', 'hasil'], ['harga', 'Harga & margin', 'isian'], ['biaya', 'Rincian biaya', 'hasil'], ['operasional', 'Manpower, MHE & space', 'hasil']] as const).map(([k, l, j]) => (
           <button key={k} role="tab" aria-selected={bagian === k} className={bagian === k ? 'on' : ''} onClick={() => setBagian(k)}>{l}{j === 'isian' && <span className="pill warn" style={{ marginLeft: 6, fontSize: 11 }}>ada isian</span>}</button>))}
@@ -1829,7 +1829,7 @@ function HasilPanel({ langkah, onBukaKategori, ekstraManpower, drill = false, be
       {bagianTampil === 'harga' && <HasilKomersial bagian="harga" hariTarif={hariTarif} onHariTarif={onHariTarif} h={h} marginManual={marginManual} onMargin={onMargin} kurs={kurs} onKurs={onKurs} kontrakBulan={kontrakBulan} pajak={pajak} onPajak={onPajak} uomRateCard={uomRateCard} onUomRateCard={onUomRateCard} uomManual={uomManual} onUomManual={onUomManual}
         layananJual={layananJual} onLayananJual={onLayananJual} tambahan={tambahan} onTambahan={onTambahan} basisTarif={basisTarif} onBasisTarif={onBasisTarif} />}
 
-      {(bagianTampil === 'operasional' || langkah === '4.4') && <>{!langkah && <div className="grid2">
+      {(bagianTampil === 'operasional' || langkah === '4.3') && <>{!langkah && <div className="grid2">
         <div className="card">
           <h2><T>Kalender & volume desain</T></h2>
           <table><tbody>
