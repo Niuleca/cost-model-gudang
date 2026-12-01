@@ -114,7 +114,7 @@ export default function HasilKomersial({ h, marginManual, onMargin, kurs, onKurs
       {tAtas && <>
       {rk ? <>
         <div className="sc-kepala"><h2 style={{ margin: 0 }}>Rate card & margin</h2>
-          {mt && <div className="rk-chip"><span>Margin <b>{persen(mt.gpPersen ?? 0)}</b></span><span>Gross profit <b>{persen((mt.gpPersen ?? 0) - (opPersen ?? 0.08))}</b></span><span>Biaya <b>{rp(mt.biayaBulan)}</b>/bln</span><span>Harga <b>{rp(mt.hargaBulan)}</b>/bln</span></div>}</div>
+          </div>
         <details className="rk-atur"><summary>Pengaturan pajak, layanan dijual & dasar volume
           <span className="small muted"> · PPh {pajak.pph} · PPN {pajak.ppn} {Math.round(pajak.ppnPersen * 1000) / 10}% · basis {btR.pakaiMgv ? 'MGV' : btR.basis}</span></summary>
           <div className="rk-atur-isi">{pengaturan}</div></details>
@@ -122,7 +122,7 @@ export default function HasilKomersial({ h, marginManual, onMargin, kurs, onKurs
       {onRoundupTarif && <label className="small rk-roundup"><input type="checkbox" checked={!!roundupTarif} onChange={e => onRoundupTarif(e.target.checked)} />
         {' '}Roundup tarif</label>}
       <div className="tablewrap"><table className={rk ? 'rk-tabel' : undefined}>
-        <thead><tr><th>Layanan</th><th className="th-isian">{rk ? 'UoM' : 'Satuan tarif / UoM'}</th><th className="num">{rk ? 'MGV' : `Volume ${h.rateCard[0]?.basisVolume ?? 'komitmen'}`}</th><th className="num">{rk ? 'Cost per bulan' : 'Biaya/bln'}</th><th className="num k-unit" title="Biaya per unit sebelum margin (GP) & pajak = Biaya/bln ÷ volume">{rk ? 'Buying' : <>Biaya/unit<br /><span className="small muted">sebelum margin</span></>}</th><th className="num th-isian">{rk ? 'Margin' : 'GP% (isian)'}</th><th className="num k-harga">{rk ? 'Selling' : 'Harga/bln'}</th><th className="num k-jual">Tarif excl. PPN</th><th className="num k-ppn">PPN</th><th className="num k-incl">Tarif incl. PPN</th></tr></thead>
+        <thead><tr><th>Layanan</th><th className="th-isian">{rk ? 'UoM' : 'Satuan tarif / UoM'}</th><th className="num">{rk ? 'MGV' : `Volume ${h.rateCard[0]?.basisVolume ?? 'komitmen'}`}</th><th className="num">{rk ? 'Monthly revenue' : 'Biaya/bln'}</th><th className="num k-unit" title="Biaya per unit sebelum margin (GP) & pajak = Biaya/bln ÷ volume">{rk ? 'Buying' : <>Biaya/unit<br /><span className="small muted">sebelum margin</span></>}</th><th className="num th-isian">{rk ? 'Margin' : 'GP% (isian)'}</th><th className="num k-harga">{rk ? 'Monthly cost' : 'Harga/bln'}</th><th className="num k-jual">{rk ? 'Selling' : 'Tarif excl. PPN'}</th><th className="num k-ppn">PPN</th><th className="num k-incl">Tarif incl. PPN</th></tr></thead>
         <tbody>
           {h.rateCard.map(r => {
             const b = r.bucket as Bucket, v = marginManual[b];
@@ -162,18 +162,18 @@ export default function HasilKomersial({ h, marginManual, onMargin, kurs, onKurs
                   {onHariTarif ? <InputDesimal aria-label="Hari per bulan tarif harian" min={1} max={31} value={hariTarif ?? 30} style={{ width: 56, minWidth: 56, textAlign: 'right' }}
                     onChange={e => { const n = Number(e.target.value); onHariTarif(n > 0 ? n : undefined); }} /> : <b>{hariTarif ?? 30}</b>}<span className="muted">hari</span></div>}</td>
               <td className="num">{angka(r.volumeKomitmen)}</td>
-              <td className="num">{rp(r.biayaBulan)}</td><td className="num k-unit">{rp(r.biayaPerUnit)}</td>
+              <td className="num">{rp(rk ? r.hargaBulan : r.biayaBulan)}</td><td className="num k-unit">{rp(r.biayaPerUnit)}</td>
               <td className="num td-isian"><InputDesimal aria-label={`Margin ${BUCKET_LABEL[r.bucket]}`} step="0.1" value={v == null ? '' : Math.round(v * 1000) / 10}
                 placeholder={(Math.round((r.gpDefault ?? 0) * 1000) / 10).toString()} onChange={e => setM(b, e.target.value)} style={{ width: 80, minWidth: 80, textAlign: 'right' }} /> %
                 {v == null && <div className="small muted">default</div>}</td>
-              <td className="num k-harga">{rp(r.hargaBulan)}</td>
+              <td className="num k-harga">{rp(rk ? r.biayaBulan : r.hargaBulan)}</td>
               <td className={`num${pajak.ppn === 'exclude' ? ' out' : ''}`}>{rp(r.tarifPerUnit)}</td>
               <td className="num k-ppn">{rp(r.ppnPerUnit ?? 0)}</td>
               <td className={`num k-incl${pajak.ppn === 'include' ? ' out' : ''}`}>{rp(r.tarifInclPpn ?? r.tarifPerUnit)}</td></tr>;
           })}
-          {onTambahan && <BarisTambahan h={h} nilai={tambahan ?? []} onUbah={onTambahan} ppnInclude={pajak.ppn === 'include'} />}
-          {mt && rk && <tr className="pd-sub"><td colSpan={3}><b>{tambahan?.length ? 'Total layanan utama' : 'Total (gabungan semua layanan)'}</b></td><td className="num"><b>{rp(mt.biayaBulan)}</b></td><td className="k-unit"></td>
-            <td className="num"><b>{persen(mt.gpPersen ?? 0)}</b></td><td className="num k-harga"><b>{rp(mt.hargaBulan)}</b></td><td></td></tr>}
+          {onTambahan && <BarisTambahan h={h} nilai={tambahan ?? []} onUbah={onTambahan} ppnInclude={pajak.ppn === 'include'} tukar={rk} />}
+          {mt && rk && <tr className="pd-sub"><td colSpan={3}><b>{tambahan?.length ? 'Total layanan utama' : 'Total (gabungan semua layanan)'}</b></td><td className="num"><b>{rp(mt.hargaBulan)}</b></td><td className="k-unit"></td>
+            <td className="num"><b>{persen(mt.gpPersen ?? 0)}</b></td><td className="num k-harga"><b>{rp(mt.biayaBulan)}</b></td><td></td></tr>}
           {mt && rk && (() => {
             // Margin − OP = gross profit (persen dari harga sebelum PPh); OP default 8%, bisa diubah
             const op = opPersen ?? 0.08, mg = mt.gpPersen ?? 0, hg = mt.hargaSebelumPph || mt.hargaBulan || 0;
@@ -188,7 +188,7 @@ export default function HasilKomersial({ h, marginManual, onMargin, kurs, onKurs
             <td className="num"><b>{persen(mt.gpPersen ?? 0)}</b></td><td className="num"><b>{rp(mt.hargaBulan)}</b></td><td colSpan={3} className="small muted">kolom tebal = tarif yang dipakai di quotation ({pajak.ppn === 'include' ? 'incl.' : 'excl.'} PPN)</td></tr>}
         </tbody>
       </table></div>
-      {mt && <p className={rk ? 'small muted' : 'small'}>{rk ? 'Margin' : 'Total GP'} {persen(mt.gpPersen ?? 0)} = 1 − Σ biaya {rp(mt.biayaBulan)} ÷ Σ harga sebelum PPh {rp(mt.hargaSebelumPph)} (tertimbang). Setara markup {persen(mt.margin)} atas biaya.
+      {mt && !rk && <p className="small">Total GP {persen(mt.gpPersen ?? 0)} = 1 − Σ biaya {rp(mt.biayaBulan)} ÷ Σ harga sebelum PPh {rp(mt.hargaSebelumPph)} (tertimbang). Setara markup {persen(mt.margin)} atas biaya.
         {' '}{pajak.pph === 'exclude' ? 'PPh exclude (ditanggung customer di luar tarif): tarif = biaya ÷ (1 − GP), jadi GP di simulasi = GP input.' : <b>PPh include (ditanggung kita): potongan PPh {(pphPersen * 100).toFixed(1)}% mengurangi pendapatan, jadi GP di simulasi lebih rendah dari GP input. Pilih PPh Exclude agar GP = input.</b>}</p>}
       {mt && h.simulasi[0] && h.simulasi[0].biayaBulan - mt.biayaBulan > 1000 && <p className="small notice">Ada biaya {rp(h.simulasi[0].biayaBulan - mt.biayaBulan)}/bln yang tidak masuk tarif mana pun (mis. biaya VAS tanpa volume) — GP% jadi lebih rendah dari margin.</p>}
       {h.storageAlternatif.length > 0 && <p className="small">Storage alternatif: {h.storageAlternatif.map(s => `${rp(s.tarif)}/${s.uom}`).join(' · ')}</p>}

@@ -79,7 +79,7 @@ const GRUP: [string, string[]][] = [
 const num = (v: string) => (v === '' ? undefined : Number(v));
 
 /** Baris tarif tambahan di dalam tabel rate card (10 kolom) + baris (+) dengan droplist pilihan. */
-export function BarisTambahan({ h, nilai, onUbah, ppnInclude }: { h: HasilTender; nilai: TarifTambahanInput[]; onUbah: (x: TarifTambahanInput[]) => void; ppnInclude: boolean }) {
+export function BarisTambahan({ h, nilai, onUbah, ppnInclude, tukar = false }: { h: HasilTender; nilai: TarifTambahanInput[]; onUbah: (x: TarifTambahanInput[]) => void; ppnInclude: boolean; tukar?: boolean }) {
   const [buka, setBuka] = useState<Record<string, boolean>>({});
   const [pilih, setPilih] = useState(false);
   const tt = h.tarifTambahan;
@@ -101,12 +101,13 @@ export function BarisTambahan({ h, nilai, onUbah, ppnInclude }: { h: HasilTender
               {c?.dasarTeks && !detail && <span className="dasar-def"> {c.dasarTeks}</span>}</div></td>
           <td><PilihSatuan nilai={x.satuan} set={v => ubah(x.id, { satuan: v })} /></td>
           <td className="num"><InputDesimal aria-label="Estimasi volume per bulan" value={x.volumeBulan ?? ''} placeholder="est. vol" onChange={e => ubah(x.id, { volumeBulan: num(e.target.value) })} {...inp(80)} /></td>
-          <td className="num">{c && c.biayaBulan > 0 ? rp(c.biayaBulan) : '—'}</td>
+          {/* tukar (rate card ringkas): kolom ke-4 = monthly revenue, kolom harga = monthly cost */}
+          <td className="num">{tukar ? (c && c.pendapatanBulan > 0 ? rp(c.pendapatanBulan) : '—') : (c && c.biayaBulan > 0 ? rp(c.biayaBulan) : '—')}</td>
           <td className="num k-unit">{c ? rp(c.biayaPerUnit) : '…'}</td>
           <td className="num">{c?.tarifDiubah ? <>{c.biayaPerUnit > 0 ? persen(c.gpDipakai) : '—'}<div className="dasar-def">dari tarif</div></> : <>
             <InputDesimal aria-label="GP tarif tambahan" step="0.1" value={x.gp == null ? '' : Math.round(x.gp * 1000) / 10}
               placeholder={c ? String(Math.round(c.gpDipakai * 1000) / 10) : ''} onChange={e => ubah(x.id, { gp: e.target.value === '' ? null : Number(e.target.value) / 100 })} {...inp(64)} />%</>}</td>
-          <td className="num k-harga">{c && c.pendapatanBulan > 0 ? <>{rp(c.pendapatanBulan)}<div className="dasar-def">GP {rp(c.gpBulan)}</div></> : '—'}</td>
+          <td className="num k-harga">{tukar ? (c && c.biayaBulan > 0 ? rp(c.biayaBulan) : '—') : c && c.pendapatanBulan > 0 ? <>{rp(c.pendapatanBulan)}<div className="dasar-def">GP {rp(c.gpBulan)}</div></> : '—'}</td>
           <td className={`num${ppnInclude ? '' : ' tier-kini'}`}>
             <InputDesimal aria-label="Tarif tambahan excl PPN" value={tarifDiisi ? x.tarif : ''} placeholder={c ? String(c.tarifDefault || '') : ''}
               onChange={e => ubah(x.id, { tarif: num(e.target.value) })} {...inp(100)} style={{ width: 100, minWidth: 100, textAlign: 'right', fontWeight: 700 }} />

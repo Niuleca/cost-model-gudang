@@ -1393,3 +1393,5 @@ td.td-isian { background: #fffaf0; }
 
 .rk-roundup { display: flex; align-items: center; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
 .rk-roundup input { width: auto !important; min-width: 0 !important; }
+.sc-kanan .rk-tabel select { max-width: 150px; }
+.sc-kanan .tablewrap { overflow-x: auto; }

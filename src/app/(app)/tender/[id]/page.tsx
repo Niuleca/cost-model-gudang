@@ -1707,7 +1707,8 @@ function HasilPanel({ langkah, onBukaKategori, ekstraManpower, drill = false, be
         const s0 = h.simulasi[0];
         const sell = s0?.pendapatanBulan ?? 0, cost = h.totalBiayaBulan, profit = s0?.gp ?? sell - cost;
         const kpi: [string, string, string?, boolean?][] = [
-          ['Cost per bulan', rp(cost), `per tahun ${rp(cost * 12)}`],
+          // gabungan Summary cost: cost per bulan sudah ada di kotak Total biaya → tidak diulang
+          ...(langkah === '4.1-hero' ? [] : [['Cost per bulan', rp(cost), `per tahun ${rp(cost * 12)}`] as [string, string, string]]),
           ['Selling per bulan', rp(sell), `per tahun ${rp(sell * 12)} · bersih setelah PPh`, true],
           ['Profit per bulan', rp(profit), `per tahun ${rp(profit * 12)}`, true],
           ['Margin (GP%)', persen(s0?.gpPersen), 'atas volume komitmen', true],
