@@ -120,7 +120,7 @@ export default function HasilKomersial({ h, marginManual, onMargin, kurs, onKurs
           <div className="rk-atur-isi">{pengaturan}</div></details>
       </> : <><h2>Rate card & margin</h2>{pengaturan}</>}
       {onRoundupTarif && <label className="small rk-roundup"><input type="checkbox" checked={!!roundupTarif} onChange={e => onRoundupTarif(e.target.checked)} />
-        {' '}Roundup tarif — dibulatkan ke atas jadi angka bulat <span className="muted">(&lt;Rp1,000 → kelipatan 10 · &lt;Rp100,000 → kelipatan 100 · di atasnya → kelipatan 1,000)</span></label>}
+        {' '}Roundup tarif</label>}
       <div className="tablewrap"><table className={rk ? 'rk-tabel' : undefined}>
         <thead><tr><th>Layanan</th><th className="th-isian">{rk ? 'UoM' : 'Satuan tarif / UoM'}</th><th className="num">{rk ? 'MGV' : `Volume ${h.rateCard[0]?.basisVolume ?? 'komitmen'}`}</th><th className="num">{rk ? 'Cost per bulan' : 'Biaya/bln'}</th><th className="num k-unit" title="Biaya per unit sebelum margin (GP) & pajak = Biaya/bln ÷ volume">{rk ? 'Buying' : <>Biaya/unit<br /><span className="small muted">sebelum margin</span></>}</th><th className="num th-isian">{rk ? 'Margin' : 'GP% (isian)'}</th><th className="num k-harga">{rk ? 'Selling' : 'Harga/bln'}</th><th className="num k-jual">Tarif excl. PPN</th><th className="num k-ppn">PPN</th><th className="num k-incl">Tarif incl. PPN</th></tr></thead>
         <tbody>
