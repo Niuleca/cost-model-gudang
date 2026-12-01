@@ -217,7 +217,8 @@ export function tulisGudang(x: Ctx) {
     const eng = h.biaya.find(b => b.deskripsi.startsWith(`Racking ${lab} (`));
     x.lines.push({ kel: 'Racking', tahap: 1, desk: { f: `"Racking ${lab} ("&${SN}C${r}&" posisi) — depresiasi"`, v: eng?.deskripsi }, deskKey: eng?.deskripsi ?? `Racking ${lab}`,
       jenis: 'Capex', risk: 'Tinggi', sistem: `${SN}$H$${r}`, alok: [1, 0, 0, 0, 0], dasar: eng?.dasar ?? '', v: eng?.biayaBulan, nilai: `${SN}$G$${r}`,
-      qty: { f: `${SN}C${r}` }, harga: { f: `${SN}D${r}` }, umur: { f: `MIN(IF(N(${SN}E${r})>0,${SN}E${r},Kontrak),${hr.umurManual ? "1E9" : "Kontrak"})` }, uom: 'posisi', capex: true });
+      qty: { f: `${SN}C${r}`, v: Number(/\((\d[\d.,]*) posisi\)/.exec(eng?.deskripsi ?? '')?.[1]?.replace(/[.,]/g, '') ?? 0) || undefined }, harga: { f: `${SN}D${r}`, v: hr.harga || 0 },
+      umur: { f: `MIN(IF(N(${SN}E${r})>0,${SN}E${r},Kontrak),${hr.umurManual ? "1E9" : "Kontrak"})`, v: hr.umurManual ? (hr.umurBulan || d.t.durasi_kontrak_bulan) : Math.min(hr.umurBulan || d.t.durasi_kontrak_bulan, d.t.durasi_kontrak_bulan) }, uom: 'posisi', capex: true });
     GD.r++;
   }
 
@@ -409,8 +410,8 @@ export function tulisBiayaLain(x: Ctx) {
   BL.put(1, 'Total biaya lain per bulan (tanpa bunga)', { j: 'tot' }, rr); BL.put(2, '', { j: 'tot' }, rr); BL.put(3, '', { j: 'tot' }, rr); BL.put(4, { f: `SUM(D${ring0}:D${rr - 1})` }, { j: 'tot', fmt: 'rp' }, rr);
   // startup otomatis → baris biaya tahap 2
   const st = d.h.biaya.find(b => b.deskripsi === 'Startup cost (otomatis) — amortisasi'), im = d.h.biaya.find(b => b.deskripsi === 'Implementation cost (otomatis) — amortisasi');
-  x.lines.push({ kel: 'Startup', tahap: 2, desk: 'Startup cost (otomatis) — amortisasi', deskKey: 'Startup cost (otomatis) — amortisasi', jenis: 'Capex', risk: 'Tinggi', sistem: 'StartupBln', alok: MERATA, dasar: st?.dasar ?? '', v: st?.biayaBulan, nilai: 'IF(StartupAktif="Ya",NilaiStartup,0)', capex: true, umur: { f: 'Kontrak' }, qty: 1, harga: { f: 'NilaiStartup' }, uom: 'sekali' });
-  x.lines.push({ kel: 'Startup', tahap: 2, desk: 'Implementation cost (otomatis) — amortisasi', deskKey: 'Implementation cost (otomatis) — amortisasi', jenis: 'Capex', risk: 'Tinggi', sistem: 'ImplBln', alok: MERATA, dasar: im?.dasar ?? '', v: im?.biayaBulan, nilai: 'IF(StartupAktif="Ya",NilaiImpl,0)', capex: true, umur: { f: 'Kontrak' }, qty: 1, harga: { f: 'NilaiImpl' }, uom: 'sekali' });
+  x.lines.push({ kel: 'Startup', tahap: 2, desk: 'Startup cost (otomatis) — amortisasi', deskKey: 'Startup cost (otomatis) — amortisasi', jenis: 'Capex', risk: 'Tinggi', sistem: 'StartupBln', alok: MERATA, dasar: st?.dasar ?? '', v: st?.biayaBulan, nilai: 'IF(StartupAktif="Ya",NilaiStartup,0)', capex: true, umur: { f: 'Kontrak', v: d.t.durasi_kontrak_bulan }, qty: 1, harga: { f: 'NilaiStartup', v: st?.nilaiInvestasi }, uom: 'sekali' });
+  x.lines.push({ kel: 'Startup', tahap: 2, desk: 'Implementation cost (otomatis) — amortisasi', deskKey: 'Implementation cost (otomatis) — amortisasi', jenis: 'Capex', risk: 'Tinggi', sistem: 'ImplBln', alok: MERATA, dasar: im?.dasar ?? '', v: im?.biayaBulan, nilai: 'IF(StartupAktif="Ya",NilaiImpl,0)', capex: true, umur: { f: 'Kontrak', v: d.t.durasi_kontrak_bulan }, qty: 1, harga: { f: 'NilaiImpl', v: im?.nilaiInvestasi }, uom: 'sekali' });
 
   void RISIKO_DEFAULT; void ALOKASI;
 }
@@ -429,7 +430,7 @@ export function tulisUtilities(x: Ctx) {
   BL.field('Golongan tarif PLN', a.golonganListrik, 'teks', 'in', '', '', 'Golongan', 'L_Golongan', false);
   const tDb = x.L0.tarif.find(z => z.golongan === a.golonganListrik)?.tarif_kwh;
   BL.field('Tarif per kWh (manual, kosong = golongan)', tDb != null && Math.abs(Number(tDb) - a.tarifListrikKwh) < 1e-6 ? null : a.tarifListrikKwh, 'n2', 'in', 'Rp/kWh', '', 'TarifKwhManual');
-  BL.field('Tarif per kWh dipakai', { f: `IF(TarifKwhManual<>"",TarifKwhManual,IFERROR(INDEX(D_PlnTarif,MATCH(Golongan,D_PlnGolongan,0)),${a.tarifListrikKwh}))`, v: a.tarifListrikKwh }, 'n2', 'out', 'Rp/kWh', '', 'TarifKwh');
+  BL.field('Tarif per kWh dipakai', { f: `IF(TarifKwhManual<>"",TarifKwhManual,IFERROR(INDEX(D_PlnTarif,MATCH(Golongan,D_PlnGolongan,0)),${a.tarifListrikKwh ?? 1444.7}))`, v: a.tarifListrikKwh ?? 1444.7 }, 'n2', 'out', 'Rp/kWh', '', 'TarifKwh');
   BL.hdr([['Peralatan', true], ['Watt', true], ['Qty', true], ['Jam/hari', true], 'kWh/hari', 'Watt DB']);
   const l0 = BL.r;
   for (const l of [...a.listrik, null, null, null]) {

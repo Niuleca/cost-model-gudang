@@ -9,7 +9,9 @@ import { isAktivitasAdmin } from '@/lib/profilVolume';
 
 const LEVEL_LABEL = Object.fromEntries(LEVEL_JABATAN.map(L => [L.v, L.l.split(' (')[0]])) as Record<string, string>;
 
-export interface MpBarisXl { row: number; jenis: 'Direct' | 'Indirect' | 'Tetap'; sumRow: number; idx: number }
+export interface MpBarisXl { row: number; jenis: 'Direct' | 'Indirect' | 'Tetap'; sumRow: number; idx: number;
+  /** hasil sistem untuk baris ini (kosong = slot role tidak dipakai) — dipakai sebagai nilai tersimpan di Ringkasan */
+  sis?: { nama: string; hc: number; biaya: number } }
 
 /** Rumus kategori role untuk matriks default (sama dengan aturan web). */
 const fKat = (c: string) => {
@@ -93,7 +95,7 @@ export function tulisAktivitas(x: Ctx) {
   for (let c = 5; c <= 8; c++) AK.put(c, { f: `${R(c, rSubD)}+${R(c, rSubI)}` }, { j: 'tot', fmt: 'n0' });
   AK.put(9, '', { j: 'tot' }); AK.put(10, { f: `J${rSubD}+J${rSubI}` }, { j: 'tot', fmt: 'rp' });
   AK.r++;
-  AK.field('Direct per shift (dasar supervisor)', { f: `SUMPRODUCT((MpRes>0)*ROUNDUP(MpRes/ShiftAktif-1E-9,0))`, v: pd.indirect.directPerShift }, 'n0', 'out', 'orang', 'Σ ROUNDUP(resources role ÷ shift aktif)', 'DirectPerShift');
+  AK.field('Direct per shift (dasar supervisor)', { f: `SUMPRODUCT((MpRes>0)*(COUNTIF(D_JabRole,MpRole)>0)*ROUNDUP(MpRes/ShiftAktif-1E-9,0))`, v: h.manpower.filter(m => m.jenis === 'Direct').reduce((t0, m) => t0 + m.mpPerShift, 0) }, 'n0', 'out', 'orang', 'Σ ROUNDUP(resources role ÷ shift aktif) — hanya role yang ada di master Jabatan (sama dengan web)', 'DirectPerShift');
   AK.note('FTE (Full Time Equivalent) = man hour dibutuhkan ÷ jam kerja tersedia per orang per bulan (Man hours per bulan di Key Assumption).');
 
   // ===================== MHE Summary
@@ -260,6 +262,7 @@ export function tulisAktivitas(x: Ctx) {
     const role0 = z.jenis === 'Direct' ? pd.mp[z.idx - 1]?.nama : z.jenis === 'Indirect' ? a.roleSupervisor : a.peranTetap[z.idx - 1]?.roleName;
     const p = role0 ? h.manpower.find(y => y.roleName === role0 && y.jenis === z.jenis) : undefined;
     const key = p ? `Manpower — ${p.roleName} (${p.headcount} org)` : '';
+    if (p && p.headcount > 0) z.sis = { nama: p.roleName, hc: p.headcount, biaya: p.biayaBulan };
     const r = z.row;
     x.lines.push({ kel: 'Manpower', tahap: 1, desk: { f: `IF(${SN}B${r}="","","Manpower — "&${SN}B${r}&" ("&${SN}W${r}&" org)")`, v: key }, deskKey: key,
       jenis: 'Opex', risk: 'Sedang', sistem: `${SN}$AB$${r}`, alok: BUCKETS.map((_, k) => ({ f: `${SN}${R(31 + k, r)}` })), dasar: h.biaya.find(b0 => b0.deskripsi === key)?.dasar ?? '',

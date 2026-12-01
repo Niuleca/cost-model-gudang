@@ -2,7 +2,7 @@ import { hariTarifHarian } from '@/lib/engine';
 import type { MpBarisXl } from '@/lib/exportWebB';
 // Sheet "Hasil" (KPI, red flag, rate card & margin, simulasi, kurs, porsi kategori, opex/capex, kalender, space,
 // kebutuhan manpower & MHE, rincian biaya per bulan), "Quotation" dan "0 Ringkasan" (format PNL).
-import { R, q, BUCKETS, LAYANAN, NF, C, type Ctx, type Line, type Fmt, type NilaiSel } from '@/lib/exportWebUtil';
+import { R, q, BUCKETS, LAYANAN, NF, C, amanRumus, type Ctx, type Line, type Fmt, type NilaiSel } from '@/lib/exportWebUtil';
 import { fRoundup } from '@/lib/exportRumus';
 import { daftarGrafik } from '@/lib/excelGrafik';
 
@@ -314,8 +314,11 @@ export function tulisHasil(x: Ctx) {
     HS.put(3, { f: 'TotalBiaya', v: h.totalBiayaBulan }, { j: 'out', fmt: 'rp' });
     HS.put(4, { f: `B${r}-C${r}`, v: sim?.gp }, { j: 'out', fmt: 'rp' });
     HS.put(5, { f: `IF(B${r}>0,D${r}/B${r},0)`, v: sim?.gpPersen }, { j: 'out', fmt: 'pct', b: true });
-    HS.put(6, { f: `(${pend})*PPN` }, { j: 'out', fmt: 'rp' }); HS.put(7, { f: `(${pend})*(1+PPN)` }, { j: 'out', fmt: 'rp' });
-    HS.put(8, { f: `B${r}*12` }, { j: 'out', fmt: 'rp' }); HS.put(9, { f: `C${r}*12` }, { j: 'out', fmt: 'rp' }); HS.put(10, { f: `D${r}*12` }, { j: 'out', fmt: 'rp' }); HS.put(11, { f: `D${r}*Kontrak` }, { j: 'out', fmt: 'rp' });
+    const potong = h.pajak?.pph === 'include' ? d.m.finance.pphGrossUp : 0, ppnP = h.pajak?.ppnPersen ?? 0.11;
+    const kotor = (sim?.pendapatanBulan ?? 0) / (1 - potong || 1), gpS = sim?.gp ?? 0;
+    HS.put(6, { f: `(${pend})*PPN`, v: kotor * ppnP }, { j: 'out', fmt: 'rp' }); HS.put(7, { f: `(${pend})*(1+PPN)`, v: kotor * (1 + ppnP) }, { j: 'out', fmt: 'rp' });
+    HS.put(8, { f: `B${r}*12`, v: (sim?.pendapatanBulan ?? 0) * 12 }, { j: 'out', fmt: 'rp' }); HS.put(9, { f: `C${r}*12`, v: h.totalBiayaBulan * 12 }, { j: 'out', fmt: 'rp' });
+    HS.put(10, { f: `D${r}*12`, v: gpS * 12 }, { j: 'out', fmt: 'rp' }); HS.put(11, { f: `D${r}*Kontrak`, v: gpS * x.n }, { j: 'out', fmt: 'rp' });
     if (i === 0) { HS.nm('Sim_Pend', 2); HS.nm('Sim_Gp', 4); HS.nm('Sim_GpPct', 5); }
     HS.r++;
   }
@@ -378,7 +381,7 @@ export function tulisHasil(x: Ctx) {
   // ===================== Kalender & volume desain
   HS.r++;
   HS.h2('Kalender & volume desain');
-  HS.field('Hari kerja kalender', { f: 'NETWORKDAYS.INTL(DATE(Tahun,1,1),DATE(Tahun,12,31),WeekendKode)', v: h.kalender.hariKalenderKerja }, 'n0', 'out', 'hari', 'hari kerja per minggu di Key Assumption', 'HariKalKerja');
+  HS.field('Hari kerja kalender', { f: 'SUMPRODUCT(--(MID(WeekendKode,WEEKDAY(DATE(Tahun,1,1)+ROW(INDIRECT("1:"&(DATE(Tahun,12,31)-DATE(Tahun,1,1)+1)))-1,2),1)="0"))', v: h.kalender.hariKalenderKerja }, 'n0', 'out', 'hari', 'hari kerja per minggu di Key Assumption', 'HariKalKerja');
   HS.field('Libur nasional & cuti bersama di hari kerja', { f: 'SUM(D_LiburHK)', v: h.kalender.liburDiHariKerja }, 'n0', 'out', 'hari', 'dari master hari libur (sheet Daftar)', 'LiburHK');
   HS.field('Hari operasional gudang', { f: 'HariKalKerja-LiburHK', v: h.kalender.hariOperasional }, 'n0', 'out', 'hari', '', 'HariOps');
   HS.field('Hari operasional / bulan', { f: 'HariOps/12', v: h.kalender.hariOperasionalBulan }, 'n2', 'out', 'hari', 'dipakai listrik & volume desain', 'HariOpsBln');
@@ -448,14 +451,20 @@ export function tulisHasil(x: Ctx) {
   let rr = rr0;
   for (const g0 of grup) { rr++; for (const l of g0.rows) l.row = rr++; }
   const rr1 = rr - 1;
+  const nolBaris = (l: Line) => Math.abs(l.v ?? 0) < 0.5 && l.revisi == null;   // baris biaya 0 / slot kosong → disembunyikan (rumus tetap)
+  let adaTersembunyi = false;
   for (const g0 of grup) {
     const r = HS.r;
-    HS.put(1, { f: `"${g0.k} · "&COUNTIFS($G$${rr0}:$G$${rr1},${q(g0.k)},$A$${rr0}:$A$${rr1},"?*")&" baris · "&FIXED((IF(TotalBiaya>0,F${r}/TotalBiaya,0))*100,1)&"%"` }, { j: 'sub' });
+    const isiG = g0.rows.filter(l => !nolBaris(l)), sumG = isiG.reduce((t0, l) => t0 + (l.revisi ?? l.v ?? 0), 0);
+    HS.put(1, { f: `"${g0.k} · "&COUNTIFS($G$${rr0}:$G$${rr1},${q(g0.k)},$A$${rr0}:$A$${rr1},"?*")&" baris · "&FIXED((IF(TotalBiaya>0,F${r}/TotalBiaya,0))*100,1)&"%"`,
+      v: `${g0.k} · ${isiG.length} baris · ${(h.totalBiayaBulan > 0 ? (sumG / h.totalBiayaBulan) * 100 : 0).toFixed(1)}%` }, { j: 'sub' });
     for (const c of [2, 3, 4, 5]) HS.put(c, '', { j: 'sub' });
-    HS.put(6, { f: `SUMIFS($F$${rr0}:$F$${rr1},$G$${rr0}:$G$${rr1},${q(g0.k)})` }, { j: 'sub', fmt: 'rp' });
+    HS.put(6, { f: `SUMIFS($F$${rr0}:$F$${rr1},$G$${rr0}:$G$${rr1},${q(g0.k)})`, v: sumG }, { j: 'sub', fmt: 'rp' });
+    if (!isiG.length) { HS.ws.getRow(r).hidden = true; adaTersembunyi = true; }
     HS.r++;
     for (const l of g0.rows) {
       const r2 = HS.r;
+      if (nolBaris(l)) { HS.ws.getRow(r2).hidden = true; adaTersembunyi = true; }
       HS.put(1, l.desk, { j: 'txt' });
       HS.put(2, l.risk, { j: 'txt', size: 9 });
       HS.put(3, l.dasar, { j: 'txt', size: 8, wrap: false, color: C.MUTED });
@@ -471,6 +480,7 @@ export function tulisHasil(x: Ctx) {
       HS.r++;
     }
   }
+  if (adaTersembunyi) HS.note('Baris biaya bernilai 0 / slot kosong disembunyikan supaya ringkas (rumus tetap ada) — tampilkan dengan Unhide baris bila menambah item di sheet sumber.');
   HS.put(1, 'Total', { j: 'tot' }); for (const c of [2, 3, 4, 5]) HS.put(c, '', { j: 'tot' });
   HS.put(6, { f: `SUMIFS($F$${rr0}:$F$${rr1},$H$${rr0}:$H$${rr1},">=1")`, v: h.totalBiayaBulan }, { j: 'tot', fmt: 'rp' }); HS.nm('TotalBiaya', 6);
   HS.r++;
@@ -541,7 +551,7 @@ export function tulisRingkasan(x: Ctx) {
   const angka = (f?: Fmt) => !!f && f !== 'teks';
   const tulis = (r: number, c: number, v: NilaiSel, fmt?: Fmt, o: Opsi = {}, al?: 'left' | 'center' | 'right') => {
     const cell = ws0.getCell(r, c);
-    if (v && typeof v === 'object') cell.value = { formula: v.f, result: v.v ?? undefined }; else cell.value = v ?? null;
+    if (v && typeof v === 'object') cell.value = { formula: amanRumus(v.f), result: v.v ?? undefined }; else cell.value = v ?? null;
     if (fmt && NF[fmt]) cell.numFmt = NF[fmt];
     cell.border = KOTAK;
     cell.font = { size: 10, bold: !!o.b, color: { argb: C.INK } };
@@ -591,11 +601,12 @@ export function tulisRingkasan(x: Ctx) {
     const z = rcRef[rc.bucket]; const r = S0.r;
     const vM = (rc.tarifPerUnit ?? 0) * (rc.volumeTarif ?? 0); jualKotor += vM;
     baris(['', LAYANAN[rc.bucket], { f: z.uom, v: rc.uom }, { f: z.vol, v: rc.volumeTarif }, { f: z.tarif, v: rc.tarifPerUnit }, { f: `D${r}*E${r}`, v: vM }, { f: `F${r}*Kontrak`, v: vM * n },
-      { f: `"Komitmen / MOQ per bulan · GP "&FIXED((${z.gp})*100,1)&"%"` }], [undefined, undefined, undefined, 'n0', 'rp', 'rp', 'rp']);
+      { f: `"Komitmen / MOQ per bulan · GP "&FIXED((${z.gp})*100,1)&"%"`, v: `Komitmen / MOQ per bulan · GP ${((rc.gpPersen ?? 0) * 100).toFixed(1)}%` }], [undefined, undefined, undefined, 'n0', 'rp', 'rp', 'rp']);
   }
   const rSum = sub('Sum (gross)', (x.rcList as HasilRc[]).length ? `SUM(F${sel0}:F${S0.r - 1})` : '0', jualKotor);
   const rPph = S0.r;
-  baris(['', 'Potongan PPh 23 (bila ditanggung kita)', '%', { f: 'PPhPotong', v: h.pajak?.pph === 'include' ? m.finance.pphGrossUp : 0 }, '', { f: `-F${rSum}*PPhPotong` }, { f: `F${rPph}*Kontrak` }, 'PPh exclude = ditanggung customer di luar tarif (0)'], [undefined, undefined, undefined, 'pct', undefined, 'rp', 'rp']);
+  const vPph = -jualKotor * (h.pajak?.pph === 'include' ? m.finance.pphGrossUp : 0);
+  baris(['', 'Potongan PPh 23 (bila ditanggung kita)', '%', { f: 'PPhPotong', v: h.pajak?.pph === 'include' ? m.finance.pphGrossUp : 0 }, '', { f: `-F${rSum}*PPhPotong`, v: vPph }, { f: `F${rPph}*Kontrak`, v: vPph * n }, 'PPh exclude = ditanggung customer di luar tarif (0)'], [undefined, undefined, undefined, 'pct', undefined, 'rp', 'rp']);
   const rNet = sub('Selling bersih', `F${rSum}+F${rPph}`, s0?.pendapatanBulan ?? 0, '= sheet Result · simulasi volume komitmen', C.KPI);
   gabung(sel0, rNet, 'Selling');
   const INDIRECT = ['Overhead', 'Interest cost'];
@@ -603,10 +614,11 @@ export function tulisRingkasan(x: Ctx) {
   const katDirect = kat.filter(k => !INDIRECT.includes(k)).sort((p1, p2) => (p1 === 'Manpower' ? -1 : p2 === 'Manpower' ? 1 : (h.perKelompok[p2] ?? 0) - (h.perKelompok[p1] ?? 0)));
   const cost0 = S0.r;
   let vDirect = 0;
-  for (const k of katDirect) {
+  for (const k of katDirect.filter(k0 => Math.abs(h.perKelompok[k0] ?? 0) >= 0.5)) {   // kategori bernilai 0 tidak ditampilkan
     const v = h.perKelompok[k] ?? 0; const r = S0.r; vDirect += v;
     const qv: NilaiSel = k === 'Manpower' ? { f: 'TotalHeadcount', v: h.totalHeadcount } : k === 'Fasilitas' ? { f: 'LuasM2', v: h.space.totalM2 } : '';
-    baris(['', k, k === 'Manpower' ? 'orang' : k === 'Fasilitas' ? 'm²' : 'Set', qv, qv ? { f: `IF(D${r}>0,F${r}/D${r},0)` } : '', { f: `SUMIFS(Rinci_Biaya,Rinci_Kel,B${r})`, v }, { f: `F${r}*Kontrak`, v: v * n },
+    const qn = k === 'Manpower' ? h.totalHeadcount : k === 'Fasilitas' ? h.space.totalM2 : 0;
+    baris(['', k, k === 'Manpower' ? 'orang' : k === 'Fasilitas' ? 'm²' : 'Set', qv, qv ? { f: `IF(D${r}>0,F${r}/D${r},0)`, v: qn > 0 ? v / qn : 0 } : '', { f: `SUMIFS(Rinci_Biaya,Rinci_Kel,B${r})`, v }, { f: `F${r}*Kontrak`, v: v * n },
       k === 'Manpower' ? 'Rincian di 2-1' : k === 'Fasilitas' ? 'Price = rata-rata per m² (sewa + fasilitas)' : 'Rincian di 2-2'], [undefined, undefined, undefined, 'n0', 'rp', 'rp', 'rp']);
   }
   const rCost = sub('Sum', katDirect.length ? `SUM(F${cost0}:F${S0.r - 1})` : '0', vDirect);
@@ -621,7 +633,7 @@ export function tulisRingkasan(x: Ctx) {
   gabung(ind0, rInd, 'Indirect Cost');
   const rTc = S0.r;
   baris(['Total Cost', '', '', '', '', { f: `F${rCost}+F${rInd}`, v: h.totalBiayaBulan }, { f: `F${rTc}*Kontrak`, v: h.totalBiayaBulan * n },
-    { f: `IF(ABS(F${rTc}-TotalBiaya)<1,"✓ sama dengan total Rincian biaya (Result)","⚠ cek: beda dengan total Rincian biaya")` }], RP2, { b: true, bg: C.HASIL });
+    { f: `IF(ABS(F${rTc}-TotalBiaya)<1,"✓ sama dengan total Rincian biaya (Result)","⚠ cek: beda dengan total Rincian biaya")`, v: '✓ sama dengan total Rincian biaya (Result)' }], RP2, { b: true, bg: C.HASIL });
   const rGp = S0.r;
   baris(['Gross Profit', '', '', '', '', { f: `F${rNet}-F${rTc}`, v: s0?.gp }, { f: `G${rNet}-G${rTc}`, v: (s0?.gp ?? 0) * n }], RP2, { b: true, bg: C.KPI });
   baris(['(%)', '', '', '', '', { f: `IF(F${rNet}>0,F${rGp}/F${rNet},0)`, v: s0?.gpPersen }, { f: `IF(G${rNet}>0,G${rGp}/G${rNet},0)`, v: s0?.gpPersen }], [undefined, undefined, undefined, undefined, undefined, 'pct', 'pct'], { b: true, bg: C.KPI });
@@ -632,17 +644,20 @@ export function tulisRingkasan(x: Ctx) {
   judulTabel('2-1. Manpower', 8);
   header(['Category', 'Position', 'Rate / org / bln', 'Pax / shift', 'Shift', 'Total manpower', 'Cost / bln', `${n} Month (kontrak)`]);
   const mp0 = S0.r;
-  for (const z of x.mpRows as MpBarisXl[]) {
+  const nShiftT = x.d.t.jumlah_shift;
+  let mpHc = 0, mpBiaya = 0;
+  for (const z of (x.mpRows as MpBarisXl[]).filter(z0 => z0.sis)) {   // hanya role yang dipakai (slot kosong tidak ditampilkan)
     const br = z.row, sr = z.sumRow; const r = S0.r;
+    const sis = z.sis!; mpHc += sis.hc; mpBiaya += sis.biaya;
     const ada = `${AKN}B${br}=""`;
-    baris([{ f: `IF(${ada},"","${z.jenis === 'Direct' ? 'Direct' : 'Indirect'}")` }, { f: `${AKN}B${br}` }, { f: `IF(F${r}>0,G${r}/F${r},0)` },
+    baris([{ f: `IF(${ada},"","${z.jenis === 'Direct' ? 'Direct' : 'Indirect'}")`, v: z.jenis === 'Direct' ? 'Direct' : 'Indirect' }, { f: `${AKN}B${br}`, v: sis.nama }, { f: `IF(F${r}>0,G${r}/F${r},0)`, v: sis.hc > 0 ? sis.biaya / sis.hc : 0 },
       { f: `IF(${ada},"",IF(COUNTIF(${AKN}E${sr}:G${sr},">0")=0,"—",TRIM(IF(${AKN}E${sr}>0,"S1: "&ROUND(${AKN}E${sr},1)&" · ","")&IF(${AKN}F${sr}>0,"S2: "&ROUND(${AKN}F${sr},1)&" · ","")&IF(${AKN}G${sr}>0,"S3: "&ROUND(${AKN}G${sr},1),""))))` },
-      { f: `IF(${ada},"",IF(COUNTIF(${AKN}E${sr}:G${sr},">0")=0,ShiftAktif,COUNTIF(${AKN}E${sr}:G${sr},">0")))` }, { f: `${AKN}W${br}` }, { f: `${AKN}AB${br}` }, { f: `G${r}*Kontrak` }],
+      { f: `IF(${ada},"",IF(COUNTIF(${AKN}E${sr}:G${sr},">0")=0,ShiftAktif,COUNTIF(${AKN}E${sr}:G${sr},">0")))`, v: nShiftT }, { f: `${AKN}W${br}`, v: sis.hc }, { f: `${AKN}AB${br}`, v: sis.biaya }, { f: `G${r}*Kontrak`, v: sis.biaya * n }],
       [undefined, undefined, 'rp', undefined, 'n0', 'n0', 'rp', 'rp']);
     ws0.getCell(r, 4).alignment = { vertical: 'middle', horizontal: 'center' };
   }
   const mp1 = S0.r - 1;
-  baris(['Total', '', '', '', '', { f: `SUM(F${mp0}:F${mp1})` }, { f: `SUM(G${mp0}:G${mp1})` }, { f: `SUM(H${mp0}:H${mp1})` }], [undefined, undefined, undefined, undefined, undefined, 'n0', 'rp', 'rp'], { b: true, bg: C.HASIL });
+  baris(['Total', '', '', '', '', { f: mp1 >= mp0 ? `SUM(F${mp0}:F${mp1})` : '0', v: mpHc }, { f: mp1 >= mp0 ? `SUM(G${mp0}:G${mp1})` : '0', v: mpBiaya }, { f: mp1 >= mp0 ? `SUM(H${mp0}:H${mp1})` : '0', v: mpBiaya * n }], [undefined, undefined, undefined, undefined, undefined, 'n0', 'rp', 'rp'], { b: true, bg: C.HASIL });
   if (mp1 >= mp0) {
     const tinggi = Math.max(240, 70 + (mp1 - mp0 + 1) * 24);
     S0.r++;
@@ -652,16 +667,24 @@ export function tulisRingkasan(x: Ctx) {
   }
   S0.r += 2;
   judulTabel('2-2. Other Cost Details', 8);
-  header(['Category', 'Item', 'Price', 'Qty', 'Depreciation (bln)', 'Month', `${n} Month (kontrak)`, 'Remarks']);
+  header(['Category', 'Item', 'Dasar hitung (sistem)', '', '', 'Month', `${n} Month (kontrak)`, 'Jenis']);
+  ws0.mergeCells(S0.r - 1, 3, S0.r - 1, 5);
   const oc0 = S0.r;
+  const nilaiV = (v: NilaiSel | undefined) => (v && typeof v === 'object' ? v.v : v);
+  let ocTot = 0;
   for (const l of x.lines) {
-    if (l.kel === 'Manpower' || !l.row) continue;
-    const r = S0.r;
-    baris([l.kel, { f: `${HSN}A${l.row}` }, l.harga ?? '', l.qty ?? '', l.umur ?? '', { f: `${HSN}F${l.row}`, v: l.v }, { f: `F${r}*Kontrak` }, { f: `${q(`${l.uom ? l.uom + ' · ' : ''}`)}&LOWER(${HSN}I${l.row})&" · "&${HSN}C${l.row}` }],
-      [undefined, undefined, 'rp', 'n2', 'n0', 'rp', 'rp']);
+    if (l.kel === 'Manpower' || !l.row || Math.abs(l.v ?? 0) < 0.5) continue;   // baris biaya 0 / slot kosong tidak ditampilkan
+    const r = S0.r; ocTot += l.v ?? 0;
+    const jn = String(nilaiV(l.jenis) ?? '');
+    baris([l.kel, { f: `${HSN}A${l.row}`, v: String(nilaiV(l.desk) ?? l.deskKey ?? '') }, { f: `${HSN}C${l.row}`, v: l.dasar ?? '' }, '', '', { f: `${HSN}F${l.row}`, v: l.v }, { f: `F${r}*Kontrak`, v: (l.v ?? 0) * n },
+      { f: `${HSN}I${l.row}`, v: jn }], [undefined, undefined, undefined, undefined, undefined, 'rp', 'rp']);
+    ws0.mergeCells(r, 3, r, 5);
+    const cd = ws0.getCell(r, 3); cd.font = { size: 9, color: { argb: C.MUTED } }; cd.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true, indent: 1 };
+    ws0.getRow(r).height = Math.min(48, Math.max(18, Math.ceil(String(l.dasar ?? '').length / 48) * 13));
+    ws0.getCell(r, 8).alignment = { vertical: 'middle', horizontal: 'center' };
   }
   const oc1 = S0.r - 1;
-  baris(['Total', '', '', '', '', { f: oc1 >= oc0 ? `SUM(F${oc0}:F${oc1})` : '0' }, { f: oc1 >= oc0 ? `SUM(G${oc0}:G${oc1})` : '0' }], RP2, { b: true, bg: C.HASIL });
+  baris(['Total', '', '', '', '', { f: oc1 >= oc0 ? `SUM(F${oc0}:F${oc1})` : '0', v: ocTot }, { f: oc1 >= oc0 ? `SUM(G${oc0}:G${oc1})` : '0', v: ocTot * n }], RP2, { b: true, bg: C.HASIL });
   S0.r += 2;
 
   // 3. Porsi biaya per kategori
@@ -671,11 +694,12 @@ export function tulisRingkasan(x: Ctx) {
   judulTabel('3. Porsi biaya per kategori', 6);
   header(['Kategori', 'Keterangan', 'Biaya / bln', 'Biaya / thn', `Biaya kontrak (${n} bln)`, '%']);
   const pk0 = S0.r;
-  const katUrut = [...kat].sort((p1, p2) => (h.perKelompok[p2] ?? 0) - (h.perKelompok[p1] ?? 0));
+  const katUrut = [...kat].filter(k => Math.abs(h.perKelompok[k] ?? 0) >= 0.5).sort((p1, p2) => (h.perKelompok[p2] ?? 0) - (h.perKelompok[p1] ?? 0));
+  const tb = h.totalBiayaBulan || 0;
   for (const k of katUrut) { const r = S0.r; const v = h.perKelompok[k] ?? 0;
-    baris([k, KET_KAT[k] ?? '', { f: `SUMIFS(Rinci_Biaya,Rinci_Kel,A${r})`, v }, { f: `C${r}*12` }, { f: `C${r}*Kontrak` }, { f: `IF(TotalBiaya>0,C${r}/TotalBiaya,0)` }], FK); }
+    baris([k, KET_KAT[k] ?? '', { f: `SUMIFS(Rinci_Biaya,Rinci_Kel,A${r})`, v }, { f: `C${r}*12`, v: v * 12 }, { f: `C${r}*Kontrak`, v: v * n }, { f: `IF(TotalBiaya>0,C${r}/TotalBiaya,0)`, v: tb > 0 ? v / tb : 0 }], FK); }
   const pk1 = S0.r - 1;
-  baris(['Total', '', { f: `SUM(C${pk0}:C${pk1})` }, { f: `SUM(D${pk0}:D${pk1})` }, { f: `SUM(E${pk0}:E${pk1})` }, { f: `SUM(F${pk0}:F${pk1})` }], FK, { b: true, bg: C.KPI });
+  baris(['Total', '', { f: `SUM(C${pk0}:C${pk1})`, v: tb }, { f: `SUM(D${pk0}:D${pk1})`, v: tb * 12 }, { f: `SUM(E${pk0}:E${pk1})`, v: tb * n }, { f: `SUM(F${pk0}:F${pk1})`, v: tb > 0 ? 1 : 0 }], FK, { b: true, bg: C.KPI });
   bar('F', pk0, pk1);
   const tinggiG = Math.max(320, 70 + (pk1 - pk0 + 1) * 20);
   S0.r++;
@@ -686,13 +710,17 @@ export function tulisRingkasan(x: Ctx) {
   judulTabel('4. Opex vs capex', 6);
   header(['Jenis', 'Keterangan', 'Biaya / bln', 'Biaya / thn', `Biaya kontrak (${n} bln)`, '%']);
   const oj0 = S0.r;
+  const pj0 = h.perJenis ?? { opex: 0, capex: 0, interest: 0 };
   for (const [l, k, ket] of [['Opex', 'Opex', 'biaya operasional: manpower, sewa gudang/MHE, utilitas, consumable, overhead, dll.'], ['Capex', 'Capex', null], ['Interest cost', 'Interest', 'bunga pinjaman yang dipilih di sheet Loan & Interest Calculator']] as const) {
     const r = S0.r;
-    baris([l, ket ?? { f: '"depresiasi/amortisasi investasi (total investasi Rp"&FIXED(TotalInvestasi,0)&")"' }, { f: `SUMIFS(Rinci_Biaya,Rinci_Jenis,${q(k)})` }, { f: `C${r}*12` }, { f: `C${r}*Kontrak` }, { f: `IF(TotalBiaya>0,C${r}/TotalBiaya,0)` }], FK);
+    const v = k === 'Opex' ? pj0.opex : k === 'Capex' ? pj0.capex : pj0.interest;
+    baris([l, ket ?? { f: '"depresiasi/amortisasi investasi (total investasi Rp"&FIXED(TotalInvestasi,0)&")"', v: `depresiasi/amortisasi investasi (total investasi Rp${Math.round(h.investasi ?? 0).toLocaleString('en-US')})` },
+      { f: `SUMIFS(Rinci_Biaya,Rinci_Jenis,${q(k)})`, v }, { f: `C${r}*12`, v: v * 12 }, { f: `C${r}*Kontrak`, v: v * n }, { f: `IF(TotalBiaya>0,C${r}/TotalBiaya,0)`, v: tb > 0 ? v / tb : 0 }], FK);
     ws0.getCell(r, 1).font = { size: 10, bold: true };
   }
   const oj1 = S0.r - 1;
-  baris(['Total', '', { f: `SUM(C${oj0}:C${oj1})` }, { f: `SUM(D${oj0}:D${oj1})` }, { f: `SUM(E${oj0}:E${oj1})` }, { f: `SUM(F${oj0}:F${oj1})` }], FK, { b: true, bg: C.KPI });
+  const tj = pj0.opex + pj0.capex + pj0.interest;
+  baris(['Total', '', { f: `SUM(C${oj0}:C${oj1})`, v: tj }, { f: `SUM(D${oj0}:D${oj1})`, v: tj * 12 }, { f: `SUM(E${oj0}:E${oj1})`, v: tj * n }, { f: `SUM(F${oj0}:F${oj1})`, v: tb > 0 ? tj / tb : 0 }], FK, { b: true, bg: C.KPI });
   bar('F', oj0, oj1);
   S0.r += 2;
   // 5. Rate card

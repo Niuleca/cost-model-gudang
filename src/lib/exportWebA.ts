@@ -27,7 +27,7 @@ export function tulisKeyAssumption(x: Ctx) {
   KA.field('Tahun kalender', { f: 'IF(GoLive="",YEAR(TODAY()),YEAR(GoLive))', v: inp.tahun }, 'teks', 'out', '', '', 'Tahun');
   KA.field('Jumlah shift', t.jumlah_shift, 'n0', 'in', 'shift', '', 'Shift', 'L_Shift');
   KA.field('Hari kerja per minggu', t.hari_kerja_per_minggu, 'n0', 'in', 'hari', '5 = Senin–Jumat · 6 = Senin–Sabtu · 7 = setiap hari', 'HariMinggu', 'L_HariMinggu');
-  KA.field('Kode akhir pekan (otomatis)', { f: 'CHOOSE(MAX(1,MIN(3,HariMinggu-4)),"0000011","0000001","0000000")' }, 'teks', 'out', '', 'dipakai NETWORKDAYS.INTL', 'WeekendKode');
+  KA.field('Kode akhir pekan (otomatis)', { f: 'CHOOSE(MAX(1,MIN(3,HariMinggu-4)),"0000011","0000001","0000000")' }, 'teks', 'out', '', 'Senin–Minggu (1 = libur) — dipakai menghitung hari kerja', 'WeekendKode');
   KA.field('Jam kerja per shift', Number(t.jam_kerja_per_shift), 'n2', 'in', 'jam', '', 'JamKerja');
   KA.field('Jam efektif per shift', Number(t.jam_efektif_per_shift), 'n2', 'in', 'jam', 'Setelah istirahat, briefing, ganti baterai', 'JamEfektif');
   KA.field('Payment term', t.payment_term_hari, 'n0', 'in', 'hari', '', 'PaymentTerm');

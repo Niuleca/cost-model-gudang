@@ -27,6 +27,9 @@ export const SH = { ka: 'Key Assumption', vo: 'Volume', pr: 'Produk', vsm: 'Valu
   te: 'Technology & Equipment', um: 'Utilities Management', ca: 'Cost Allocation', rs: 'Result', qu: 'Quotation' } as const;
 export const SHEET_WEB = [SH.ka, SH.vo, SH.wp, SH.pr, SH.vsm, SH.lic, SH.te, SH.um, SH.ca, SH.rs, SH.qu] as const;
 /** Menu di baris 4 tiap sheet = urutan langkah di app (Input 1–3 → Result 4.x), lalu sheet pendukung. */
+/** Pengaman: nilai JS kosong yang tersisip ke rumus (undefined / NaN / null) jadi 0, supaya Excel tidak #NAME?. */
+export const amanRumus = (f: string) => f.split('"').map((bag, i) => (i % 2 ? bag : bag.replace(/(?<![A-Za-z0-9_.])(undefined|NaN|null)(?![A-Za-z0-9_(])/g, '0'))).join('"');
+
 export const MENU: [string, string][] = [
   ['0 Ringkasan', 'Ringkasan'], [SH.ka, '1 Key Assumption'], [SH.vo, '2 Volume'], [SH.wp, '3 Warehouse Planning'],
   [SH.rs, '4.1 Summary cost & tarif'], [SH.vsm, '4.3 Summary manpower'], [SH.qu, '4.4 Quotation'],
@@ -114,7 +117,7 @@ export class S {
   rg(c: number, r0: number, r1: number) { return `'${this.nama}'!${A(c, r0)}:${A(c, Math.max(r0, r1))}`; }
   put(c: number, v: NilaiSel, o: Opt = {}, r = this.r) {
     const cell = this.ws.getCell(r, c);
-    if (v && typeof v === 'object') cell.value = { formula: v.f, result: v.v ?? undefined };
+    if (v && typeof v === 'object') cell.value = { formula: amanRumus(v.f), result: v.v ?? undefined };
     else cell.value = v ?? null;
     if (o.fmt && NF[o.fmt]) cell.numFmt = NF[o.fmt];
     const fill = o.j === 'in' ? C.INPUT : o.j === 'out' ? C.HASIL : o.j === 'hdr' ? C.HDR_RUMUS : o.j === 'hdrIn' ? C.HDR_INPUT : o.j === 'sub' ? SUB : o.j === 'tot' ? C.KPI : null;

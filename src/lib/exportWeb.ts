@@ -165,7 +165,7 @@ export function tulisModelWeb(wb: WB, d: DataWeb) {
   libur.forEach((x, i) => {
     const r = 7 + i; const [y, mo, dd] = x.tanggal.split('-').map(Number);
     DF.put(libT, { f: `DATE(${y},${mo},${dd})`, v: x.tanggal }, { j: 'in', fmt: 'tgl' }, r); DF.put(libT + 1, x.nama, { j: 'in' }, r);
-    DF.put(libT + 2, { f: `IF(YEAR(${R(libT, r)})=Tahun,NETWORKDAYS.INTL(${R(libT, r)},${R(libT, r)},WeekendKode),0)` }, { j: 'out', fmt: 'n0' }, r);
+    DF.put(libT + 2, { f: `IF(YEAR(${R(libT, r)})=Tahun,IF(MID(WeekendKode,WEEKDAY(${R(libT, r)},2),1)="0",1,0),0)` }, { j: 'out', fmt: 'n0' }, r);
   });
   DF.ws.getColumn(libT).width = 14; DF.ws.getColumn(libT + 1).width = 34; DF.ws.getColumn(libT + 2).width = 11;
   const libR1 = 7 + Math.max(0, libur.length - 1);
