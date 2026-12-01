@@ -869,17 +869,20 @@ export default function TenderPage() {
   // baris hasil bisa bersufiks " — depresiasi / amortisasi / sewa (…)" → cocokkan ke deskripsi baris biaya terpanjang
   const seksiKat: Record<string, string> = { palet: 'storage', atk: 'consumable', consumable: 'consumable', hse: 'hse', office: 'office',
     services: 'lainnya', asuransi: 'lainnya', startup: 'lainnya', lainnya: 'lainnya', rental: 'rental' };
-  const seksiDari = (deskripsi: string) => {
+  // nama sama di dua tempat (mis. "Deposit" di Rental Space & di Lainnya) → cocokkan juga kelompoknya
+  const seksiDari = (deskripsi: string, kelompok?: Kelompok) => {
     let best: { d: string; s?: string } | null = null;
     for (const c of a.costLines) {
       const d = c.deskripsi?.trim(); if (!d) continue;
+      if (kelompok && c.kelompok !== kelompok) continue;
       if ((deskripsi === d || deskripsi.startsWith(`${d} — `)) && (!best || d.length > best.d.length)) best = { d, s: (c as typeof c & { seksi?: string }).seksi };
     }
     return best?.s;
   };
   const katBaris = (b: { kelompok: Kelompok; deskripsi: string }) => {
     if (/cctv/i.test(b.deskripsi)) return 'storage';
-    const s = seksiDari(b.deskripsi);
+    if (b.kelompok === 'Fasilitas') return 'rental';   // biaya sewa lain (pop-up Rental Space) selalu masuk Rental Space
+    const s = seksiDari(b.deskripsi, b.kelompok) ?? seksiDari(b.deskripsi);
     if (s && seksiKat[s]) return seksiKat[s];
     return KAT_SC.find(x => x.kel.includes(b.kelompok))?.k ?? 'lainnya';
   };
@@ -919,6 +922,8 @@ export default function TenderPage() {
               <AngkaInput aria-label="Harga per bulan" value={c.hargaSatuan} onValue={v => ub({ hargaSatuan: v })} style={{ width: 130, minWidth: 130 }} /></div></td>
             <td className="num">{rp(bln / 30)}</td><td className="num"><b>{rp(bln)}</b></td><td className="num">{rp(bln * 12)}</td>
             <td><button className="danger" onClick={() => setA({ costLines: a.costLines.filter((_, j) => j !== i) })}>Hapus</button></td></tr>; })}
+        {barisSewaLain.length > 0 && (() => { const tot = sewaBulanLive + barisSewaLain.reduce((t0, { c }) => t0 + (Number(c.qty) || 0) * (Number(c.hargaSatuan) || 0), 0);
+          return <tr className="sc-total-baris"><td><b>Total Rental Space</b></td><td className="num">{rp(tot / 30)}</td><td className="num"><b>{rp(tot)}</b></td><td className="num">{rp(tot * 12)}</td><td /></tr>; })()}
       </tbody></table></div>
     <div className="row"><button className="ghost" onClick={() => setA({ costLines: [...a.costLines, { deskripsi: '', kelompok: 'Fasilitas', mode: 'bulanan', qty: 1, hargaSatuan: 0, seksi: 'rental' } as (typeof a.costLines)[number]] })}>+ Tambah biaya sewa lain</button>
       <span className="small muted">Per hari = per bulan ÷ 30.</span></div>
