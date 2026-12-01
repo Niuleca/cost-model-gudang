@@ -3,6 +3,7 @@ import type { HasilTender } from '@/lib/engine/index.ts';
 import type { MasterData, TenderInput, Bucket, KategoriRisiko } from '@/lib/engine/types';
 import type { TenderRow } from '@/lib/tender';
 import { C, type NilaiSel } from '@/lib/exportRumus';
+import { temaExcel } from '@/lib/excelTema';
 import type { PD_DEFAULT } from '@/lib/engine/processDesign';
 export { C };
 export type { NilaiSel };
@@ -25,7 +26,12 @@ export interface DataWeb { t: TenderRow; h: HasilTender; m: MasterData; inp: Ten
 export const SH = { ka: 'Key Assumption', vo: 'Volume', pr: 'Produk', vsm: 'Value Stream Mapping', wp: 'Warehouse Planning', lic: 'Loan & Interest Calculator',
   te: 'Technology & Equipment', um: 'Utilities Management', ca: 'Cost Allocation', rs: 'Result', qu: 'Quotation' } as const;
 export const SHEET_WEB = [SH.ka, SH.vo, SH.wp, SH.pr, SH.vsm, SH.lic, SH.te, SH.um, SH.ca, SH.rs, SH.qu] as const;
-export const MENU: [string, string][] = [['0 Ringkasan', 'Ringkasan'], ...SHEET_WEB.map(s => [s, s] as [string, string]), ['Daftar', 'Daftar (droplist)']];
+/** Menu di baris 4 tiap sheet = urutan langkah di app (Input 1–3 → Result 4.x), lalu sheet pendukung. */
+export const MENU: [string, string][] = [
+  ['0 Ringkasan', 'Ringkasan'], [SH.ka, '1 Key Assumption'], [SH.vo, '2 Volume'], [SH.wp, '3 Warehouse Planning'],
+  [SH.rs, '4.1 Summary cost & tarif'], [SH.vsm, '4.3 Summary manpower'], [SH.qu, '4.4 Quotation'],
+  [SH.pr, '1.4 Produk'], [SH.te, 'Equipment & IT'], [SH.um, 'Utilities'], [SH.lic, 'Loan & interest'], [SH.ca, 'Cost allocation'], ['Daftar', 'Daftar (droplist)'],
+];
 
 export const huruf = (c: number) => { let s = ''; while (c > 0) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); } return s; };
 export const A = (c: number, r: number) => `$${huruf(c)}$${r}`;
@@ -67,21 +73,37 @@ export const isCase = (u: string) => ['case', 'karton', 'dus', 'carton', 'ctn', 
 /** Satu sheet bergaya kartu web: banner (1–3), menu tab (4, dibekukan), isi mulai baris 6. */
 export class S {
   ws: WS; r = 6;
-  constructor(public wb: WB, public nama: string, public judul: string, sub: string, warna = C.AKSEN) {
-    this.ws = wb.addWorksheet(nama, { views: [{ showGridLines: false, state: 'frozen', ySplit: 4 }], properties: { tabColor: { argb: warna } },
+  constructor(public wb: WB, public nama: string, public judul: string, sub: string, warna?: string) {
+    this.ws = wb.addWorksheet(nama, { views: [{ showGridLines: false, state: 'frozen', ySplit: 4 }], properties: { tabColor: { argb: warna ?? C.AKSEN } },
       pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } } });
     this.ws.headerFooter = { oddFooter: `&L${nama}&RHalaman &P / &N` };
-    for (let rr = 1; rr <= 3; rr++) for (let c = 1; c <= 24; c++) this.ws.getCell(rr, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: C.BANNER } };
-    const c1 = this.ws.getCell(1, 1); c1.value = 'LECA · TENDER'; c1.font = { size: 9, bold: true, color: { argb: 'FF9FB6D9' } };
+    for (let rr = 1; rr <= 3; rr++) for (let c = 1; c <= 24; c++) {
+      const cell = this.ws.getCell(rr, c);
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: C.BANNER } };
+      if (rr === 1 && C.BANNER_GARIS) cell.border = { top: { style: 'medium', color: { argb: C.BANNER_GARIS } } };
+    }
+    const c1 = this.ws.getCell(1, 1);
+    const logo = temaExcel.tema === 'lx' ? temaExcel.logo : null;
+    if (logo) {
+      // logo LX Pantos menggantikan tulisan "LECA · TENDER" (tinggi ±22 px, rasio asli)
+      const w0 = wb as { _idLogoLx?: number };
+      if (w0._idLogoLx == null) w0._idLogoLx = wb.addImage({ buffer: logo.buffer, extension: 'png' });
+      this.ws.getRow(1).height = 24;
+      const tinggi = 22;
+      this.ws.addImage(w0._idLogoLx, { tl: { col: 0.08, row: 0.12 }, ext: { width: Math.round(tinggi * logo.lebar / logo.tinggi), height: tinggi } });
+    } else {
+      c1.value = temaExcel.tema === 'lx' ? 'LX Pantos' : 'LECA · TENDER';
+      c1.font = { size: temaExcel.tema === 'lx' ? 12 : 9, bold: true, color: { argb: C.BANNER_TAG } };
+    }
     const c2 = this.ws.getCell(2, 1); c2.value = judul; c2.font = { size: 16, bold: true, color: { argb: C.BANNER_INK } };
-    const c3 = this.ws.getCell(3, 1); c3.value = sub; c3.font = { size: 9, italic: true, color: { argb: 'FFC9D3E0' } };
+    const c3 = this.ws.getCell(3, 1); c3.value = sub; c3.font = { size: 9, italic: true, color: { argb: C.BANNER_SUB } };
     this.ws.getRow(2).height = 24;
     MENU.forEach(([sh, l], i) => {
       const c = this.ws.getCell(4, i + 1);
       c.value = { text: l, hyperlink: `#'${sh}'!A1` };
       const on = sh === nama;
-      c.font = { size: 9, bold: on, underline: !on, color: { argb: on ? 'FFFFFFFF' : 'FF1F2A37' } };
-      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: on ? 'FF1F2A37' : 'FFE5E7EB' } };
+      c.font = { size: 9, bold: on, underline: !on, color: { argb: on ? C.MENU_ON_INK : C.MENU_OFF_INK } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: on ? C.MENU_ON : C.MENU_OFF } };
       c.alignment = { horizontal: 'center', vertical: 'middle', shrinkToFit: true };
       c.border = { left: { style: 'thin', color: { argb: 'FFFFFFFF' } }, right: { style: 'thin', color: { argb: 'FFFFFFFF' } } };
     });

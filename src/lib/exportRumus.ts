@@ -13,6 +13,9 @@ type WB = any; type WS = any;
 export const C = {
   HDR_RUMUS: 'FFC0C0C0', HDR_INPUT: 'FFE7E6E6', INPUT: 'FFFAF8F2', HASIL: 'FFD9D9D9',
   INK: 'FF1F1F1F', MUTED: 'FF6B6B6B', GARIS: 'FFBFBFBF', BANNER: 'FF1F2A37', BANNER_INK: 'FFFFFFFF', AKSEN: 'FF2F6FD0', KPI: 'FFEAF1FB', BAGIAN: 'FFF3F4F6',
+  // banner & menu (bisa diganti tema — lihat excelTema.ts)
+  BANNER_TAG: 'FF9FB6D9', BANNER_SUB: 'FFC9D3E0', BANNER_GARIS: '', MENU_ON: 'FF1F2A37', MENU_ON_INK: 'FFFFFFFF', MENU_OFF: 'FFE5E7EB', MENU_OFF_INK: 'FF1F2A37',
+  TAB_UTAMA: 'FF1F2A37', TAB_HASIL: 'FF2F6FD0', BAR: 'FF555555',
 };
 type Jenis = 'input' | 'hasil' | 'label' | 'teks';
 type Fmt = 'rp' | 'n0' | 'n2' | 'n3' | 'pct' | 'teks' | 'x';

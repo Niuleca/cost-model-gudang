@@ -51,13 +51,13 @@ function rangeNama(wb: any, nama: string): { sheet: string; c: number; r0: numbe
 
 /** Tulis sheet Data Input. Dipanggil setelah semua sheet model ditulis (supaya nama sel sudah ada). */
 export function tulisDataInput(wb: any, t: TenderRow) {
-  const ws = wb.addWorksheet(SHEET_INPUT, { properties: { tabColor: { argb: 'FF2F6FD0' } }, views: [{ state: 'frozen', ySplit: 5 }] });
+  const ws = wb.addWorksheet(SHEET_INPUT, { properties: { tabColor: { argb: C.TAB_HASIL } }, views: [{ state: 'frozen', ySplit: 5 }] });
   ws.columns = [{ width: 12 }, { width: 58 }, { width: 34 }, { width: 34 }];
   const b1 = ws.getCell(1, 1); b1.value = 'Data Input — semua isian tender (upload kembali ke Leca)'; b1.font = { bold: true, size: 14 };
   const b2 = ws.getCell(2, 1);
   b2.value = 'Kolom Nilai: sel putih tulang = ubah langsung di sini · sel biru = terhubung ke sel input di sheet lain (ubah di sheet itu). Simpan file lalu upload di tab Export → "Upload Excel". Baris baru boleh ditambah dengan path berindeks berikutnya, mis. costLines[12].qty.';
-  b2.font = { italic: true, size: 9, color: { argb: 'FF6B6B6B' } };
-  const b3 = ws.getCell(3, 1); b3.value = `Tender ${t.kode ?? ''} · ${t.customer} · id ${t.id}`; b3.font = { size: 9, color: { argb: 'FF6B6B6B' } };
+  b2.font = { italic: true, size: 9, color: { argb: C.MUTED } };
+  const b3 = ws.getCell(3, 1); b3.value = `Tender ${t.kode ?? ''} · ${t.customer} · id ${t.id}`; b3.font = { size: 9, color: { argb: C.MUTED } };
   const hdr = ['Sumber', 'Path', 'Nilai', 'Terhubung ke'];
   hdr.forEach((h, i) => { const c = ws.getCell(5, i + 1); c.value = h; c.font = { bold: true }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: C.HDR_INPUT } }; });
   let r = 6;
@@ -67,11 +67,11 @@ export function tulisDataInput(wb: any, t: TenderRow) {
     const c = ws.getCell(r, 3);
     const nilai = v == null ? null : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : typeof v === 'object' ? JSON.stringify(v) : v;
     c.value = link ? { formula: link, result: nilai ?? undefined } : nilai;
-    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: link ? 'FFEAF1FB' : C.INPUT } };
+    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: link ? C.KPI : C.INPUT } };
     c.border = { top: garis, bottom: garis, left: garis, right: garis };
     if (typeof nilai === 'number' && !Number.isInteger(nilai)) c.numFmt = '0.######';
     ws.getCell(r, 4).value = link ? link.replace(/\$/g, '') : '';
-    ws.getCell(r, 4).font = { size: 9, color: { argb: 'FF6B6B6B' } };
+    ws.getCell(r, 4).font = { size: 9, color: { argb: C.MUTED } };
     r++;
   };
   const ada = (nama: string) => !!wb.definedNames.getRanges(nama)?.ranges?.length;

@@ -9,6 +9,9 @@ import { tulisDataInput } from '@/lib/excelSinkron';
 import { keInput } from '@/lib/tender';
 import { tulisModelWeb } from '@/lib/exportWeb';
 import type { DaftarWeb } from '@/lib/exportWebUtil';
+import { pasangTemaExcel, temaDariHalaman, temaExcel } from '@/lib/excelTema';
+import { C } from '@/lib/exportRumus';
+import { daftarGrafik, tambahGrafikXlsx, type GrafikExcel } from '@/lib/excelGrafik';
 
 type Baris = Record<string, unknown>;
 // Skema warna Excel: header rumus/hasil = silver, header input = abu-abu muda, sel input = broken white, sel hasil = abu-abu
@@ -46,7 +49,7 @@ export async function exportTenderLengkap(p: DataExport, sheets?: string[]) {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 
-export const SHEET_EXPORT = ['0 Ringkasan', 'Key Assumption', 'Volume', 'Produk', 'Value Stream Mapping', 'Warehouse Planning', 'Loan & Interest Calculator', 'Technology & Equipment', 'Utilities Management', 'Cost Allocation', 'Result', 'Quotation', 'Daftar', 'Data Input', 'Master Data', 'Data Mentah'] as const;
+export const SHEET_EXPORT = ['0 Ringkasan', 'Key Assumption', 'Volume', 'Warehouse Planning', 'Result', 'Value Stream Mapping', 'Quotation', 'Produk', 'Technology & Equipment', 'Utilities Management', 'Loan & Interest Calculator', 'Cost Allocation', 'Daftar', 'Data Input', 'Master Data', 'Data Mentah'] as const;
 
 /** Pratinjau isi workbook: per sheet → baris nilai (formula ditampilkan hasilnya). */
 export type GayaSel = { bg?: string; b?: boolean; pct?: boolean; c?: string; al?: 'left' | 'center' | 'right'; span?: number } | null;
@@ -91,12 +94,12 @@ export async function pratinjauWorkbook(p: DataExport, maksBaris = 400) {
 export async function buatWorkbookTender(p: DataExport, sheets?: string[]) {
   const wb = await susunWorkbook(p);
   if (sheets?.length) for (const ws of [...wb.worksheets]) if (!sheets.includes(ws.name)) wb.removeWorksheet(ws.id);
-  return rapikanXlsx(await wb.xlsx.writeBuffer());
+  return rapikanXlsx(await wb.xlsx.writeBuffer(), daftarGrafik(wb));
 }
 
 /** Perbaiki urutan elemen XML yang ditulis exceljs supaya Excel tidak "memperbaiki" (menghapus isi) sheet:
  *  extLst wajib elemen terakhir di <worksheet> (exceljs menaruhnya sebelum legacyDrawing bila sheet punya data bar + catatan). */
-export async function rapikanXlsx(buf: ArrayBuffer | Buffer | Uint8Array): Promise<ArrayBuffer> {
+export async function rapikanXlsx(buf: ArrayBuffer | Buffer | Uint8Array, grafik: GrafikExcel[] = []): Promise<ArrayBuffer> {
   const JSZip = (await import('jszip')).default;   // jszip = dependensi bawaan exceljs
   const zip = await JSZip.loadAsync(buf);
   for (const nama of Object.keys(zip.files).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n))) {
@@ -110,11 +113,13 @@ export async function rapikanXlsx(buf: ArrayBuffer | Buffer | Uint8Array): Promi
     if (!sesudah.trim()) { if (x !== x0) zip.file(nama, x); continue; }
     zip.file(nama, x.slice(0, i) + sesudah + x.slice(i, j + 9) + x.slice(akhir));
   }
+  await tambahGrafikXlsx(zip, grafik);
   return zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
 }
 
 async function susunWorkbook(p: DataExport) {
   const ExcelJS = (await import('exceljs')).default;
+  await pasangTemaExcel(typeof document !== 'undefined' ? temaDariHalaman() : temaExcel.tema);   // warna & logo ikut tema yang dipilih di header (Umum / Leca / LX Pantos)
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Leca — esapanghegar'; wb.created = new Date();
   const { t, hasil: h, master: m } = p;
@@ -153,7 +158,7 @@ async function susunWorkbook(p: DataExport) {
       rows: data.length ? data.map(r => cols.map((_, i) => nilaiSel(r[i]))) : [cols.map(() => null)] });
     // Warna: header silver (rumus/hasil) / abu-abu muda (input); isi abu-abu (hasil) / broken white (input)
     const hdr = ws.getRow(awal);
-    for (let c = 1; c <= cols.length; c++) { const cell = hdr.getCell(c); isi(cell as never, jenis === 'input' ? HDR_INPUT : HDR_RUMUS);
+    for (let c = 1; c <= cols.length; c++) { const cell = hdr.getCell(c); isi(cell as never, jenis === 'input' ? C.HDR_INPUT : C.HDR_RUMUS);
       cell.font = { bold: true, color: { argb: TINTA } }; cell.border = { top: garis, bottom: garis, left: garis, right: garis }; cell.alignment = { vertical: 'middle', wrapText: true }; }
     for (let i = awal + 1; i <= awal + nBaris; i++) {
       const row = ws.getRow(i);
@@ -162,7 +167,7 @@ async function susunWorkbook(p: DataExport) {
         // Persentase: kolom ber-header persen/GP/margin/porsi, atau baris kv yang labelnya persen
         const kunci = cols.length === 2 && c === 2 ? label : cols[c - 1];
         if (typeof cell.value === 'number' && Math.abs(cell.value) <= 2 && /persen|%|gp|margin|markup|porsi|utilisasi|efisiensi|faktorproduktivitas/i.test(kunci) && !/rp\)|bulan|biaya|harga|pendapatan/i.test(kunci)) cell.numFmt = '0.00%';
-        if (jenis !== 'netral') isi(cell as never, jenis === 'input' ? SEL_INPUT : SEL_HASIL);
+        if (jenis !== 'netral') isi(cell as never, jenis === 'input' ? C.INPUT : C.HASIL);
         cell.border = { top: garis, bottom: garis, left: garis, right: garis }; }
     }
     ws.addRow([]); ws.addRow([]);

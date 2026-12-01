@@ -1,5 +1,5 @@
 // Sheet "Warehouse Planning" (gudang, space, racking), "Technology & Equipment" (MHE, IT, biaya lain), "Utilities Management" (listrik, air) dan "Loan & Interest Calculator".
-import { R, q, BUCKETS, ALOKASI, normAlok, namaAlok, RISIKO_DEFAULT, type Ctx, type Line } from '@/lib/exportWebUtil';
+import { R, q, BUCKETS, ALOKASI, normAlok, namaAlok, RISIKO_DEFAULT, C, type Ctx, type Line } from '@/lib/exportWebUtil';
 import { kekuatanTender } from '@/lib/kekuatan';
 import { KAP_LANTAI_DEFAULT_KG_M2, KEKUATAN_DEFAULT, MAKS_LEVEL_RAK, lengkapiSpaceExcel } from '@/lib/engine/space';
 import { KELOMPOK_ASET, basisDari, perlakuanDari, UMUR_IT_DEFAULT } from '@/lib/it';
@@ -185,7 +185,7 @@ export function tulisGudang(x: Ctx) {
   for (const [l, f] of [['SPR', 'SprFp'], ['DDR', 'DdrFp'], ['Block stack', 'BlkFp'], ['Pallet floor', 'FlrFp'], ['Receiving & staging', 'StIFp'], ['Outbound & staging', 'StOFp'], ['Fasilitas', 'SUM(FasilitasM2)'], ['Pembulatan', 'LuasM2-SpaceSubtotal']]) {
     const r = GD.r; GD.put(1, l, { j: 'txt' }); GD.put(2, { f }, { j: 'out', fmt: 'n0' }); GD.put(3, { f: `IF(LuasM2>0,B${r}/LuasM2,0)` }, { j: 'out', fmt: 'pct' }); GD.r++;
   }
-  GD.ws.addConditionalFormatting({ ref: `C${k0}:C${GD.r - 1}`, rules: [{ type: 'dataBar', priority: 1, minLength: 0, maxLength: 100, gradient: false, cfvo: [{ type: 'num', value: 0 }, { type: 'num', value: 1 }], color: { argb: 'FF555555' } }] });
+  GD.ws.addConditionalFormatting({ ref: `C${k0}:C${GD.r - 1}`, rules: [{ type: 'dataBar', priority: 1, minLength: 0, maxLength: 100, gradient: false, cfvo: [{ type: 'num', value: 0 }, { type: 'num', value: 1 }], color: { argb: C.BAR } }] });
 
   // ===================== Biaya space & racking
   GD.r++;

@@ -4,6 +4,7 @@ import type { MpBarisXl } from '@/lib/exportWebB';
 // kebutuhan manpower & MHE, rincian biaya per bulan), "Quotation" dan "0 Ringkasan" (format PNL).
 import { R, q, BUCKETS, LAYANAN, NF, C, type Ctx, type Line, type Fmt, type NilaiSel } from '@/lib/exportWebUtil';
 import { fRoundup } from '@/lib/exportRumus';
+import { daftarGrafik } from '@/lib/excelGrafik';
 
 const BK = ['Sto', 'HIn', 'HOut', 'Vas', 'Man'];
 const ARUS_B: Record<string, string> = { storage: 'sto', handling_in: 'in', handling_out: 'out', vas: 'vas' };
@@ -344,7 +345,7 @@ export function tulisHasil(x: Ctx) {
     HS.put(3, { f: `B${r}*12` }, { j: 'out', fmt: 'rp' }); HS.put(4, { f: `IF(TotalBiaya>0,B${r}/TotalBiaya,0)` }, { j: 'out', fmt: 'pct', b: true }); HS.r++; }
   const pk1 = HS.r - 1;
   HS.put(1, 'Total', { j: 'sub' }); HS.put(2, { f: `SUM(B${pk0}:B${pk1})` }, { j: 'sub', fmt: 'rp' }); HS.put(3, { f: `SUM(C${pk0}:C${pk1})` }, { j: 'sub', fmt: 'rp' }); HS.put(4, { f: `SUM(D${pk0}:D${pk1})` }, { j: 'sub', fmt: 'pct' }); HS.r++;
-  HS.ws.addConditionalFormatting({ ref: `D${pk0}:D${pk1}`, rules: [{ type: 'dataBar', priority: 1, minLength: 0, maxLength: 100, gradient: false, cfvo: [{ type: 'num', value: 0 }, { type: 'num', value: 1 }], color: { argb: 'FF555555' } }] });
+  HS.ws.addConditionalFormatting({ ref: `D${pk0}:D${pk1}`, rules: [{ type: 'dataBar', priority: 1, minLength: 0, maxLength: 100, gradient: false, cfvo: [{ type: 'num', value: 0 }, { type: 'num', value: 1 }], color: { argb: C.BAR } }] });
 
   // ===================== Opex vs capex
   HS.r++;
@@ -360,8 +361,19 @@ export function tulisHasil(x: Ctx) {
     HS.r++;
   }
   HS.put(1, 'Total', { j: 'sub' }); HS.put(2, { f: `SUM(B${oj0}:B${HS.r - 1})` }, { j: 'sub', fmt: 'rp' }); HS.put(3, { f: `SUM(C${oj0}:C${HS.r - 1})` }, { j: 'sub', fmt: 'rp' }); HS.put(4, { f: `SUM(D${oj0}:D${HS.r - 1})` }, { j: 'sub', fmt: 'pct' }); HS.r++;
-  HS.ws.addConditionalFormatting({ ref: `D${oj0}:D${oj0 + 2}`, rules: [{ type: 'dataBar', priority: 1, minLength: 0, maxLength: 100, gradient: false, cfvo: [{ type: 'num', value: 0 }, { type: 'num', value: 1 }], color: { argb: 'FF555555' } }] });
+  HS.ws.addConditionalFormatting({ ref: `D${oj0}:D${oj0 + 2}`, rules: [{ type: 'dataBar', priority: 1, minLength: 0, maxLength: 100, gradient: false, cfvo: [{ type: 'num', value: 0 }, { type: 'num', value: 1 }], color: { argb: C.BAR } }] });
   HS.field('Total investasi (capex)', { f: inv.length ? inv.map(z => `(${z})`).join('+') : '0', v: h.investasi }, 'rp', 'out', 'Rp', '', 'TotalInvestasi');
+  {
+    // Grafik: opex vs capex (donut) & biaya per kategori (bar) — merujuk tabel di atas, ikut berubah bila input diubah
+    HS.r++;
+    const tinggi = Math.max(300, 70 + (pk1 - pk0 + 1) * 24);
+    const gr = daftarGrafik(x.wb);
+    gr.push({ sheet: HS.nama, jenis: 'donut', judul: 'Opex vs capex vs interest (per bulan)', katKol: 1, r0: oj0, r1: oj0 + 2,
+      seri: [{ nama: 'Biaya/bln', kol: 2, cache: [h.perJenis.opex, h.perJenis.capex, h.perJenis.interest] }], katCache: ['Opex', 'Capex', 'Interest cost'], kol: 1, baris: HS.r, lebarPx: 470, tinggiPx: tinggi });
+    gr.push({ sheet: HS.nama, jenis: 'bar', judul: 'Biaya per kategori (Rp / bulan)', katKol: 1, r0: pk0, r1: pk1,
+      seri: [{ nama: 'Biaya/bln', kol: 2, cache: grup.map(g0 => h.perKelompok[g0.k] ?? 0) }], katCache: grup.map(g0 => g0.k), kol: 3, baris: HS.r, lebarPx: 620, tinggiPx: tinggi });
+    HS.r += Math.ceil(tinggi / 20) + 1;
+  }
 
   // ===================== Kalender & volume desain
   HS.r++;
@@ -410,6 +422,13 @@ export function tulisHasil(x: Ctx) {
     HS.r++;
   }
   HS.put(1, 'Total', { j: 'sub' }); HS.put(5, { f: 'TotalHeadcount' }, { j: 'sub', fmt: 'n0' }); HS.r++;
+  if (mpRows.length) {
+    const r0 = HS.r - 1 - mpRows.length, tinggi = Math.max(240, 70 + mpRows.length * 24);
+    HS.r++;
+    daftarGrafik(x.wb).push({ sheet: HS.nama, jenis: 'bar', judul: 'Headcount per role (orang)', katKol: 1, r0, r1: r0 + mpRows.length - 1,
+      seri: [{ nama: 'Headcount', kol: 5 }], kol: 1, baris: HS.r, lebarPx: 640, tinggiPx: tinggi, fmt: '#,##0' });
+    HS.r += Math.ceil(tinggi / 20) + 1;
+  }
   HS.r++;
   HS.h3('MHE');
   HS.hdr(['MHE', 'Mode', 'Unit']);
@@ -539,7 +558,7 @@ export function tulisRingkasan(x: Ctx) {
   const header = (hs: string[]) => { for (let c = 1; c <= nK; c++) tulis(S0.r, c, hs[c - 1] ?? null, undefined, { b: true, bg: C.HDR_RUMUS }, 'center'); ws0.getRow(S0.r).height = 30; S0.r++; };
   const baris = (vals: NilaiSel[], fmts: (Fmt | undefined)[], o: Opsi = {}) => { for (let c = 1; c <= nK; c++) tulis(S0.r, c, vals[c - 1] ?? null, fmts[c - 1], o); return S0.r++; };
   const gabung = (r0: number, r1: number, teks: string) => { if (r1 > r0) ws0.mergeCells(r0, 1, r1, 1); const c = ws0.getCell(r0, 1); c.value = teks; c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }; c.font = { size: 10, bold: true }; };
-  const bar = (kol: string, a0: number, a1: number) => { if (a1 >= a0) ws0.addConditionalFormatting({ ref: `${kol}${a0}:${kol}${a1}`, rules: [{ type: 'dataBar', priority: 1, minLength: 0, maxLength: 100, gradient: false, cfvo: [{ type: 'num', value: 0 }, { type: 'num', value: 1 }], color: { argb: 'FF555555' } }] }); };
+  const bar = (kol: string, a0: number, a1: number) => { if (a1 >= a0) ws0.addConditionalFormatting({ ref: `${kol}${a0}:${kol}${a1}`, rules: [{ type: 'dataBar', priority: 1, minLength: 0, maxLength: 100, gradient: false, cfvo: [{ type: 'num', value: 0 }, { type: 'num', value: 1 }], color: { argb: C.BAR } }] }); };
   const RP2: (Fmt | undefined)[] = [undefined, undefined, undefined, undefined, undefined, 'rp', 'rp'];
   const s0 = h.simulasi[0];
 
@@ -624,6 +643,13 @@ export function tulisRingkasan(x: Ctx) {
   }
   const mp1 = S0.r - 1;
   baris(['Total', '', '', '', '', { f: `SUM(F${mp0}:F${mp1})` }, { f: `SUM(G${mp0}:G${mp1})` }, { f: `SUM(H${mp0}:H${mp1})` }], [undefined, undefined, undefined, undefined, undefined, 'n0', 'rp', 'rp'], { b: true, bg: C.HASIL });
+  if (mp1 >= mp0) {
+    const tinggi = Math.max(240, 70 + (mp1 - mp0 + 1) * 24);
+    S0.r++;
+    daftarGrafik(x.wb).push({ sheet: S0.nama, jenis: 'bar', judul: 'Jumlah manpower per posisi (orang)', katKol: 2, r0: mp0, r1: mp1,
+      seri: [{ nama: 'Total manpower', kol: 6 }], kol: 1, baris: S0.r, lebarPx: 640, tinggiPx: tinggi, fmt: '#,##0' });
+    S0.r += Math.ceil(tinggi / 20);
+  }
   S0.r += 2;
   judulTabel('2-2. Other Cost Details', 8);
   header(['Category', 'Item', 'Price', 'Qty', 'Depreciation (bln)', 'Month', `${n} Month (kontrak)`, 'Remarks']);
@@ -651,6 +677,10 @@ export function tulisRingkasan(x: Ctx) {
   const pk1 = S0.r - 1;
   baris(['Total', '', { f: `SUM(C${pk0}:C${pk1})` }, { f: `SUM(D${pk0}:D${pk1})` }, { f: `SUM(E${pk0}:E${pk1})` }, { f: `SUM(F${pk0}:F${pk1})` }], FK, { b: true, bg: C.KPI });
   bar('F', pk0, pk1);
+  const tinggiG = Math.max(320, 70 + (pk1 - pk0 + 1) * 20);
+  S0.r++;
+  const blokG = S0.r;
+  S0.r += Math.ceil(tinggiG / 20) + 1;
   S0.r += 2;
   // 4. Opex vs capex
   judulTabel('4. Opex vs capex', 6);
@@ -668,19 +698,23 @@ export function tulisRingkasan(x: Ctx) {
   // 5. Rate card
   judulTabel('5. Rate card', 6);
   header(['Layanan', 'UoM tarif', 'Tarif excl. PPN', 'Tarif incl. PPN', 'Biaya / unit', 'GP %']);
+  const rc0 = S0.r;
   for (const rc of (x.rcList as HasilRc[])) { const z = rcRef[rc.bucket];
     baris([LAYANAN[rc.bucket], { f: z.uom, v: rc.uom }, { f: z.tarif, v: rc.tarifPerUnit }, { f: z.incl, v: rc.tarifInclPpn }, { f: z.bpu, v: rc.biayaPerUnit }, { f: z.gp, v: rc.gpPersen }], [undefined, undefined, 'rp', 'rp', 'rp', 'pct']); }
+  {
+    // Grafik ringkasan (di bawah tabel 3): komposisi biaya per kategori & biaya vs selling per unit tiap layanan
+    const gr = daftarGrafik(x.wb), rcs = x.rcList as HasilRc[];
+    gr.push({ sheet: S0.nama, jenis: 'donut', judul: 'Komposisi biaya per kategori (per bulan)', katKol: 1, r0: pk0, r1: pk1,
+      seri: [{ nama: 'Biaya/bln', kol: 3, cache: katUrut.map(k => h.perKelompok[k] ?? 0) }], katCache: katUrut, kol: 1, baris: blokG, lebarPx: 480, tinggiPx: tinggiG });
+    if (rcs.length) gr.push({ sheet: S0.nama, jenis: 'kolom', judul: 'Buying vs selling per unit tiap layanan (Rp)', katKol: 1, r0: rc0, r1: rc0 + rcs.length - 1,
+      seri: [{ nama: 'Buying (biaya/unit)', kol: 5, cache: rcs.map(r => r.biayaPerUnit ?? 0) }, { nama: 'Selling (tarif excl. PPN)', kol: 3, cache: rcs.map(r => r.tarifPerUnit ?? 0) }],
+      katCache: rcs.map(r => LAYANAN[r.bucket]), kol: 3, baris: blokG, lebarPx: 560, tinggiPx: tinggiG });
+  }
   S0.r += 2;
   // 6. Alur & legenda
-  judulTabel('6. Alur perhitungan (sama dengan tab web)', 8, '');
+  judulTabel('6. Alur perhitungan (urutan sama dengan menu di app)', 8, '');
   header(['Sheet', 'Isi']); ws0.mergeCells(S0.r - 1, 2, S0.r - 1, nK);
-  const alur = ['Key Assumption — data tender, UMK, shift, faktor, porsi palletize/loose, working day & workload shift', 'Volume — volume, konversi, ringkasan order, parameter muatan, profil order & kendaraan',
-    'Produk — daftar SKU, CBM & berat per palet, level rak maks, zonasi, turunan tertimbang',
-    'Value Stream Mapping — summary, skema kontrak, rincian biaya manpower, rincian per task, matriks multi-skill, indirect & peran tetap, VSM',
-    'Warehouse Planning — gudang, space A–E, racking level, komposisi luas, biaya space & racking',
-    'Loan & Interest Calculator — pinjaman capex & baris manual, working capital', 'Technology & Equipment — MHE, IT (format BAP), office/consumable/pallet/HSE/services/asuransi/startup',
-    'Utilities Management — listrik (electrical) & air (water)', 'Cost Allocation — pembagian biaya per kategori ke Storage / Handling In / Handling Out',
-    'Result — KPI, red flag, rate card & margin, simulasi, kurs, porsi kategori, opex/capex, kalender, rincian biaya', 'Quotation — rate card penawaran', 'Daftar — sumber semua droplist & data master'];
+  const alur = ['Key Assumption — data tender, UMK, shift, faktor, porsi palletize/loose, working day & workload shift', 'Volume — volume, konversi, ringkasan order, parameter muatan, profil order & kendaraan', 'Warehouse Planning — gudang, space A–E, racking level, komposisi luas, biaya space & racking', 'Result — KPI, red flag, rate card & margin, simulasi, kurs, porsi kategori, opex/capex, kalender, rincian biaya', 'Value Stream Mapping — summary, skema kontrak, rincian biaya manpower, rincian per task, matriks multi-skill, indirect & peran tetap, VSM', 'Quotation — rate card penawaran', 'Produk — daftar SKU, CBM & berat per palet, level rak maks, zonasi, turunan tertimbang', 'Technology & Equipment — MHE, IT (format BAP), office/consumable/pallet/HSE/services/asuransi/startup', 'Utilities Management — listrik (electrical) & air (water)', 'Loan & Interest Calculator — pinjaman capex & baris manual, working capital', 'Cost Allocation — pembagian biaya per kategori ke Storage / Handling In / Handling Out', 'Daftar — sumber semua droplist & data master'];
   for (const a2 of alur) { const [sh, isi] = a2.split(' — '); const r = baris([sh, isi], []); ws0.mergeCells(r, 2, r, nK); ws0.getCell(r, 1).value = { text: sh, hyperlink: `#'${sh === 'Daftar' ? 'Daftar' : sh}'!A1` }; }
   S0.r += 2;
   judulTabel('Legenda warna', 2, '');

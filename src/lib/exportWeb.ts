@@ -31,18 +31,19 @@ export function tulisModelWeb(wb: WB, d: DataWeb) {
   const sub0 = `${t.customer} · ${t.kode ?? ''} · ${t.kab_kota}, ${t.provinsi} · kontrak ${n} bln · diekspor ${new Date().toLocaleString('id-ID')}`;
 
   // Sheet dibuat sesuai urutan tab web; isi ditulis setelahnya (rujukan antar-sheet memakai nama/alamat).
-  const S0 = new S(wb, '0 Ringkasan', `${t.customer} — ${t.kode ?? ''}`, sub0, 'FF1F2A37');
-  const KA = new S(wb, SH.ka, 'Key Assumption', sub0);
-  const VO = new S(wb, SH.vo, 'Volume', sub0);
-  const GD = new S(wb, SH.wp, 'Warehouse Planning — gudang, space & racking', sub0);
-  const PR = new S(wb, SH.pr, 'Produk / SKU', sub0);
-  const AK = new S(wb, SH.vsm, 'Value Stream Mapping — aktivitas & manpower', sub0);
-  const IC = new S(wb, SH.lic, 'Loan & Interest Calculator — simulasi pinjaman bank', sub0);
+  // Urutan sheet = urutan menu app: Ringkasan · 1 Key Assumption · 2 Volume · 3 Warehouse Planning · 4.1 Result · 4.3 Manpower (VSM) · 4.4 Quotation, lalu pendukung.
+  const S0 = new S(wb, '0 Ringkasan', `${t.customer} — ${t.kode ?? ''}`, sub0, C.TAB_UTAMA);
+  const KA = new S(wb, SH.ka, '1 · Key Assumption', sub0);
+  const VO = new S(wb, SH.vo, '2 · Volume', sub0);
+  const GD = new S(wb, SH.wp, '3 · Warehouse Planning — gudang, space & racking', sub0);
+  const HS = new S(wb, SH.rs, '4.1 · Summary cost & tarif (Result)', sub0, C.TAB_HASIL);
+  const AK = new S(wb, SH.vsm, '4.3 · Summary manpower — Value Stream Mapping, aktivitas & manpower', sub0);
+  const QU = new S(wb, SH.qu, '4.4 · Quotation', sub0);
+  const PR = new S(wb, SH.pr, '1.4 · Produk / SKU', sub0);
   const TE = new S(wb, SH.te, 'Technology & Equipment — MHE, IT & biaya lain', sub0);
   const UT = new S(wb, SH.um, 'Utilities Management — listrik & air', sub0);
+  const IC = new S(wb, SH.lic, 'Loan & Interest Calculator — simulasi pinjaman bank', sub0);
   const CA = new S(wb, SH.ca, 'Cost Allocation — pembagian biaya ke layanan', sub0);
-  const HS = new S(wb, SH.rs, 'Result', sub0, 'FF2F6FD0');
-  const QU = new S(wb, SH.qu, 'Quotation', sub0);
   const IT = TE, BL = TE;
   const DF = new S(wb, 'Daftar', 'Daftar pilihan (droplist) & data master', 'Sumber semua droplist di sheet lain — boleh ditambah di bawah tiap daftar', 'FF9CA3AF');
 
