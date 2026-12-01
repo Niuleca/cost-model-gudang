@@ -1473,3 +1473,19 @@ td.td-isian { background: #fffaf0; }
 .proposal-gambar .f { display: grid; gap: 4px; }
 .proposal-bawah { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px; }
 .proposal-panel .ok { color: var(--ok); } .proposal-panel .bad { color: var(--bad); }
+
+/* Perbandingan: project terpilih */
+.kol-pilih { width: 64px; text-align: center; }
+.kol-pilih input[type=checkbox] { width: 16px; height: 16px; min-height: 0; padding: 0; margin: 0; accent-color: var(--accent); }
+.banding { display: grid; gap: 12px; }
+.banding-warn { color: var(--warn); margin: 0; }
+.banding-kartu { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.banding-satu { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--surface); display: grid; gap: 4px; }
+.banding-satu dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 6px 0 0; font-size: 12px; }
+.banding-satu dt { color: var(--muted); }
+.banding-satu dd { margin: 0; text-align: right; }
+.banding-satu dd span { color: var(--muted); font-size: 11px; margin-left: 3px; }
+.banding-x { padding: 2px 7px; min-height: 0; line-height: 1.2; }
+.banding-grafik { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
+@media (max-width: 900px) { .banding-grafik { grid-template-columns: 1fr; } }
+.banding-kosong { padding: 10px 14px; }
