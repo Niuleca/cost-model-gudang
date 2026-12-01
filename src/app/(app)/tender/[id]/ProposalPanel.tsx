@@ -12,6 +12,8 @@ import type { LangkahRencana } from '@/lib/proposal/gabung';
 import { BUCKET_FOTO, fotoDiStorage } from '@/lib/warehouse';
 
 const BUCKET = 'proposal-template', FILE = 'company-profile.pptx';
+/** Template bawaan (Company Profile 2026) — dipakai bila belum ada template yang di-upload admin. */
+const BAWAAN = '/brand/company-profile-2026.pptx';
 
 async function keGambar(b: Blob): Promise<GambarProposal> {
   const data = await new Promise<string>((ok, gagal) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => gagal(r.error); r.readAsDataURL(b); });
@@ -81,8 +83,9 @@ export default function ProposalPanel({ t, hasil, profile }: { t: TenderRow; has
     setPesan(null);
     try {
       setProses('Mengambil template company profile…');
-      const { data: tplBlob, error } = await sb.storage.from(BUCKET).download(FILE);
-      if (error || !tplBlob) throw new Error('Template company profile belum ada — upload dulu file .pptx-nya.');
+      let tplBuf: ArrayBuffer | null = null;
+      if (tpl?.ada) { const { data } = await sb.storage.from(BUCKET).download(FILE); if (data) tplBuf = await data.arrayBuffer(); }
+      if (!tplBuf) { const r = await fetch(BAWAAN); if (!r.ok) throw new Error('Template company profile tidak bisa diambil — coba muat ulang halaman.'); tplBuf = await r.arrayBuffer(); }
       setProses('Membuat slide proyek…');
       const dipilih = ITEM_PROPOSAL.filter(i => pilih[i.id]);
       const idBaru = dipilih.flatMap(i => i.slide.filter(s => s.jenis === 'baru').map(s => (s as { id: string }).id));
@@ -93,7 +96,7 @@ export default function ProposalPanel({ t, hasil, profile }: { t: TenderRow; has
       setProses('Menggabungkan dengan company profile…');
       const { gabungProposal } = await import('@/lib/proposal/gabung');
       const bulan = new Date().toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
-      const blob = await gabungProposal(await tplBlob.arrayBuffer(), g.buf, rencana, {
+      const blob = await gabungProposal(tplBuf, g.buf, rencana, {
         label: `PROPOSAL FOR ${t.customer.toUpperCase()}`, judul1: 'Warehouse Solution', judul2: 'Proposal',
         deskripsi: `Warehouse & distribution solution for ${t.customer} in ${t.kab_kota}, ${t.provinsi} — prepared by LX Pantos Indonesia.`,
         tanggal: bulan, lokasi: `${t.kab_kota}, ${t.provinsi}`,
@@ -145,12 +148,11 @@ export default function ProposalPanel({ t, hasil, profile }: { t: TenderRow; has
 
     <div className="proposal-bawah">
       <div className="small">
-        Template company profile: {tpl == null ? 'memeriksa…' : tpl.ada ? <b>tersedia{tpl.diubah ? ` · diperbarui ${new Date(tpl.diubah).toLocaleDateString('id-ID')}` : ''}{tpl.ukuran ? ` · ${(tpl.ukuran / 1048576).toFixed(1)} MB` : ''}</b> : <b className="bad">belum ada</b>}
-        {bolehUpload && <label className="link-kecil" style={{ marginLeft: 10, cursor: 'pointer' }}>{tpl?.ada ? 'Ganti template…' : 'Upload template…'}
+        Template company profile: {tpl == null ? 'memeriksa…' : tpl.ada ? <b>tersedia{tpl.diubah ? ` · diperbarui ${new Date(tpl.diubah).toLocaleDateString('id-ID')}` : ''}{tpl.ukuran ? ` · ${(tpl.ukuran / 1048576).toFixed(1)} MB` : ''}</b> : <b>bawaan (Company Profile 2026)</b>}
+        {bolehUpload && <label className="link-kecil" style={{ marginLeft: 10, cursor: 'pointer' }}>{tpl?.ada ? 'Ganti template…' : 'Pakai versi lain…'}
           <input type="file" accept=".pptx" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void uploadTemplate(f); e.target.value = ''; }} /></label>}
-        {!bolehUpload && tpl && !tpl.ada && <span className="muted"> — minta admin / manager meng-upload company profile.</span>}
       </div>
-      <button type="button" onClick={buat} disabled={!!proses || !tpl?.ada || !hasil}>{proses ?? `Buat PPT proposal (${nSlide} slide)`}</button>
+      <button type="button" onClick={buat} disabled={!!proses || tpl == null || !hasil}>{proses ?? `Buat PPT proposal (${nSlide} slide)`}</button>
     </div>
     {pesan && <p className={`small ${pesan.ok ? 'ok' : 'bad'}`} role="status">{pesan.teks}</p>}
   </div>;
