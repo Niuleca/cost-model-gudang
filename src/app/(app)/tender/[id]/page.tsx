@@ -949,13 +949,18 @@ export default function TenderPage() {
     const isi = kats.filter(k => k.sub > 0);
     const maks = Math.max(...kats.map(k => k.sub), 1);
     const semuaBuka = kats.every(k => bukaKat[k.c.k]);
-    const param = (k: (typeof kats)[number]) => k.c.k === 'rental' ? (sewaUtuh ? 'sewa utuh gudang' : `${angka(luasSewa)} m² × ${rp(tarifSewaPakai)}/m²/bln`)
-      : k.c.k === 'manpower' ? `${hasil.totalHeadcount} orang · ${k.xs.length} role`
+    // parameter = penjelasan dasar hitung: rumus utama + rincian item beserta nilainya
+    const nama = (d: string) => d.replace(/^IT — /, '').replace(/ — (depresiasi|amortisasi|bulanan|sewa.*)$/i, '').replace(/\s*\(.*?\)\s*/g, ' ').trim();
+    const param = (k: (typeof kats)[number]) => k.c.k === 'rental' ? (() => {
+        const dasar = sewaUtuh ? `Sewa utuh gudang ${ringkasRp(sewaBulanLive)}` : `Sewa ${angka(luasSewa)} m² × ${rp(tarifSewaPakai)}/m²/bln = ${ringkasRp(sewaBulanLive)}`;
+        const lain = barisSewaLain.filter(({ c }) => (Number(c.qty) || 0) * (Number(c.hargaSatuan) || 0) > 0)
+          .map(({ c }) => `${c.deskripsi || 'biaya sewa lain'} ${Number(c.qty) !== 1 ? `${angka(Number(c.qty))} × ${ringkasRp(Number(c.hargaSatuan))}` : ringkasRp(Number(c.hargaSatuan))}`);
+        return lain.length ? `${dasar} + ${lain.join(' + ')}` : dasar; })()
+      : k.c.k === 'manpower' ? `${hasil.totalHeadcount} orang · ${k.xs.length} role${k.xs.length ? ` — ${k.xs.slice(0, 3).map(r => `${nama(r.deskripsi.replace(/^Manpower — /, ''))} ${ringkasRp(r.biayaBulan)}`).join(', ')}${k.xs.length > 3 ? ` +${k.xs.length - 3} role` : ''}` : ''}`
       : k.xs.length === 1 ? k.xs[0].dasar
-      : k.xs.length ? (() => {   // nama item terbesar (sesuai revisi) supaya parameter terbaca, bukan sekadar "n item"
-        const nama = (d: string) => d.replace(/^IT — /, '').replace(/ — (depresiasi|amortisasi|bulanan|sewa.*)$/i, '').replace(/\s*\(.*?\)\s*/g, ' ').trim();
-        const top = k.xs.slice(0, 3).map(r => nama(r.deskripsi));
-        return `${top.join(', ')}${k.xs.length > 3 ? ` +${k.xs.length - 3} lainnya` : ''}`; })() : '—';
+      : k.xs.length ? (() => {   // item terbesar beserta nilainya, supaya jelas asal angkanya
+        const top = k.xs.slice(0, 3).map(r => `${nama(r.deskripsi)} ${ringkasRp(r.biayaBulan)}`);
+        return `${top.join(' + ')}${k.xs.length > 3 ? ` + ${k.xs.length - 3} item lain ${ringkasRp(k.xs.slice(3).reduce((t0, r) => t0 + r.biayaBulan, 0))}` : ''}`; })() : '—';
     const pct = (v: number) => `${angka(v / tot * 100, 1)}%`;
     return <div className="card">
       <div className="sc-kepala">
@@ -1004,7 +1009,7 @@ export default function TenderPage() {
                   <span className="sc-panah">{b ? '▾' : '▸'}</span><i className="sc-sw" style={{ background: warna ?? 'transparent' }} /><span className="sc-nama">{k.c.l}</span>
                   {k.xs.length > 0 && <span className="sc-jml">{k.xs.length}</span>}</button>
                 <button type="button" className="ghost sc-revisi" onClick={() => bukaRincianBiaya(k.c.k)}>Revisi</button></div></td>
-              <td className="small muted" title={param(k)}>{param(k)}</td>
+              <td className="small muted sc-param" title={param(k)}><span>{param(k)}</span></td>
               <td className="num"><b>{rp(k.sub)}</b></td><td className="num">{rp(k.sub * 12)}</td>
               <td><div className="sc-pct"><span>{pct(k.sub)}</span>{k.sub > 0 && <i style={{ width: `${k.sub / maks * 100}%`, background: warna }} />}</div></td></tr>,
             ...(!b ? [] : [

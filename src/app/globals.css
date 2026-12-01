@@ -1506,3 +1506,6 @@ td.td-isian { background: #fffaf0; }
 .bd-tag.mahal { background: #fbe7e6; color: #9b2c25; }
 .banding .banding-x { padding: 0 5px; font-size: 11px; }
 @media (max-width: 700px) { .bd-angka b { font-size: 12px; } .bd-matriks > div { padding: 5px 5px; } }
+/* kolom Parameter (dasar hitung) di Biaya per kategori: boleh 2 baris, sisanya lewat tooltip */
+td.sc-param { white-space: normal !important; max-width: 420px; }
+td.sc-param > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
