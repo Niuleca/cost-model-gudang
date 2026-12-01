@@ -109,7 +109,7 @@ export class Lembar {
 }
 
 /** Rumus pembulatan harga jual (sama dengan roundupHarga di web). */
-export const fRoundup = (x: string) => `IF(${x}<=0,0,ROUND(${x},0))`;
+export const fRoundup = (x: string) => `IF(${x}<=0,0,IF(RoundupTarif=1,IF(${x}<100,CEILING(${x},1),IF(${x}<1000,CEILING(${x},10),IF(${x}<100000,CEILING(${x},100),CEILING(${x},1000)))),ROUND(${x},0)))`;
 
 export interface DataRumus {
   t: TenderRow; h: HasilTender; m: MasterData; inp: TenderInput; rincianMp: RincianBiayaRole[]; paramMp: ParamBiayaMp;
@@ -183,6 +183,7 @@ export function tulisModelRumus(wb: WB, d: DataRumus) {
   S1.param('AP supplier', m.finance.apHari, 'n0', 'input', 'hari', '', 'APHari');
   S1.param('PPh 23', m.finance.pphGrossUp, 'pct', 'input', '', '', 'PPh');
   const pph = h.pajak?.pph ?? 'exclude';
+  S1.param('Roundup tarif (dibulatkan ke atas)?', h.roundupTarif ? 1 : 0, 'n0', 'input', '1/0', '1 = tarif dibulatkan ke atas (<100 → 1, <1.000 → 10, <100.000 → 100, lainnya → 1.000) · 0 = ke rupiah terdekat', 'RoundupTarif');
   S1.param('PPh exclude (ditanggung customer)?', pph === 'exclude' ? 1 : 0, 'n0', 'input', '1/0', '1 = PPh 23 ditanggung customer di luar tarif · 0 = ditanggung kita (mengurangi pendapatan)', 'PPhExcl');
   S1.param('Gross-up PPh dipakai', { f: '0', v: 0 }, 'pct', 'hasil', '', 'tarif tidak di-gross-up', 'GrossUp');
   S1.param('Potongan PPh ke pendapatan', { f: 'PPh*(1-PPhExcl)', v: pph === 'exclude' ? 0 : m.finance.pphGrossUp }, 'pct', 'hasil', '', '', 'PPhPotong');

@@ -21,11 +21,12 @@ const fmtAsing = (v: number, kode: string) => new Intl.NumberFormat('en-US', { s
 
 /** Rate card dengan margin input user, total margin, simulasi bulanan/tahunan, konversi mata uang, porsi biaya per kategori. */
 export interface Pajak { pph: 'include' | 'exclude'; ppn: 'include' | 'exclude'; ppnPersen: number }
-export default function HasilKomersial({ h, marginManual, onMargin, kurs, onKurs, kontrakBulan, pajak, onPajak, uomRateCard, onUomRateCard, uomManual, onUomManual, layananJual, onLayananJual, tambahan, onTambahan, hariTarif, onHariTarif, bagian = 'semua', basisTarif, onBasisTarif , onBukaKategori, ringkas = false, potong, opPersen, onOpPersen}: {
+export default function HasilKomersial({ h, marginManual, onMargin, kurs, onKurs, kontrakBulan, pajak, onPajak, uomRateCard, onUomRateCard, uomManual, onUomManual, layananJual, onLayananJual, tambahan, onTambahan, hariTarif, onHariTarif, bagian = 'semua', basisTarif, onBasisTarif , onBukaKategori, ringkas = false, potong, opPersen, onOpPersen, roundupTarif, onRoundupTarif}: {
   /** Simple CM: tampilan ringkas — pengaturan dilipat, kolom inti saja, grafik */
   ringkas?: boolean; potong?: 'atas' | 'bawah';
   basisTarif?: Partial<BasisTarif>; onBasisTarif?: (b: BasisTarif) => void;
   opPersen?: number; onOpPersen?: (v: number) => void;
+  roundupTarif?: boolean; onRoundupTarif?: (v: boolean) => void;
   /** 'harga' = rate card, margin, simulasi & kurs · 'biaya' = porsi & rincian biaya · 'semua' = keduanya */
   bagian?: 'harga' | 'biaya' | 'semua' | 'tarif' | 'kurs' | 'capex' | 'porsi';
   /** Simple CM: buka rincian kategori di dalam wizard (bukan tab baru) */
@@ -118,8 +119,10 @@ export default function HasilKomersial({ h, marginManual, onMargin, kurs, onKurs
           <span className="small muted"> · PPh {pajak.pph} · PPN {pajak.ppn} {Math.round(pajak.ppnPersen * 1000) / 10}% · basis {btR.pakaiMgv ? 'MGV' : btR.basis}</span></summary>
           <div className="rk-atur-isi">{pengaturan}</div></details>
       </> : <><h2>Rate card & margin</h2>{pengaturan}</>}
+      {onRoundupTarif && <label className="small rk-roundup"><input type="checkbox" checked={!!roundupTarif} onChange={e => onRoundupTarif(e.target.checked)} />
+        {' '}Roundup tarif — dibulatkan ke atas jadi angka bulat <span className="muted">(&lt;Rp1,000 → kelipatan 10 · &lt;Rp100,000 → kelipatan 100 · di atasnya → kelipatan 1,000)</span></label>}
       <div className="tablewrap"><table className={rk ? 'rk-tabel' : undefined}>
-        <thead><tr><th>Layanan</th><th className="th-isian">{rk ? 'UoM' : 'Satuan tarif / UoM'}</th><th className="num">{rk ? 'MGV' : `Volume ${h.rateCard[0]?.basisVolume ?? 'komitmen'}`}</th><th className="num">{rk ? 'Cost per bulan' : 'Biaya/bln'}</th><th className="num k-unit" title="Biaya per unit sebelum margin (GP) & pajak = Biaya/bln ÷ volume">{rk ? 'Buying' : <>Biaya/unit<br /><span className="small muted">sebelum margin</span></>}</th><th className="num th-isian">{rk ? 'Margin' : 'GP% (isian)'}</th><th className="num k-harga">Harga/bln</th><th className="num k-jual">Tarif excl. PPN</th><th className="num k-ppn">PPN</th><th className="num k-incl">Tarif incl. PPN</th></tr></thead>
+        <thead><tr><th>Layanan</th><th className="th-isian">{rk ? 'UoM' : 'Satuan tarif / UoM'}</th><th className="num">{rk ? 'MGV' : `Volume ${h.rateCard[0]?.basisVolume ?? 'komitmen'}`}</th><th className="num">{rk ? 'Cost per bulan' : 'Biaya/bln'}</th><th className="num k-unit" title="Biaya per unit sebelum margin (GP) & pajak = Biaya/bln ÷ volume">{rk ? 'Buying' : <>Biaya/unit<br /><span className="small muted">sebelum margin</span></>}</th><th className="num th-isian">{rk ? 'Margin' : 'GP% (isian)'}</th><th className="num k-harga">{rk ? 'Selling' : 'Harga/bln'}</th><th className="num k-jual">Tarif excl. PPN</th><th className="num k-ppn">PPN</th><th className="num k-incl">Tarif incl. PPN</th></tr></thead>
         <tbody>
           {h.rateCard.map(r => {
             const b = r.bucket as Bucket, v = marginManual[b];
@@ -170,7 +173,7 @@ export default function HasilKomersial({ h, marginManual, onMargin, kurs, onKurs
           })}
           {onTambahan && <BarisTambahan h={h} nilai={tambahan ?? []} onUbah={onTambahan} ppnInclude={pajak.ppn === 'include'} />}
           {mt && rk && <tr className="pd-sub"><td colSpan={3}><b>{tambahan?.length ? 'Total layanan utama' : 'Total (gabungan semua layanan)'}</b></td><td className="num"><b>{rp(mt.biayaBulan)}</b></td><td className="k-unit"></td>
-            <td className="num"><b>{persen(mt.gpPersen ?? 0)}</b></td><td colSpan={2} className="small">harga {rp(mt.hargaBulan)}/bln</td></tr>}
+            <td className="num"><b>{persen(mt.gpPersen ?? 0)}</b></td><td className="num k-harga"><b>{rp(mt.hargaBulan)}</b></td><td></td></tr>}
           {mt && rk && (() => {
             // Margin − OP = gross profit (persen dari harga sebelum PPh); OP default 8%, bisa diubah
             const op = opPersen ?? 0.08, mg = mt.gpPersen ?? 0, hg = mt.hargaSebelumPph || mt.hargaBulan || 0;

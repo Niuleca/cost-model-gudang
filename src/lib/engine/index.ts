@@ -35,8 +35,12 @@ function normalisasi(a: Partial<Record<Bucket, number>> | undefined, fallback: P
 }
 
 /** Pembulatan harga jual: ke rupiah terdekat (tanpa pembulatan ke atas) — GP 0% → tarif = biaya per unit. */
-export function roundupHarga(x: number): number {
+export function roundupHarga(x: number, keAtas = false): number {
   if (!isFinite(x) || x <= 0) return 0;
+  if (keAtas) {   // ceklis "Roundup tarif": dibulatkan ke atas — < 100 → 1, < 1.000 → 10, < 100.000 → 100, di atasnya → 1.000
+    const step = x < 100 ? 1 : x < 1000 ? 10 : x < 100000 ? 100 : 1000;
+    return Math.ceil(x / step - 1e-9) * step;
+  }
   return Math.round(x + 1e-9);
 }
 
@@ -450,6 +454,7 @@ export function hitungTender(t0: TenderInput, m: MasterData) {
   // PPh INCLUDE = PPh 23 ditanggung kita → potongan PPh mengurangi pendapatan.
   const pajak = t.pajak ?? { pph: 'exclude', ppn: 'exclude', ppnPersen: 0.11 };
   const pphRate = m.finance.pphGrossUp;
+  const bulatTarif = (x: number) => roundupHarga(x, !!t.roundupTarif);   // ceklis Roundup tarif
   const g = 0;   // tarif tidak di-gross-up
   const pphPotong = pajak.pph === 'include' ? pphRate : 0;   // potongan PPh yang mengurangi pendapatan kita
   const ppn = Math.max(0, pajak.ppnPersen ?? 0.11);
@@ -480,15 +485,15 @@ export function hitungTender(t0: TenderInput, m: MasterData) {
     if (biaya > 0 && komitmen <= 0) flags.push({ level: 'kritis', kode: 'KOMITMEN_NOL', pesan: `Biaya ${b} ada tetapi volume ${dasarVol.label} ${bucketKeArus[b]} = 0, tarif tidak bisa dihitung.` });
     // Opsi UoM tarif: volume komitmen dikonversi ke palet / case / pcs / CBM / ton (+ m² untuk storage)
     const opsiUom = opsiUomRateCard(b, v, komitmen, space.totalM2, t.konversiPalet, { ton: t.stokTon, cbm: t.stokCbm, liter: t.stokLiter }, t.uomManual?.[b], t.hariTarifHarian, dasarVol)
-      .map(o => ({ ...o, tarifExcl: o.volume > 0 ? roundupHarga(harga / o.volume) : 0 }));
+      .map(o => ({ ...o, tarifExcl: o.volume > 0 ? bulatTarif(harga / o.volume) : 0 }));
     // pilihan tersimpan: cocok persis, atau satuan sejenis (case = karton, ton → kg, cbm = CBM)
     const pil = t.uomRateCard?.[b];
     const kp = (x: string) => { const h = /\/hari$/i.test(x); const kl = kelasUom(x.replace(/\/hari$/i, '')); const k2 = kl; return (['palet', 'case', 'pcs', 'kg', 'ton', 'cbm', 'liter'].includes(k2) ? k2 : x.replace(/\/hari$/i, '').toLowerCase()) + (h ? '/hari' : ''); };
     const dipilih = (pil ? opsiUom.find(o => o.uom === pil) ?? opsiUom.find(o => kp(o.uom) === kp(pil)) : undefined) ?? opsiUom[0];
     const volTarif = dipilih?.volume ?? komitmen;
     const tarif = volTarif > 0 ? harga / volTarif : 0;
-    const tarifExcl = roundupHarga(tarif);
-    const tarifIncl = roundupHarga(tarifExcl * (1 + ppn));
+    const tarifExcl = bulatTarif(tarif);
+    const tarifIncl = bulatTarif(tarifExcl * (1 + ppn));
     return {
       bucket: b, uom: dipilih?.uom ?? v?.uom ?? '-', uomArus: v?.uom ?? '-', opsiUom, volumeTarif: volTarif,
       volumeTetap: !!dipilih?.tetap, rasioUom: komitmen > 0 && !dipilih?.tetap ? volTarif / komitmen : 1, biayaBulan: bulat(biaya), hargaBulan: bulat(harga),
@@ -539,11 +544,11 @@ export function hitungTender(t0: TenderInput, m: MasterData) {
       const pakaiTarif = x.dasar === 'tarif' || tarifManual > 0;
       const gpHitung = gpDef;
       const gpDefault = x.gp != null && Number.isFinite(Number(x.gp)) ? Math.min(0.95, Number(x.gp)) : gpHitung;
-      const tarifDefault = biayaPU > 0 && gpDefault < 1 ? roundupHarga(biayaPU / (1 - gpDefault) / (1 - g)) : 0;
+      const tarifDefault = biayaPU > 0 && gpDefault < 1 ? bulatTarif(biayaPU / (1 - gpDefault) / (1 - g)) : 0;
       const gp = pakaiTarif ? (tarifManual > 0 && biayaPU > 0 ? 1 - biayaPU / (tarifManual * (1 - g)) : 0) : gpDefault;
       const hsp = pakaiTarif ? tarifManual * (1 - g) : gp < 1 ? biayaPU / (1 - gp) : 0;
       const tarifX = pakaiTarif ? tarifManual : tarifDefault;
-      const tarifI = roundupHarga(tarifX * (1 + ppn));
+      const tarifI = bulatTarif(tarifX * (1 + ppn));
       const vol = Math.max(0, Number(x.volumeBulan) || 0);
       const pend = tarifX * vol * (1 - pphPotong), bya = biayaPU * vol;
       return { ...x, biayaPerUnit: bulat(biayaPU, 2), gpDipakai: bulat(gp, 4), gpManual: x.gp != null || pakaiTarif, tarifDiubah: pakaiTarif, tarifDefault, dasarTeks, tarifPerUnit: tarifX, tarifInclPpn: tarifI, ppnPerUnit: tarifI - tarifX,
@@ -555,10 +560,10 @@ export function hitungTender(t0: TenderInput, m: MasterData) {
   const st = rateCard.find(rc => rc.bucket === 'storage');
   const storageAlternatif = st ? [
     { uom: 'palet posisi', tarif: st.tarifPerUnit },
-    { uom: 'm²', tarif: roundupHarga(st.hargaBulan / Math.max(1, space.totalM2)) },
-    ...(t.stokTon ? [{ uom: 'kg', tarif: roundupHarga(st.hargaBulan / (t.stokTon * 1000)) }] : []),
-    ...(t.stokCbm ? [{ uom: 'CBM', tarif: roundupHarga(st.hargaBulan / t.stokCbm) }] : []),
-    ...(t.stokLiter ? [{ uom: 'liter', tarif: roundupHarga(st.hargaBulan / t.stokLiter) }] : []),
+    { uom: 'm²', tarif: bulatTarif(st.hargaBulan / Math.max(1, space.totalM2)) },
+    ...(t.stokTon ? [{ uom: 'kg', tarif: bulatTarif(st.hargaBulan / (t.stokTon * 1000)) }] : []),
+    ...(t.stokCbm ? [{ uom: 'CBM', tarif: bulatTarif(st.hargaBulan / t.stokCbm) }] : []),
+    ...(t.stokLiter ? [{ uom: 'liter', tarif: bulatTarif(st.hargaBulan / t.stokLiter) }] : []),
   ] : [];
 
   // ---- 12. Ringkasan & simulasi ----
@@ -600,7 +605,7 @@ export function hitungTender(t0: TenderInput, m: MasterData) {
     totalHeadcount: payroll.reduce((sum, p) => sum + p.headcount, 0),
     sumberPinjaman, interestCost, perJenis,
     biaya: baris, perKelompok, totalBiayaBulan: bulat(totalBiaya), investasi: bulat(investasi),
-    biayaPerBucket: biayaBucket, alokasiLayanan, layananTermasuk, rateCard, tarifTambahan, marginTotal, pajak: { ...pajak, pphPersen: pphRate }, storageAlternatif, simulasi,
+    biayaPerBucket: biayaBucket, alokasiLayanan, layananTermasuk, rateCard, tarifTambahan, marginTotal, pajak: { ...pajak, pphPersen: pphRate }, roundupTarif: !!t.roundupTarif, storageAlternatif, simulasi,
     redFlags: flags,
   };
 }

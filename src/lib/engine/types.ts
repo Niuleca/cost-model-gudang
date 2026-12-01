@@ -308,6 +308,8 @@ export interface TenderInput {
   listrikSimulasi?: { id: string; nama: string; totalBulan: number; kwhBulan: number } | null;
   /** Perlakuan pajak di tarif: PPh 23 di-gross-up (include) atau tidak (exclude); PPN termasuk di tarif (include) atau ditambahkan terpisah (exclude). */
   pajak?: { pph: 'include' | 'exclude'; ppn: 'include' | 'exclude'; ppnPersen: number };
+  /** ceklis: tarif dibulatkan ke atas ke angka bulat (100 / 1.000) */
+  roundupTarif?: boolean;
   /** Margin (markup atas biaya) per layanan, diinput user. Kosong = margin default per kategori risiko (master Finance). */
   marginManual?: Partial<Record<Bucket, number | null>>;
   /** Layanan utama yang dijual; 'termasuk' = tidak ditagih terpisah, biayanya dipindah ke layanan lain yang dijual (proporsional biaya). */

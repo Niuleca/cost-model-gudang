@@ -1276,7 +1276,7 @@ td.td-isian { background: #fffaf0; }
 .rk-atur > summary { cursor: pointer; padding: 6px 10px; font-size: 13px; font-weight: 600; }
 .rk-atur[open] > summary { border-bottom: 1px solid var(--line); }
 .rk-atur-isi { display: grid; gap: 10px; padding: 10px; }
-.rk-tabel .k-harga, .rk-tabel .k-ppn { display: none; }
+.rk-tabel .k-ppn { display: none; }
 .rk-grafik { align-items: start; }
 .gf-pie.samping .gf-legenda-pie { max-width: 440px; }
 .rk-tabel td.td-isian .small.muted, .rk-tabel td.td-isian > div.small.muted { display: none; }
@@ -1390,3 +1390,6 @@ td.td-isian { background: #fffaf0; }
 .sc-kanan .rk-tabel select { max-width: 190px; width: auto; }
 .sc-kanan .rk-tabel th, .sc-kanan .rk-tabel td { padding: 4px 5px; }
 .sc-kanan .rk-tabel td:first-child { white-space: nowrap; }
+
+.rk-roundup { display: flex; align-items: center; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
+.rk-roundup input { width: auto !important; min-width: 0 !important; }

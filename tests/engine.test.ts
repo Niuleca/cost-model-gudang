@@ -18,6 +18,9 @@ test('kalender 2026: 261 hari kerja Senin–Jumat, libur di hari kerja dikurangi
 test('roundup harga', () => {
   assert.equal(roundupHarga(321.2), 321);      // ke rupiah terdekat — GP 0% → tarif = biaya
   assert.equal(roundupHarga(84782.4), 84782);
+  assert.equal(roundupHarga(84782.4, true), 84800);   // ceklis Roundup tarif
+  assert.equal(roundupHarga(321.2, true), 330);
+  assert.equal(roundupHarga(123456, true), 124000);
   assert.equal(roundupHarga(0), 0);
 });
 

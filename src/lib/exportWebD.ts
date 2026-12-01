@@ -46,6 +46,7 @@ export function tulisHasil(x: Ctx) {
   HS.h2('Rate card & margin', 'Margin = GP% atas pendapatan per layanan: harga = biaya ÷ (1 − GP%). Kosong = default per kategori risiko (master Finance). PPN bukan pendapatan; PPh 23 dipotong customer.');
   HS.field('PPh 23', pj.pph === 'include' ? 'Include PPh — ditanggung kita' : 'Exclude PPh — ditanggung customer', 'teks', 'in', '', 'Exclude = PPh 23 ditanggung customer di luar tarif · Include = ditanggung kita (mengurangi pendapatan)', 'PphMode', 'L_Pph');
   HS.field('Tarif PPh 23 (master Finance)', m.finance.pphGrossUp, 'pct', 'in', '', '', 'PPh');
+  HS.field('Roundup tarif (dibulatkan ke atas)?', h.roundupTarif ? 1 : 0, 'n0', 'in', '1/0', '1 = tarif dibulatkan ke atas · 0 = ke rupiah terdekat', 'RoundupTarif');
   HS.field('Gross-up PPh dipakai', { f: '0' }, 'pct', 'out', '', 'tarif tidak di-gross-up: GP 0% → tarif = biaya', 'GrossUp');
   HS.field('Potongan PPh ke pendapatan', { f: 'IF(LEFT(PphMode,7)="Exclude",0,PPh)' }, 'pct', 'out', '', '', 'PPhPotong');
   HS.field('PPN / VAT', pj.ppn === 'include' ? 'Include PPN — sudah termasuk tarif' : 'Exclude PPN — ditambah di invoice', 'teks', 'in', '', '', 'PpnMode', 'L_Ppn');
