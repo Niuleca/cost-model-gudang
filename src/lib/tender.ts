@@ -66,7 +66,8 @@ export interface Asumsi {
   alokasiKategori?: TenderInput['alokasiKategori'];
   handlingSetara?: boolean;            // tarif handling in & out setara per palet (default aktif)
   simpleCm?: boolean;                  // dibuat dari menu Simple CM Warehouse (tampilan 2 tab)
-  basisTarif?: TenderInput['basisTarif'];   // dasar volume tarif: MGV atau mid / min / max
+  basisTarif?: TenderInput['basisTarif'];
+  opPersen?: number;                         // OP (dipotong dari margin) — margin − OP = gross profit; default 8%   // dasar volume tarif: MGV atau mid / min / max
   uomManual?: TenderInput['uomManual'];
   hariTarifHarian?: number;
   layananJual?: TenderInput['layananJual'];

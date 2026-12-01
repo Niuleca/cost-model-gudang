@@ -929,7 +929,8 @@ export default function TenderPage() {
         pajak={a.pajak ?? PAJAK_DEFAULT} onPajak={pajak => setA({ pajak })} gudang={a.gudang}
         uomRateCard={a.uomRateCard ?? {}} onUomRateCard={uomRateCard => setA({ uomRateCard })} hariTarif={a.hariTarifHarian} onHariTarif={hariTarifHarian => setA({ hariTarifHarian })} uomManual={a.uomManual ?? {}} onUomManual={uomManual => setA({ uomManual })} onBukaAlokasi={() => bukaRincian('Cost Allocation')}
         layananJual={a.layananJual ?? {}} onLayananJual={layananJual => setA({ layananJual })} tambahan={a.tarifTambahan ?? []} onTambahan={tarifTambahan => setA({ tarifTambahan })}
-        basisTarif={a.basisTarif} onBasisTarif={basisTarif => setA({ basisTarif })} />);
+        basisTarif={a.basisTarif} onBasisTarif={basisTarif => setA({ basisTarif })}
+        opPersen={a.opPersen ?? 0.08} onOpPersen={bisaEdit ? (v => setA({ opPersen: Math.max(0, Math.min(1, v)) })) : undefined} />);
   const panelSummaryCost = (slot: { atas?: React.ReactNode; kiri?: React.ReactNode; donut?: React.ReactNode; bawah?: React.ReactNode } = {}) => {
     if (!hasil) return <div className="card"><p>Belum dihitung.</p><div className="row"><button onClick={() => hitung(false)}>Hitung sekarang</button></div></div>;
     const rows = hasil.biaya.map(b => ({ ...b, kat: katBaris(b) }));
@@ -1672,12 +1673,12 @@ function TambahAktivitas({ prods, industri, onTambah }: { prods: Prod[]; industr
   );
 }
 
-function HasilPanel({ langkah, onBukaKategori, ekstraManpower, drill = false, belumDisimpan, hasil, catatan, onSimpan, onHitung, marginManual, onMargin, kurs, onKurs, kontrakBulan, pajak, onPajak, gudang, uomRateCard, onUomRateCard, uomManual, onUomManual, onBukaAlokasi, layananJual, onLayananJual, tambahan, onTambahan, hariTarif, onHariTarif, onBukaTab, saran, basisTarif, onBasisTarif }: {
+function HasilPanel({ langkah, onBukaKategori, ekstraManpower, drill = false, belumDisimpan, hasil, catatan, onSimpan, onHitung, marginManual, onMargin, kurs, onKurs, kontrakBulan, pajak, onPajak, gudang, uomRateCard, onUomRateCard, uomManual, onUomManual, onBukaAlokasi, layananJual, onLayananJual, tambahan, onTambahan, hariTarif, onHariTarif, onBukaTab, saran, basisTarif, onBasisTarif, opPersen, onOpPersen }: {
   /** Simple CM: angka Result bisa diklik untuk membuka rinciannya */
   drill?: boolean;
   /** Simple CM: langkah wizard 4.1–4.5 — tampilkan satu bagian Result sesuai Spesifikasi */
   langkah?: string; onBukaKategori?: (k: string) => void; ekstraManpower?: React.ReactNode;
-  basisTarif?: Partial<BasisTarif>; onBasisTarif: (b: BasisTarif) => void;
+  basisTarif?: Partial<BasisTarif>; onBasisTarif: (b: BasisTarif) => void; opPersen?: number; onOpPersen?: (v: number) => void;
   onBukaAlokasi: () => void; hariTarif?: number; onHariTarif: (n: number | undefined) => void;
   onBukaTab: (tab: string) => void; saran: Saran[];
   uomManual: Partial<Record<Bucket, { uom: string; volume: number }>>; onUomManual: (u: Partial<Record<Bucket, { uom: string; volume: number }>>) => void;
@@ -1698,7 +1699,7 @@ function HasilPanel({ langkah, onBukaKategori, ekstraManpower, drill = false, be
   const h = hasil;
   const kritis = h.redFlags.filter(f => f.level === 'kritis').length;
   const bagianTampil = langkah ? null : bagian;
-  const komersialProps = { hariTarif, onHariTarif, h, marginManual, onMargin, kurs, onKurs, kontrakBulan, pajak, onPajak, uomRateCard, onUomRateCard, uomManual, onUomManual, layananJual, onLayananJual, tambahan, onTambahan, basisTarif, onBasisTarif, onBukaKategori };
+  const komersialProps = { hariTarif, onHariTarif, h, marginManual, onMargin, kurs, onKurs, kontrakBulan, pajak, onPajak, uomRateCard, onUomRateCard, uomManual, onUomManual, layananJual, onLayananJual, tambahan, onTambahan, basisTarif, onBasisTarif, onBukaKategori, opPersen, onOpPersen };
   return (
     <>
       {(!langkah || langkah === '4.1-hero') && (() => {

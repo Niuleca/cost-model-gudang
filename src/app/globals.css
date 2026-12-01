@@ -1370,3 +1370,18 @@ td.td-isian { background: #fffaf0; }
 .sc-kanan .rk-tabel { font-size: 12.5px; }
 .sc-kanan .rk-tabel select { min-width: 120px !important; max-width: 170px; }
 .sc-kanan .rk-grafik { display: none; }
+/* porsi biaya per layanan: kotak putih */
+.sc-total > div.sc-alokasi { background: var(--surface, #fff); border-color: var(--line); }
+.sc-total > div.sc-alokasi span, .sc-total > div.sc-alokasi b { color: var(--ink, inherit); }
+/* rate card & margin di bawah donut: muat tanpa geser kanan-kiri */
+.sc-kanan .tablewrap { overflow-x: visible; max-height: none; }
+.sc-kanan .rk-tabel { width: 100%; table-layout: auto; }
+.sc-kanan .rk-tabel th, .sc-kanan .rk-tabel td { white-space: normal; padding: 4px 6px; }
+.sc-kanan .rk-tabel th { font-size: 11px; line-height: 1.25; }
+.sc-kanan .rk-tabel .k-incl { display: none; }
+.sc-kanan .rk-tabel select { min-width: 0 !important; width: 100%; max-width: 150px; }
+.sc-kanan .rk-tabel input { width: 54px !important; min-width: 54px !important; }
+.sc-kanan .rk-tabel td.td-isian, .sc-kanan .rk-tabel td.num { white-space: nowrap; }
+.rk-tabel tr.rk-op td { background: var(--surface); }
+.rk-tabel tr.rk-gp td { border-top: 1px solid var(--line); }
+.rk-tabel b.neg { color: var(--bad, #b91c1c); }
