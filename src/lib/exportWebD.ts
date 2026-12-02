@@ -619,20 +619,21 @@ export function tulisRingkasan(x: Ctx) {
   const kat = Array.from(new Set(x.lines.map(l => l.kel)));
   const katDirect = kat.filter(k => !INDIRECT.includes(k)).sort((p1, p2) => (p1 === 'Manpower' ? -1 : p2 === 'Manpower' ? 1 : (h.perKelompok[p2] ?? 0) - (h.perKelompok[p1] ?? 0)));
   const cost0 = S0.r;
+  const pnlRow: Record<string, number> = {};   // baris kategori di 1-1 → nanti dirujuk ke subtotal 2-2
   let vDirect = 0;
   for (const k of katDirect.filter(k0 => Math.abs(h.perKelompok[k0] ?? 0) >= 0.5)) {   // kategori bernilai 0 tidak ditampilkan
-    const v = h.perKelompok[k] ?? 0; const r = S0.r; vDirect += v;
+    const v = h.perKelompok[k] ?? 0; const r = S0.r; vDirect += v; pnlRow[k] = r;
     const qv: NilaiSel = k === 'Manpower' ? { f: 'TotalHeadcount', v: h.totalHeadcount } : k === 'Fasilitas' ? { f: 'LuasM2', v: h.space.totalM2 } : '';
     const qn = k === 'Manpower' ? h.totalHeadcount : k === 'Fasilitas' ? h.space.totalM2 : 0;
     baris(['', k, k === 'Manpower' ? 'orang' : k === 'Fasilitas' ? 'm²' : 'Set', qv, qv ? { f: `IF(D${r}>0,F${r}/D${r},0)`, v: qn > 0 ? v / qn : 0 } : '', { f: `SUMIFS(Rinci_Biaya,Rinci_Kel,B${r})`, v }, { f: `F${r}*Kontrak`, v: v * n },
-      k === 'Manpower' ? 'Rincian di 2-1' : k === 'Fasilitas' ? 'Price = rata-rata per m² (sewa + fasilitas)' : 'Rincian di 2-2'], [undefined, undefined, undefined, 'n0', 'rp', 'rp', 'rp']);
+      k === 'Manpower' ? 'Rincian di 2-1' : k === 'Fasilitas' ? 'Price = rata-rata per m² (sewa + fasilitas) · rincian di 2-2' : `Subtotal ${k} di 2-2`], [undefined, undefined, undefined, 'n0', 'rp', 'rp', 'rp']);
   }
   const rCost = sub('Sum', katDirect.length ? `SUM(F${cost0}:F${S0.r - 1})` : '0', vDirect);
   gabung(cost0, rCost, 'Cost');
   const ind0 = S0.r;
   let vInd = 0;
   for (const k of INDIRECT) {
-    const v = h.perKelompok[k] ?? 0; vInd += v; const r = S0.r;
+    const v = h.perKelompok[k] ?? 0; vInd += v; const r = S0.r; pnlRow[k] = r;
     baris(['', k, 'Set', '', '', { f: `SUMIFS(Rinci_Biaya,Rinci_Kel,B${r})`, v }, { f: `F${r}*Kontrak`, v: v * n }, k === 'Overhead' ? '% overhead × subtotal biaya (master Finance)' : 'Bunga pinjaman bank + working capital'], RP2);
   }
   const rInd = sub('Sum', `SUM(F${ind0}:F${S0.r - 1})`, vInd);
@@ -663,7 +664,10 @@ export function tulisRingkasan(x: Ctx) {
     ws0.getCell(r, 4).alignment = { vertical: 'middle', horizontal: 'center' };
   }
   const mp1 = S0.r - 1;
+  const rMpTot = S0.r;
   baris(['Total', '', '', '', '', { f: mp1 >= mp0 ? `SUM(F${mp0}:F${mp1})` : '0', v: mpHc }, { f: mp1 >= mp0 ? `SUM(G${mp0}:G${mp1})` : '0', v: mpBiaya }, { f: mp1 >= mp0 ? `SUM(H${mp0}:H${mp1})` : '0', v: mpBiaya * n }], [undefined, undefined, undefined, undefined, undefined, 'n0', 'rp', 'rp'], { b: true, bg: C.HASIL });
+  // 1-1 PNL: Manpower = total di 2-1 (bila sama dengan sistem)
+  if (pnlRow.Manpower && mp1 >= mp0 && Math.abs(mpBiaya - (h.perKelompok.Manpower ?? 0)) < 1) ws0.getCell(pnlRow.Manpower, 6).value = { formula: `G${rMpTot}`, result: mpBiaya } as never;
   if (mp1 >= mp0) {
     const tinggi = Math.max(240, 70 + (mp1 - mp0 + 1) * 24);
     S0.r++;
@@ -678,19 +682,34 @@ export function tulisRingkasan(x: Ctx) {
   const oc0 = S0.r;
   const nilaiV = (v: NilaiSel | undefined) => (v && typeof v === 'object' ? v.v : v);
   let ocTot = 0;
-  for (const l of x.lines) {
-    if (l.kel === 'Manpower' || !l.row || Math.abs(l.v ?? 0) < 0.5) continue;   // baris biaya 0 / slot kosong tidak ditampilkan
-    const r = S0.r; ocTot += l.v ?? 0;
-    const jn = String(nilaiV(l.jenis) ?? '');
-    baris([l.kel, { f: `${HSN}A${l.row}`, v: String(nilaiV(l.desk) ?? l.deskKey ?? '') }, { f: `${HSN}C${l.row}`, v: l.dasar ?? '' }, '', '', { f: `${HSN}F${l.row}`, v: l.v }, { f: `F${r}*Kontrak`, v: (l.v ?? 0) * n },
-      { f: `${HSN}I${l.row}`, v: jn }], [undefined, undefined, undefined, undefined, undefined, 'rp', 'rp']);
-    ws0.mergeCells(r, 3, r, 5);
-    const cd = ws0.getCell(r, 3); cd.font = { size: 9, color: { argb: C.MUTED } }; cd.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true, indent: 1 };
-    ws0.getRow(r).height = Math.min(48, Math.max(18, Math.ceil(String(l.dasar ?? '').length / 48) * 13));
-    ws0.getCell(r, 8).alignment = { vertical: 'middle', horizontal: 'center' };
+  // dikelompokkan per kategori (urut biaya terbesar, sama dengan 1-1 PNL) + subtotal per kategori
+  const tampil = x.lines.filter(l => l.kel !== 'Manpower' && l.row && Math.abs(l.v ?? 0) >= 0.5);   // baris biaya 0 / slot kosong tidak ditampilkan
+  const urutKat = Array.from(new Set(tampil.map(l => l.kel))).sort((p1, p2) => (INDIRECT.includes(p1) ? 1 : 0) - (INDIRECT.includes(p2) ? 1 : 0) || (h.perKelompok[p2] ?? 0) - (h.perKelompok[p1] ?? 0));
+  const subRows: number[] = [];
+  for (const k of urutKat) {
+    const g0 = S0.r; let gTot = 0;
+    for (const l of tampil.filter(z => z.kel === k)) {
+      const r = S0.r; gTot += l.v ?? 0;
+      const jn = String(nilaiV(l.jenis) ?? '');
+      baris(['', { f: `${HSN}A${l.row}`, v: String(nilaiV(l.desk) ?? l.deskKey ?? '') }, { f: `${HSN}C${l.row}`, v: l.dasar ?? '' }, '', '', { f: `${HSN}F${l.row}`, v: l.v }, { f: `F${r}*Kontrak`, v: (l.v ?? 0) * n },
+        { f: `${HSN}I${l.row}`, v: jn }], [undefined, undefined, undefined, undefined, undefined, 'rp', 'rp']);
+      ws0.mergeCells(r, 3, r, 5);
+      const cd = ws0.getCell(r, 3); cd.font = { size: 9, color: { argb: C.MUTED } }; cd.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true, indent: 1 };
+      const nm = String(nilaiV(l.desk) ?? l.deskKey ?? '');
+      ws0.getRow(r).height = Math.min(48, Math.max(18, Math.ceil(String(l.dasar ?? '').length / 48) * 13, Math.ceil(nm.length / 44) * 14));
+      ws0.getCell(r, 8).alignment = { vertical: 'middle', horizontal: 'center' };
+    }
+    const g1 = S0.r - 1; ocTot += gTot;
+    const rs = S0.r; subRows.push(rs);
+    baris(['', `Subtotal ${k}`, '', '', '', { f: `SUM(F${g0}:F${g1})`, v: gTot }, { f: `SUM(G${g0}:G${g1})`, v: gTot * n }], RP2, { b: true, bg: C.HASIL });
+    ws0.mergeCells(rs, 3, rs, 5);
+    gabung(g0, rs, k);
+    // 1-1 PNL: biaya kategori = subtotal di 2-2 (rumus sederhana, bisa ditelusuri)
+    if (pnlRow[k]) { const c = ws0.getCell(pnlRow[k], 6); c.value = { formula: `F${rs}`, result: gTot } as never; }
   }
-  const oc1 = S0.r - 1;
-  baris(['Total', '', '', '', '', { f: oc1 >= oc0 ? `SUM(F${oc0}:F${oc1})` : '0', v: ocTot }, { f: oc1 >= oc0 ? `SUM(G${oc0}:G${oc1})` : '0', v: ocTot * n }], RP2, { b: true, bg: C.HASIL });
+  const fTot = subRows.length ? subRows.map(r => `F${r}`).join('+') : '0', gTotF = subRows.length ? subRows.map(r => `G${r}`).join('+') : '0';
+  baris(['Total', '', '', '', '', { f: fTot, v: ocTot }, { f: gTotF, v: ocTot * n }], RP2, { b: true, bg: C.KPI });
+  void oc0;
   S0.r += 2;
 
   // 3. Porsi biaya per kategori
