@@ -712,6 +712,72 @@ export function tulisRingkasan(x: Ctx) {
   void oc0;
   S0.r += 2;
 
+  // 2-3. Opex vs Capex — sama dengan popup "Isi capex & opex" di web (per jenis → kategori → item)
+  {
+    judulTabel('2-3. Opex vs Capex Details', 8);
+    header(['Jenis · kategori', 'Item', 'Dasar hitung (sistem)', '', 'Nilai investasi', 'Biaya / bln', `Biaya kontrak (${n} bln)`, '%']);
+    ws0.mergeCells(S0.r - 1, 3, S0.r - 1, 4);
+    const FJ: (Fmt | undefined)[] = [undefined, undefined, undefined, undefined, 'rp', 'rp', 'rp', 'pct'];
+    const jenisDari = (l: Line) => { const j = String(nilaiV(l.jenis) ?? (l.capex ? 'Capex' : 'Opex')).toLowerCase(); return j.includes('capex') ? 'capex' : j.includes('interest') ? 'interest' : 'opex'; };
+    const isi = x.lines.filter(l => l.row && Math.abs(l.v ?? 0) >= 0.5);
+    const invDari = (l: Line) => h.biaya.find(b => b.deskripsi === l.deskKey)?.nilaiInvestasi ?? 0;
+    const J = [{ k: 'opex', l: 'Opex', ket: 'biaya operasional: manpower, sewa gudang/MHE, utilitas, consumable, services, overhead, dll.' },
+      { k: 'capex', l: 'Capex', ket: 'depresiasi / amortisasi investasi' }, { k: 'interest', l: 'Interest cost', ket: 'bunga pinjaman' }]
+      .map(j => ({ ...j, xs: isi.filter(l => jenisDari(l) === j.k) })).filter(j => j.xs.length);
+    // ringkasan atas: Opex / Capex / Interest / Total (rumus merujuk baris total tiap jenis di bawah)
+    const sumRow: Record<string, number> = {};
+    for (const j of J) sumRow[j.k] = baris([j.l, `${j.xs.length} item — ${j.ket}`], FJ, { b: true });
+    const rTot = baris(['Total biaya', ''], FJ, { b: true, bg: C.KPI });
+    for (const r of [...Object.values(sumRow), rTot]) ws0.mergeCells(r, 2, r, 4);
+    S0.r++;
+    let totV = 0, totInv = 0;
+    const jenisRow: Record<string, number> = {};
+    for (const j of J) {
+      const rj = baris([`${j.l} (${j.xs.length} item)`, j.ket], FJ, { b: true, bg: C.HDR_RUMUS });
+      ws0.mergeCells(rj, 2, rj, 4); jenisRow[j.k] = rj;
+      const katUrut2 = Array.from(new Set(j.xs.map(l => l.kel)))
+        .map(k => ({ k, xs: j.xs.filter(l => l.kel === k).sort((p1, p2) => (p2.v ?? 0) - (p1.v ?? 0)) }))
+        .sort((p1, p2) => p2.xs.reduce((t, l) => t + (l.v ?? 0), 0) - p1.xs.reduce((t, l) => t + (l.v ?? 0), 0));
+      const subs: number[] = []; let jV = 0, jInv = 0;
+      for (const kk of katUrut2) {
+        const g0 = S0.r; let gV = 0, gInv = 0;
+        for (const l of kk.xs) {
+          const r = S0.r; const inv = j.k === 'capex' ? invDari(l) : 0; gV += l.v ?? 0; gInv += inv;
+          baris(['', { f: `${HSN}A${l.row}`, v: String(nilaiV(l.desk) ?? l.deskKey ?? '') }, { f: `${HSN}C${l.row}`, v: l.dasar ?? '' }, '',
+            j.k === 'capex' && l.nilai ? { f: `(${l.nilai})`, v: inv } : null, { f: `${HSN}F${l.row}`, v: l.v }, { f: `F${r}*Kontrak`, v: (l.v ?? 0) * n }, { f: `IF($F$${rTot}>0,F${r}/$F$${rTot},0)`, v: h.totalBiayaBulan > 0 ? (l.v ?? 0) / h.totalBiayaBulan : 0 }], FJ);
+          ws0.mergeCells(r, 3, r, 4);
+          const cd = ws0.getCell(r, 3); cd.font = { size: 9, color: { argb: C.MUTED } };
+          const nm = String(nilaiV(l.desk) ?? l.deskKey ?? '');
+          ws0.getRow(r).height = Math.min(48, Math.max(18, Math.ceil(String(l.dasar ?? '').length / 40) * 13, Math.ceil(nm.length / 44) * 14));
+        }
+        const g1 = S0.r - 1;
+        const rs = baris(['', `Subtotal ${kk.k}`, '', '', j.k === 'capex' ? { f: `SUM(E${g0}:E${g1})`, v: gInv } : null, { f: `SUM(F${g0}:F${g1})`, v: gV }, { f: `SUM(G${g0}:G${g1})`, v: gV * n },
+          { f: `IF($F$${rTot}>0,F${S0.r}/$F$${rTot},0)`, v: h.totalBiayaBulan > 0 ? gV / h.totalBiayaBulan : 0 }], FJ, { b: true, bg: C.HASIL });
+        ws0.mergeCells(rs, 3, rs, 4);
+        gabung(g0, rs, kk.k); subs.push(rs); jV += gV; jInv += gInv;
+      }
+      const sf = (c: string) => subs.map(r => `${c}${r}`).join('+') || '0';
+      if (j.k === 'capex') ws0.getCell(rj, 5).value = { formula: sf('E'), result: jInv } as never;
+      ws0.getCell(rj, 6).value = { formula: sf('F'), result: jV } as never;
+      ws0.getCell(rj, 7).value = { formula: sf('G'), result: jV * n } as never;
+      ws0.getCell(rj, 8).value = { formula: `IF($F$${rTot}>0,F${rj}/$F$${rTot},0)`, result: h.totalBiayaBulan > 0 ? jV / h.totalBiayaBulan : 0 } as never;
+      totV += jV; totInv += jInv;
+      // baris ringkasan atas → rujuk total jenis ini
+      const ra = sumRow[j.k];
+      if (j.k === 'capex') ws0.getCell(ra, 5).value = { formula: `E${rj}`, result: jInv } as never;
+      ws0.getCell(ra, 6).value = { formula: `F${rj}`, result: jV } as never;
+      ws0.getCell(ra, 7).value = { formula: `G${rj}`, result: jV * n } as never;
+      ws0.getCell(ra, 8).value = { formula: `IF($F$${rTot}>0,F${ra}/$F$${rTot},0)`, result: h.totalBiayaBulan > 0 ? jV / h.totalBiayaBulan : 0 } as never;
+    }
+    const ref = (c: string) => Object.values(sumRow).map(r => `${c}${r}`).join('+') || '0';
+    ws0.getCell(rTot, 5).value = { formula: ref('E'), result: totInv } as never;
+    ws0.getCell(rTot, 6).value = { formula: ref('F'), result: totV } as never;
+    ws0.getCell(rTot, 7).value = { formula: ref('G'), result: totV * n } as never;
+    ws0.getCell(rTot, 8).value = { formula: `IF(F${rTot}>0,1,0)`, result: 1 } as never;
+    void jenisRow;
+    S0.r += 2;
+  }
+
   // 3. Porsi biaya per kategori
   const KET_KAT: Record<string, string> = { Fasilitas: 'sewa gudang & fasilitas', Manpower: 'gaji, BPJS, THR, kompensasi, fee', Startup: 'startup & implementation (amortisasi)', MHE: 'sewa / depresiasi alat', Racking: 'depresiasi rak',
     Consumable: 'bahan habis pakai', Overhead: '% overhead', Utilitas: 'listrik & air', Asuransi: 'asuransi', IT: 'hardware, software, jaringan', 'Interest cost': 'bunga pinjaman & working capital', Office: 'perlengkapan kantor', HSE: 'K3 / safety', Lainnya: 'lain-lain' };
