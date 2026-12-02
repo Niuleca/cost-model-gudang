@@ -107,10 +107,17 @@ export function tulisGudang(x: Ctx) {
   GD.nmR('FasilitasM2', 2, fa0, GD.r - 1);
   GD.put(1, 'Total', { j: 'sub' }); GD.put(2, { f: `SUM(B${e0}:B${GD.r - 1})`, v: h.space.excel.subtotal }, { j: 'sub', fmt: 'n1' }); GD.nm('SpaceSubtotal', 2); GD.r++;
   GD.field('Dibulatkan ke atas kelipatan', sx.pembulatan, 'n0', 'in', 'm²', '', 'Pembulatan');
-  GD.field('Space Rent', { f: 'IF(SpaceSubtotal<=0,0,CEILING(SpaceSubtotal-1E-9,MAX(1,Pembulatan)))', v: h.space.totalM2 }, 'n0', 'out', 'm²', 'luas yang disewa / dihitung', 'LuasM2');
-  for (const c of [...sx.cad, null]) GD.field(`Based on CAD${c ? ` · ${c.nama}` : ' (pembanding)'}`, c ? Number(c.m2) || 0 : null, 'n0', 'in', 'm²');
+  GD.field('Space Rent (hitung)', { f: 'IF(SpaceSubtotal<=0,0,CEILING(SpaceSubtotal-1E-9,MAX(1,Pembulatan)))', v: h.space.excel.spaceRent }, 'n0', 'out', 'm²', 'hasil kalkulasi foot print', 'SpaceRentHit');
+  const cad0 = GD.r;
+  for (const c of [...sx.cad, null]) GD.field(`Based on CAD${c ? ` · ${c.nama}` : ' (tambahan)'}`, c ? Number(c.m2) || 0 : null, 'n0', 'in', 'm²');
+  GD.nmR('CadM2', 2, cad0, GD.r - 1);
   GD.field('Gangway', sx.gangwayM ?? null, 'n1', 'in', 'm');
-  GD.field('Desain gudang (kiri-kanan)', sx.lebarGudangM ?? null, 'n1', 'in', 'm');
+  GD.field('Panjang gudang (P)', sx.panjangGudangM ?? null, 'n1', 'in', 'm', 'dipakai bila dasar CAD & area CAD kosong (P × L)', 'GdP');
+  GD.field('Desain gudang (kiri-kanan)', sx.lebarGudangM ?? null, 'n1', 'in', 'm', '', 'GdL');
+  GD.field('Dasar luas', sx.dasarLuas === 'cad' ? 'CAD' : 'Space Rent', 'teks', 'in', '', 'sama dengan pilihan di web (Warehouse Planning)', 'DasarLuas', '"Space Rent,CAD"');
+  GD.field('Luas CAD', { f: 'IF(SUM(CadM2)>0,SUM(CadM2),IF(AND(N(GdP)>0,N(GdL)>0),GdP*GdL,0))', v: h.space.excel.dimensi?.luasCad ?? 0 }, 'n0', 'out', 'm²', 'Σ area CAD, bila kosong P × L');
+  GD.nm('LuasCad', 2, GD.r - 1);
+  GD.field('Luas dipakai (tarif & sewa)', { f: 'IF(AND(DasarLuas="CAD",LuasCad>0),LuasCad,SpaceRentHit)', v: h.space.totalM2 }, 'n0', 'out', 'm²', 'luas yang disewa / dasar tarif storage per m²', 'LuasM2');
 
   GD.r++; GD.h3('RACKING LEVEL');
   GD.field('Center height', sx.rak.centerMm, 'n0', 'in', 'mm', '', 'RkCenter');
