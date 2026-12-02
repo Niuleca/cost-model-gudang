@@ -33,14 +33,6 @@ export function tulisHasil(x: Ctx) {
   HS.put(1, 'Jumlah manpower', { j: 'txt', b: true }); HS.put(2, { f: 'TotalHeadcount', v: h.totalHeadcount }, { j: 'out', fmt: 'n0', b: true }); HS.put(3, 'orang · headcount setelah rangkap', { j: 'txt' }); HS.r++;
   HS.put(1, 'Luas gudang', { j: 'txt', b: true }); HS.put(2, { f: 'LuasM2', v: h.space.totalM2 }, { j: 'out', fmt: 'n0', b: true }); HS.put(3, { f: 'IF(GdPilih="—","m² · gudang belum dipilih","m² · "&SUBSTITUTE(GdPilih,"(terpilih) ","")&" · dari "&FIXED(GdLuas,0)&" m²")' }, { j: 'txt' }); HS.r++;
 
-  // ===================== Red flag
-  HS.r++;
-  const fl = [...h.redFlags, ...(d.catatanMaster ?? []).map(c => ({ level: 'peringatan' as const, kode: 'MASTER_DATA', pesan: c }))];
-  HS.h2(`Red flag — ${fl.filter(f => f.level === 'kritis').length} kritis`, 'Daftar saat export (dihitung di web). Cek ulang di web setelah mengubah input di Excel.');
-  HS.hdr(['Pesan', 'Level', 'Kode']);
-  if (!fl.length) { HS.put(1, 'Tidak ada red flag.', { j: 'txt' }); HS.r++; }
-  for (const f of fl) { HS.put(1, f.pesan, { j: 'txt', wrap: true }); HS.put(2, f.level.toUpperCase(), { j: 'txt', b: true, color: f.level === 'kritis' ? 'FFB91C1C' : f.level === 'peringatan' ? 'FFB45309' : C.MUTED }); HS.put(3, f.kode, { j: 'txt', size: 9 }); HS.r++; }
-
   // ===================== Rate card & margin — parameter
   HS.r++;
   const pj = h.pajak;
@@ -131,6 +123,9 @@ export function tulisHasil(x: Ctx) {
 
   // ===================== Biaya per layanan & kategori risiko
   HS.r++;
+  const bantu0 = HS.r;
+  HS.note('▸ Tabel bantu perhitungan (disembunyikan) — klik tanda + di kiri baris ini untuk membuka. Hasilnya dipakai di tabel Rate card di bawah.');
+  const bantuIsi0 = HS.r;
   HS.h3('Biaya per layanan & kategori risiko (dasar rate card)');
   HS.note('Σ biaya × alokasi % per layanan (Rincian biaya, kolom alokasi). Manajemen (biaya tetap) disebar ke layanan operasional sesuai porsi biayanya.');
   HS.hdr(['Layanan', 'Rendah', 'Sedang', 'Tinggi', 'Total', 'Porsi ops', '+Man R', '+Man S', '+Man T', 'Rendah ef.', 'Sedang ef.', 'Tinggi ef.', 'Biaya/bln', ['Dijual?', true, 'Tidak = termasuk di layanan lain: biayanya dipindah ke layanan yang dijual, proporsional biaya'], 'Rendah final', 'Sedang final', 'Tinggi final', ['Biaya final/bln', false, 'Dasar rate card']]);
@@ -208,6 +203,9 @@ export function tulisHasil(x: Ctx) {
     opsi[b] = { r0, r1: HS.r - 1 };
   }
 
+  // tabel bantu di-group & disembunyikan (rumus tetap jalan)
+  for (let r = bantuIsi0; r < HS.r; r++) { const row = HS.ws.getRow(r); row.outlineLevel = 1; row.hidden = true; }
+  HS.ws.properties.outlineProperties = { summaryBelow: false, summaryRight: false }; void bantu0;
   // ===================== Rate card
   HS.r++;
   HS.h3('Rate card');
@@ -486,6 +484,14 @@ export function tulisHasil(x: Ctx) {
   HS.r++;
   HS.nmR('Rinci_Desk', 1, rr0, rr1); HS.nmR('Rinci_Risk', 2, rr0, rr1); HS.nmR('Rinci_Biaya', 6, rr0, rr1); HS.nmR('Rinci_Kel', 7, rr0, rr1); HS.nmR('Rinci_Tahap', 8, rr0, rr1); HS.nmR('Rinci_Jenis', 9, rr0, rr1);
   BK.forEach((k, i) => HS.nmR(`Rinci_Al${k}`, 10 + i, rr0, rr1));
+  // ===================== Red flag / catatan sistem — paling bawah supaya tidak menutupi hasil
+  HS.r++;
+  const fl = [...h.redFlags, ...(d.catatanMaster ?? []).map(c => ({ level: 'peringatan' as const, kode: 'MASTER_DATA', pesan: c }))];
+  HS.h2(`Catatan & red flag — ${fl.filter(f => f.level === 'kritis').length} kritis`, 'Daftar saat export (dihitung di web). Cek ulang di web setelah mengubah input di Excel.');
+  HS.hdr(['Pesan', 'Level', 'Kode']);
+  if (!fl.length) { HS.put(1, 'Tidak ada red flag.', { j: 'txt' }); HS.r++; }
+  for (const f of fl) { HS.put(1, f.pesan.length > 160 ? f.pesan.slice(0, 157) + '…' : f.pesan, { j: 'txt', wrap: true }); HS.put(2, f.level.toUpperCase(), { j: 'txt', b: true, color: f.level === 'kritis' ? 'FFB91C1C' : f.level === 'peringatan' ? 'FFB45309' : C.MUTED }); HS.put(3, f.kode, { j: 'txt', size: 9 }); HS.r++; }
+
   HS.ws.columns.forEach((c: { outlineLevel?: number }, i: number) => { if (i >= 9 && i <= 13) c.outlineLevel = 1; });
   x.rcRef = rcRef;
   void t; void NF;

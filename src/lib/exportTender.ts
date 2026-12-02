@@ -8,6 +8,7 @@ import type { ParamBiayaMp, RincianBiayaRole } from '@/lib/engine/biayaMp';
 import { tulisDataInput } from '@/lib/excelSinkron';
 import { keInput } from '@/lib/tender';
 import { tulisModelWeb } from '@/lib/exportWeb';
+import { gantiNamaKeAlamat } from '@/lib/excelAlamat';
 import type { DaftarWeb } from '@/lib/exportWebUtil';
 import { pasangTemaExcel, temaDariHalaman, temaExcel } from '@/lib/excelTema';
 import { C } from '@/lib/exportRumus';
@@ -93,6 +94,7 @@ export async function pratinjauWorkbook(p: DataExport, maksBaris = 400) {
 
 export async function buatWorkbookTender(p: DataExport, sheets?: string[]) {
   const wb = await susunWorkbook(p);
+  gantiNamaKeAlamat(wb);   // =LuasM2 → ='Warehouse Planning'!$B$45 (bisa ditelusuri)
   if (sheets?.length) for (const ws of [...wb.worksheets]) if (!sheets.includes(ws.name)) wb.removeWorksheet(ws.id);
   return rapikanXlsx(await wb.xlsx.writeBuffer(), daftarGrafik(wb));
 }
