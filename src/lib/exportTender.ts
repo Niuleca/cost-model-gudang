@@ -106,7 +106,7 @@ export async function rapikanXlsx(buf: ArrayBuffer | Buffer | Uint8Array, grafik
   const zip = await JSZip.loadAsync(buf);
   for (const nama of Object.keys(zip.files).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n))) {
     const x0 = await zip.file(nama)!.async('string');
-    const x = rapikanValidasi(x0);
+    const x = rapikanOutline(rapikanValidasi(x0));
     // extLst tingkat worksheet = <extLst> terakhir (extLst di dalam <cfRule> selalu lebih awal)
     const i = x.lastIndexOf('<extLst>'), j = x.lastIndexOf('</extLst>');
     const akhir = x.lastIndexOf('</worksheet>');
@@ -235,6 +235,18 @@ async function susunWorkbook(p: DataExport) {
   }
 
   return wb;
+}
+
+/** Excel mengosongkan sheet bila anak <sheetPr> tidak berurutan sesuai skema (tabColor → outlinePr → pageSetUpPr);
+ *  exceljs menulis pageSetUpPr sebelum outlinePr. Sekalian set outlineLevelRow/Col = level grup tertinggi. */
+export function rapikanOutline(x: string) {
+  x = x.replace(/<sheetPr([^>]*)>([\s\S]*?)<\/sheetPr>/, (_m, at: string, isi: string) => {
+    const ambil = (tag: string) => (isi.match(new RegExp(`<${tag}\\b[^>]*?(?:/>|>[\\s\\S]*?</${tag}>)`)) ?? [''])[0];
+    return `<sheetPr${at}>${ambil('tabColor')}${ambil('outlinePr')}${ambil('pageSetUpPr')}</sheetPr>`;
+  });
+  const maks = (re: RegExp) => Math.max(0, ...Array.from(x.matchAll(re), m => Number(m[1])));
+  const lr = maks(/<row [^>]*outlineLevel="(\d+)"/g), lc = maks(/<col [^>]*outlineLevel="(\d+)"/g);
+  return x.replace(/(<sheetFormatPr[^>]*?)outlineLevelRow="\d+"/, `$1outlineLevelRow="${lr}"`).replace(/(<sheetFormatPr[^>]*?)outlineLevelCol="\d+"/, `$1outlineLevelCol="${lc}"`);
 }
 
 /** Excel menolak dataValidation yang sqref-nya tumpang tindih (exceljs kadang menulis ganda) → sel yang sudah tercakup dibuang. */

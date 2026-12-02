@@ -55,7 +55,7 @@ export function gantiNamaKeAlamat(wb: ExcelJS.Workbook) {
       const v = cell.value as { formula?: string; sharedFormula?: string; result?: unknown } | null;
       if (!v || typeof v !== 'object' || typeof v.formula !== 'string') return;
       const baru = gantiNamaDiRumus(v.formula, peta, ws.name);
-      if (baru !== v.formula) cell.value = { ...v, formula: baru } as ExcelJS.CellValue;
+      if (baru !== v.formula && baru.length <= 8000) cell.value = { ...v, formula: baru } as ExcelJS.CellValue;
     }));
   }
 }
