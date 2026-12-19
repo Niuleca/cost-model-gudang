@@ -54,6 +54,20 @@ jobs:
           cp android/app/build/outputs/apk/debug/app-debug.apk "keluaran/Gudang3D-$(node -p "require('./package.json').version").apk"
           ls -la keluaran
 
+      # Halaman Actions sulit dipakai mengunduh dari browser ponsel, jadi APK-nya
+      # disimpan juga ke dalam repo supaya punya tautan unduh langsung tanpa login.
+      # Push memakai GITHUB_TOKEN tidak memicu workflow lagi, jadi tidak berulang.
+      - name: Simpan APK ke repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          mkdir -p unduhan
+          cp keluaran/*.apk unduhan/Gudang3D.apk
+          git add -f unduhan/Gudang3D.apk
+          git diff --cached --quiet && echo "APK tidak berubah" && exit 0
+          git commit -m "APK hasil build otomatis [skip ci]"
+          git push origin HEAD:gudang3d
+
       - name: Unggah APK
         uses: actions/upload-artifact@v4
         with:
