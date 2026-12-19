@@ -6,6 +6,8 @@ on:
   workflow_dispatch:
   push:
     tags: ['v*']
+    # Build langsung jalan begitu branch ini didorong, tanpa perlu menekan tombol apa pun.
+    branches: ['gudang3d']
 
 permissions:
   contents: write
@@ -41,6 +43,8 @@ jobs:
       - name: Bangun installer
         run: ${{ matrix.command }}
         env:
+          # Tanpa sertifikat, electron-builder tidak boleh mencari-cari di keychain runner.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           # Tanpa sertifikat, installer tetap jadi tapi sistem akan menampilkan peringatan.
           # Setelah punya sertifikat, isi secret berikut di Settings > Secrets and variables > Actions.
           CSC_LINK: ${{ secrets.CSC_LINK }}
