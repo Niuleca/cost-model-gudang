@@ -85,6 +85,16 @@ class Tool {
     }
     return m.addVertex(inf.point);
   }
+  // entitas di bawah kursor: garis, bidang, atau instance grup/komponen
+  pickEntity(e) {
+    const edge = this.viewer.pickEdge(this.model, e.x, e.y, 6);
+    if (edge) return { type: 'edge', id: edge.id };
+    const face = this.viewer.pickFace(e.x, e.y);
+    if (face) return { type: 'face', id: face.faceId, point: face.point };
+    const inst = this.viewer.pickInstance(e.x, e.y);
+    if (inst) return { type: 'instance', id: inst.instanceId, point: inst.point };
+    return null;
+  }
   lineColor(inf) {
     return inf && inf.type === 'axis' ? AXES[inf.axis].color : THEME.preview;
   }
@@ -121,12 +131,37 @@ export class SelectTool extends Tool {
       if (!e.shift && !e.ctrl) this.app.clearSelection(false);
       for (const f of this.model.faces.values()) if (test(f.loop)) sel.faces.add(f.id);
       for (const ed of this.model.edges.values()) if (test([ed.a, ed.b])) sel.edges.add(ed.id);
+      if (!this.app.ctx) {
+        const root = this.app.root;
+        for (const iid of root.instances.keys()) {
+          const b = root.instanceBounds(iid);
+          if (!b) continue;
+          const pts = boxPoints(b).map((p) => this.viewer.toScreen(p));
+          const ins = (s) => !s.behind && s.x >= x0 && s.x <= x1 && s.y >= y0 && s.y <= y1;
+          if (crossing ? pts.some(ins) : pts.every(ins)) sel.instances.add(iid);
+        }
+      }
     } else {
-      const edge = this.viewer.pickEdge(this.model, e.x, e.y, 6);
-      const face = edge ? null : this.viewer.pickFace(e.x, e.y);
+      const hit = this.pickEntity(e);
+      const edge = hit && hit.type === 'edge' ? { id: hit.id } : null;
+      const face = hit && hit.type === 'face' ? { faceId: hit.id } : null;
       const toggle = (set, id) => (e.shift && set.has(id) ? set.delete(id) : set.add(id));
-      if (!edge && !face) {
+      if (hit && hit.type === 'instance') {
+        if (e.detail >= 2) {
+          this.down = null;
+          this.app.enterEdit(hit.id);
+          return;
+        }
         if (!e.shift && !e.ctrl) this.app.clearSelection(false);
+        toggle(sel.instances, hit.id);
+      } else if (!edge && !face) {
+        if (!e.shift && !e.ctrl) this.app.clearSelection(false);
+        // klik di ruang kosong saat mengedit komponen = keluar dari komponen
+        if (this.app.ctx && !e.shift && !e.ctrl) {
+          this.down = null;
+          this.app.exitEdit();
+          return;
+        }
       } else if (e.detail >= 3) {
         const c = this.model.connected(face ? [face.faceId] : [], edge ? [edge.id] : []);
         if (!e.shift && !e.ctrl) this.app.clearSelection(false);
@@ -189,7 +224,7 @@ export class LineTool extends Tool {
     if (!inf) return;
     if (!this.start) {
       this.start = { ...inf, point: inf.point.clone() };
-      if (inf.type === 'face') {
+      if (inf.type === 'face' && inf.faceId) {
         const pl = this.model.facePlane(inf.faceId);
         this.plane = new THREE.Plane(pl.n, -pl.d);
       }
@@ -461,7 +496,9 @@ export class MoveTool extends Tool {
   onMove(e) {
     if (!e) return;
     this.lastE = e;
-    const opts = this.active ? { start: this.base, lockAxis: this.lock, exclude: this.copy ? null : this.verts } : {};
+    const opts = this.active
+      ? { start: this.base, lockAxis: this.lock, exclude: this.copy ? null : this.verts, excludeInstances: this.copy ? null : new Set(this.ents.instances) }
+      : {};
     const inf = infer(this.viewer, this.model, e.x, e.y, opts);
     this.lastInf = inf;
     this.app.showInference(inf);
@@ -475,17 +512,26 @@ export class MoveTool extends Tool {
   apply(delta, count = 1, divide = false) {
     this.model.restore(this.before);
     const sel = this.app.sel;
+    const insts = this.ents.instances || [];
     if (this.copy) {
       sel.faces.clear();
       sel.edges.clear();
+      sel.instances.clear();
       for (let k = 1; k <= count; k++) {
         const step = delta.clone().multiplyScalar(divide ? k / count : k);
         const r = this.model.copyEntities(this.ents.faces, this.ents.edges, step);
         r.faces.forEach((id) => sel.faces.add(id));
         r.edges.forEach((id) => sel.edges.add(id));
+        for (const iid of insts) {
+          const src = this.model.instances.get(iid);
+          if (!src) continue;
+          const M = new THREE.Matrix4().makeTranslation(step.x, step.y, step.z).multiply(new THREE.Matrix4().fromArray(src.m));
+          sel.instances.add(this.model.addInstance(src.defId, M, src.mat));
+        }
       }
     } else {
       this.model.moveVerts(this.verts, delta);
+      for (const iid of insts) this.model.translateInstance(iid, delta);
     }
     this.app.setVCB('Jarak', formatLength(delta.length()));
     this.app.refresh();
@@ -494,19 +540,20 @@ export class MoveTool extends Tool {
     if (e.button !== 0) return;
     if (!this.active) {
       const sel = this.app.sel;
-      if (!sel.faces.size && !sel.edges.size) {
-        const edge = this.viewer.pickEdge(this.model, e.x, e.y, 6);
-        const face = edge ? null : this.viewer.pickFace(e.x, e.y);
-        if (edge) sel.edges.add(edge.id);
-        else if (face) {
+      if (!sel.faces.size && !sel.edges.size && !sel.instances.size) {
+        const hit = this.pickEntity(e);
+        if (!hit) return;
+        if (hit.type === 'edge') sel.edges.add(hit.id);
+        else if (hit.type === 'instance') sel.instances.add(hit.id);
+        else {
           // pilih seluruh benda yang terhubung agar mudah dipindah
-          const c = this.model.connected([face.faceId], []);
+          const c = this.model.connected([hit.id], []);
           c.faces.forEach((id) => sel.faces.add(id));
           c.edges.forEach((id) => sel.edges.add(id));
-        } else return;
+        }
       }
       if (!this.lastInf) return;
-      this.ents = { faces: [...sel.faces], edges: [...sel.edges] };
+      this.ents = { faces: [...sel.faces], edges: [...sel.edges], instances: [...sel.instances] };
       this.verts = this.model.verticesOf(this.ents.faces, this.ents.edges);
       this.base = this.lastInf.point.clone();
       this.before = this.model.snapshot();
@@ -573,21 +620,19 @@ export class EraseTool extends Tool {
   hint = 'Klik garis/bidang untuk menghapus, atau tahan dan seret melewati beberapa garis.';
   reset() {
     super.reset();
-    this.marked = { faces: new Set(), edges: new Set() };
+    this.marked = { faces: new Set(), edges: new Set(), instances: new Set() };
     this.down = false;
   }
   mark(e) {
-    const edge = this.viewer.pickEdge(this.model, e.x, e.y, 6);
-    if (edge) this.marked.edges.add(edge.id);
-    else if (!this.down || this.marked.edges.size === 0) {
-      const f = this.viewer.pickFace(e.x, e.y);
-      if (f && !this.down) this.marked.faces.add(f.faceId);
-    }
+    const hit = this.pickEntity(e);
+    if (hit && hit.type === 'edge') this.marked.edges.add(hit.id);
+    else if (hit && hit.type === 'instance') this.marked.instances.add(hit.id);
+    else if (hit && hit.type === 'face' && !this.down) this.marked.faces.add(hit.id);
     this.app.refresh(this.marked);
   }
   onDown(e) {
     if (e.button !== 0) return;
-    this.marked = { faces: new Set(), edges: new Set() };
+    this.marked = { faces: new Set(), edges: new Set(), instances: new Set() };
     this.mark(e);
     this.down = true;
   }
@@ -597,13 +642,15 @@ export class EraseTool extends Tool {
   onUp() {
     if (!this.down) return;
     this.down = false;
-    if (this.marked.faces.size || this.marked.edges.size) {
+    if (this.marked.faces.size || this.marked.edges.size || this.marked.instances.size) {
       const before = this.model.snapshot();
       for (const id of this.marked.faces) this.model.removeFace(id);
       for (const id of this.marked.edges) this.model.removeEdge(id);
+      for (const id of this.marked.instances) this.model.instances.delete(id);
+      this.model.pruneDefs();
       this.app.commit(before);
     }
-    this.marked = { faces: new Set(), edges: new Set() };
+    this.marked = { faces: new Set(), edges: new Set(), instances: new Set() };
     this.app.clearSelection();
   }
 }
@@ -622,9 +669,20 @@ export class PaintTool extends Tool {
   }
   onDown(e) {
     if (e.button !== 0) return;
-    const hit = this.viewer.pickFace(e.x, e.y);
-    if (!hit) return;
     const m = this.model;
+    const hit = this.viewer.pickFace(e.x, e.y);
+    if (!hit) {
+      // mewarnai grup/komponen: bidang bawaan di dalamnya ikut warna ini
+      const ih = this.viewer.pickInstance(e.x, e.y);
+      if (!ih) return;
+      const inst = m.instances.get(ih.instanceId);
+      if (e.alt) return this.app.setMaterial(inst.mat || null);
+      const targets = this.app.sel.instances.has(inst.id) ? [...this.app.sel.instances] : [inst.id];
+      const before = m.snapshot();
+      for (const id of targets) m.instances.get(id).mat = this.app.currentMaterial;
+      this.app.commit(before);
+      return;
+    }
     const face = m.faces.get(hit.faceId);
     if (e.alt) {
       this.app.setMaterial(face.mat || null);
@@ -647,6 +705,81 @@ export class PaintTool extends Tool {
       this.app.hoverFace = null;
       this.app.refresh();
     }
+  }
+}
+
+// ---------------- Tempatkan komponen ----------------
+export class PlaceTool extends Tool {
+  name = 'place';
+  hint = 'Gerakkan untuk memilih posisi lalu klik untuk menempatkan. Tab = putar 90°, Esc = batal.';
+  // createdBefore: kondisi sebelum definisi baru dibuat (agar pembuatan rak tetap bisa diurungkan)
+  start(defId, createdBefore = null) {
+    this.defId = defId;
+    this.angle = 0;
+    this.iid = null;
+    this.createdBefore = createdBefore;
+    this.before = createdBefore || this.model.snapshot();
+  }
+  matrix(p) {
+    const def = this.model.defs.get(this.defId);
+    const b = def.model.bounds();
+    // putar di sekitar pusat alas komponen, titik pegangan = pojok asal
+    const cx = b ? (b.max.x - b.min.x) / 2 : 0;
+    const cy = b ? (b.max.y - b.min.y) / 2 : 0;
+    return new THREE.Matrix4()
+      .makeTranslation(p.x, p.y, p.z)
+      .multiply(new THREE.Matrix4().makeTranslation(cx, cy, 0))
+      .multiply(new THREE.Matrix4().makeRotationZ(this.angle))
+      .multiply(new THREE.Matrix4().makeTranslation(-cx, -cy, 0));
+  }
+  onMove(e) {
+    if (!this.defId) return;
+    this.lastE = e;
+    const inf = infer(this.viewer, this.model, e.x, e.y, { excludeInstances: this.iid ? new Set([this.iid]) : null });
+    this.app.showInference(inf);
+    if (!inf) return;
+    this.point = inf.point.clone();
+    if (!this.iid) this.iid = this.model.addInstance(this.defId, this.matrix(this.point));
+    else this.model.instances.get(this.iid).m = this.matrix(this.point).toArray();
+    this.app.refresh();
+  }
+  onKey(e, down) {
+    if (down && e.key === 'Tab') {
+      e.preventDefault?.();
+      this.angle += Math.PI / 2;
+      if (this.lastE) this.onMove(this.lastE);
+      return true;
+    }
+    return super.onKey(e, down);
+  }
+  onDown(e) {
+    if (e.button !== 0 || !this.iid) return;
+    const id = this.iid;
+    const before = this.before;
+    this.iid = null;
+    this.defId = null;
+    this.before = null;
+    this.createdBefore = null;
+    this.app.commit(before);
+    this.app.clearSelection(false);
+    this.app.sel.instances.add(id);
+    this.app.setTool('select');
+    this.app.refresh();
+  }
+  cancel() {
+    // batal menempatkan: buang salinan sementara, tetapi definisi baru tetap ada di daftar komponen
+    if (this.iid) this.model.instances.delete(this.iid);
+    const created = this.createdBefore;
+    this.iid = null;
+    this.defId = null;
+    this.before = null;
+    this.createdBefore = null;
+    if (created) this.app.commit(created);
+    super.cancel();
+    this.app.refresh();
+  }
+  deactivate() {
+    this.cancel();
   }
 }
 
@@ -728,3 +861,9 @@ export class ZoomTool extends DragTool {
 }
 
 export { formatArea };
+
+function boxPoints(b) {
+  const out = [];
+  for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) out.push(new THREE.Vector3(x, y, z));
+  return out;
+}

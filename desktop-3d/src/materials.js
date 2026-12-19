@@ -24,6 +24,7 @@ export const LIBRARY = [
     { id: 'rak-biru', nama: 'Rangka rak (biru)', warna: '#1f5fa8' },
     { id: 'rak-oranye', nama: 'Balok rak (oranye)', warna: '#e5641c' },
     { id: 'palet-kayu', nama: 'Palet kayu', tekstur: 'kayu', warna: '#c49a62', ukuran: 1.2 },
+    { id: 'muatan', nama: 'Muatan (karton)', warna: '#d2b48c' },
     { id: 'dinding-panel', nama: 'Dinding panel sandwich', tekstur: 'gelombang', warna: '#dfe3e6', ukuran: 1 },
     { id: 'atap-spandek', nama: 'Atap spandek', tekstur: 'gelombang', warna: '#9fb0bf', ukuran: 1 },
   ] },

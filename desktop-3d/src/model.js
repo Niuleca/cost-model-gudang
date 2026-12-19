@@ -1,6 +1,6 @@
 // Mesin geometri: titik (vertex), garis (edge), dan bidang (face).
 // Satuan internal: meter. Sumbu Z = atas.
-import { Vector3, Vector2, ShapeUtils } from 'three';
+import { Vector3, Vector2, ShapeUtils, Matrix4 } from 'three';
 
 export const TOL = 1e-5;
 
@@ -14,6 +14,9 @@ export class Model {
     this.edges = new Map(); // id -> {id, a, b}
     this.faces = new Map(); // id -> {id, loop: [vid], holes: [[vid]]}
     this.edgeIndex = new Map(); // "min:max" -> edge id
+    // Group/Component: definisi (geometri bersama) dan instance (salinan + posisi/arah)
+    this.defs = new Map(); // id -> {id, name, type: 'group'|'component', model: Model, meta}
+    this.instances = new Map(); // id -> {id, defId, m: number[16] (Matrix4), mat}
     this.nextId = 1;
   }
 
@@ -30,6 +33,10 @@ export class Model {
       e: [...this.edges.values()].map((e) => [e.id, e.a, e.b]),
       f: [...this.faces.values()].map((f) => ({ id: f.id, loop: f.loop, holes: f.holes, ...(f.mat ? { mat: f.mat } : {}) })),
       n: this.nextId,
+      ...(this.defs.size
+        ? { defs: [...this.defs.values()].map((d) => ({ id: d.id, name: d.name, type: d.type, meta: d.meta || null, geo: d.model.toJSON() })) }
+        : {}),
+      ...(this.instances.size ? { inst: [...this.instances.values()].map((i) => ({ id: i.id, defId: i.defId, m: i.m, mat: i.mat || null })) } : {}),
     };
   }
 
@@ -43,6 +50,12 @@ export class Model {
     for (const f of j.f) {
       this.faces.set(f.id, { id: f.id, loop: [...f.loop], holes: (f.holes || []).map((h) => [...h]), mat: f.mat || null });
     }
+    for (const d of j.defs || []) {
+      const model = new Model();
+      model.fromJSON(d.geo);
+      this.defs.set(d.id, { id: d.id, name: d.name, type: d.type, meta: d.meta || null, model });
+    }
+    for (const i of j.inst || []) this.instances.set(i.id, { id: i.id, defId: i.defId, m: [...i.m], mat: i.mat || null });
     this.nextId = j.n;
   }
 
@@ -595,19 +608,240 @@ export class Model {
     return { faces, edges };
   }
 
+  // ---------- Group / Component ----------
+
+  // Salin bidang & garis ke Model baru, digeser sejauh offset
+  extract(faceIds, edgeIds, offset = new Vector3()) {
+    const out = new Model();
+    const map = new Map();
+    const nv = (v) => {
+      if (!map.has(v)) map.set(v, out.addVertex(this.pos(v).clone().add(offset)));
+      return map.get(v);
+    };
+    for (const fid of faceIds) {
+      const f = this.faces.get(fid);
+      if (!f) continue;
+      const id = out.addFace(f.loop.map(nv), f.holes.map((h) => h.map(nv)));
+      if (id) out.faces.get(id).mat = f.mat || null;
+    }
+    for (const eid of edgeIds) {
+      const e = this.edges.get(eid);
+      if (e) out.addEdge(nv(e.a), nv(e.b));
+    }
+    return out;
+  }
+
+  // Tambahkan seluruh geometri model lain dengan transformasi matrix
+  mergeFrom(src, matrix, matOverride = null) {
+    const M = matrix instanceof Matrix4 ? matrix : new Matrix4().fromArray(matrix);
+    const map = new Map();
+    const nv = (v) => {
+      if (!map.has(v)) map.set(v, this.addVertex(src.pos(v).clone().applyMatrix4(M)));
+      return map.get(v);
+    };
+    const faces = [];
+    const edges = [];
+    for (const f of src.faces.values()) {
+      const id = this.addFace(f.loop.map(nv), f.holes.map((h) => h.map(nv)));
+      if (id) {
+        this.faces.get(id).mat = f.mat || matOverride || null;
+        faces.push(id);
+      }
+    }
+    for (const e of src.edges.values()) edges.push(this.addEdge(nv(e.a), nv(e.b)));
+    return { faces, edges };
+  }
+
+  // Jadikan pilihan sebagai grup/komponen. Mengembalikan id instance baru.
+  makeDefinition(faceIds, edgeIds, instanceIds, type, name) {
+    const allEdges = new Set(edgeIds);
+    for (const fid of faceIds) {
+      const f = this.faces.get(fid);
+      if (!f) continue;
+      for (const l of faceLoops(f)) {
+        for (let i = 0; i < l.length; i++) {
+          const e = this.findEdge(l[i], l[(i + 1) % l.length]);
+          if (e) allEdges.add(e.id);
+        }
+      }
+    }
+    // titik asal komponen = pojok minimum kotak batas pilihan
+    const pts = [...this.verticesOf(faceIds, [...allEdges])].map((v) => this.pos(v));
+    for (const iid of instanceIds) {
+      const inst = this.instances.get(iid);
+      const d = inst && this.defs.get(inst.defId);
+      const b = d && d.model.bounds();
+      if (!b) continue;
+      const M = new Matrix4().fromArray(inst.m);
+      for (const c of boxCorners(b)) pts.push(c.applyMatrix4(M));
+    }
+    if (!pts.length) return null;
+    const min = new Vector3(Infinity, Infinity, Infinity);
+    for (const p of pts) min.min(p);
+    const model = this.extract(faceIds, [...allEdges], min.clone().negate());
+    // instance yang ikut dipilih dilebur ke dalam definisi baru
+    for (const iid of instanceIds) {
+      const inst = this.instances.get(iid);
+      const d = inst && this.defs.get(inst.defId);
+      if (!d) continue;
+      const M = new Matrix4().makeTranslation(-min.x, -min.y, -min.z).multiply(new Matrix4().fromArray(inst.m));
+      model.mergeFrom(d.model, M, inst.mat);
+      this.instances.delete(iid);
+    }
+    // buang dari model induk
+    for (const fid of faceIds) this.faces.delete(fid);
+    for (const eid of allEdges) {
+      if (!this.edges.has(eid)) continue;
+      if (this.facesOfEdge(eid).length) continue; // masih dipakai bidang lain
+      const e = this.edges.get(eid);
+      this.edges.delete(eid);
+      this.edgeIndex.delete(edgeKey(e.a, e.b));
+    }
+    this.removeOrphanVerts();
+    this.pruneDefs();
+    const defId = this.newId();
+    this.defs.set(defId, { id: defId, name, type, meta: null, model });
+    return this.addInstance(defId, new Matrix4().makeTranslation(min.x, min.y, min.z));
+  }
+
+  addDefinition(name, type, model, meta = null) {
+    const id = this.newId();
+    this.defs.set(id, { id, name, type, meta, model });
+    return id;
+  }
+
+  addInstance(defId, matrix, mat = null) {
+    const id = this.newId();
+    const m = matrix instanceof Matrix4 ? matrix.toArray() : [...matrix];
+    this.instances.set(id, { id, defId, m, mat });
+    return id;
+  }
+
+  instanceMatrix(iid) {
+    return new Matrix4().fromArray(this.instances.get(iid).m);
+  }
+
+  instanceCount(defId) {
+    let n = 0;
+    for (const i of this.instances.values()) if (i.defId === defId) n++;
+    return n;
+  }
+
+  // Kotak batas instance di koordinat induk
+  instanceBounds(iid) {
+    const inst = this.instances.get(iid);
+    const d = inst && this.defs.get(inst.defId);
+    const b = d && d.model.bounds();
+    if (!b) return null;
+    const M = new Matrix4().fromArray(inst.m);
+    const min = new Vector3(Infinity, Infinity, Infinity);
+    const max = new Vector3(-Infinity, -Infinity, -Infinity);
+    for (const c of boxCorners(b)) {
+      c.applyMatrix4(M);
+      min.min(c);
+      max.max(c);
+    }
+    return { min, max };
+  }
+
+  // Pecah instance menjadi geometri biasa
+  explode(iid) {
+    const inst = this.instances.get(iid);
+    if (!inst) return null;
+    const d = this.defs.get(inst.defId);
+    this.instances.delete(iid);
+    const r = d ? this.mergeFrom(d.model, inst.m, inst.mat) : { faces: [], edges: [] };
+    this.pruneDefs();
+    return r;
+  }
+
+  // Putar instance di sekitar titik pusat kotak batasnya (sumbu Z)
+  rotateInstance(iid, angle, center) {
+    const inst = this.instances.get(iid);
+    if (!inst) return;
+    const c = center || (() => {
+      const b = this.instanceBounds(iid);
+      return b ? b.min.clone().add(b.max).multiplyScalar(0.5) : new Vector3();
+    })();
+    const R = new Matrix4()
+      .makeTranslation(c.x, c.y, 0)
+      .multiply(new Matrix4().makeRotationZ(angle))
+      .multiply(new Matrix4().makeTranslation(-c.x, -c.y, 0));
+    inst.m = R.multiply(new Matrix4().fromArray(inst.m)).toArray();
+  }
+
+  translateInstance(iid, delta) {
+    const inst = this.instances.get(iid);
+    if (!inst) return;
+    inst.m = new Matrix4().makeTranslation(delta.x, delta.y, delta.z).multiply(new Matrix4().fromArray(inst.m)).toArray();
+  }
+
+  // Grup hanya punya satu instance; buat salinan definisi bila dipakai bersama
+  uniquify(iid) {
+    const inst = this.instances.get(iid);
+    const d = inst && this.defs.get(inst.defId);
+    if (!d || this.instanceCount(d.id) < 2) return false;
+    const model = new Model();
+    model.fromJSON(d.model.toJSON());
+    inst.defId = this.addDefinition(d.type === 'group' ? d.name : d.name + ' #2', d.type, model, d.meta ? { ...d.meta } : null);
+    return true;
+  }
+
+  // Grup yang tidak lagi dipakai dibuang; komponen tetap disimpan di daftar
+  pruneDefs() {
+    for (const d of [...this.defs.values()]) {
+      if (d.type === 'group' && this.instanceCount(d.id) === 0) this.defs.delete(d.id);
+    }
+  }
+
+  // Kotak padat (6 bidang) dari pojok min ke max
+  addBox(min, max, mat = null) {
+    const P = (x, y, z) => this.addVertex(new Vector3(x, y, z));
+    const [x0, y0, z0] = [min.x, min.y, min.z];
+    const [x1, y1, z1] = [max.x, max.y, max.z];
+    const v = [P(x0, y0, z0), P(x1, y0, z0), P(x1, y1, z0), P(x0, y1, z0), P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)];
+    const quads = [
+      [3, 2, 1, 0], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7],
+    ];
+    const ids = [];
+    for (const q of quads) {
+      const id = this.addFace(q.map((i) => v[i]));
+      if (id) {
+        this.faces.get(id).mat = mat;
+        ids.push(id);
+      }
+    }
+    return ids;
+  }
+
+  // kotak batas seluruh geometri termasuk instance grup/komponen
   bounds() {
-    if (this.verts.size === 0) return null;
+    if (this.verts.size === 0 && this.instances.size === 0) return null;
     const min = new Vector3(Infinity, Infinity, Infinity);
     const max = new Vector3(-Infinity, -Infinity, -Infinity);
     for (const v of this.verts.values()) {
       min.min(v.p);
       max.max(v.p);
     }
+    for (const iid of this.instances.keys()) {
+      const b = this.instanceBounds(iid);
+      if (b) {
+        min.min(b.min);
+        max.max(b.max);
+      }
+    }
+    if (!Number.isFinite(min.x)) return null;
     return { min, max };
   }
 }
 
 // ---------- utilitas ----------
+export function boxCorners(b) {
+  const out = [];
+  for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) out.push(new Vector3(x, y, z));
+  return out;
+}
+
 export function edgeKey(a, b) {
   return a < b ? `${a}:${b}` : `${b}:${a}`;
 }

@@ -42,6 +42,18 @@ export class Viewer {
     fill.position.set(-1, 0.7, 0.4);
     this.scene.add(fill);
 
+    // worldGroup: grid + instance + model induk. Saat mengedit komponen, grup ini diberi matriks invers
+    // instance sehingga geometri yang diedit berada di koordinat lokalnya sendiri.
+    this.worldGroup = new THREE.Group();
+    this.worldGroup.matrixAutoUpdate = false;
+    this.scene.add(this.worldGroup);
+    this.instGroup = new THREE.Group();
+    this.worldGroup.add(this.instGroup);
+    this.frameInv = new THREE.Matrix4();
+    this.instPoints = [];
+    this.instMeshes = [];
+    this.defCache = new WeakMap();
+
     this.buildGrid();
 
     this.modelGroup = new THREE.Group();
@@ -63,6 +75,11 @@ export class Viewer {
     this.matFaceHover = tint(0xff9a4d, 0.22);
     this.matEdge = new THREE.LineBasicMaterial({ color: THEME.edge });
     this.matEdgeSel = new THREE.LineBasicMaterial({ color: THEME.edgeSelected, depthTest: false });
+    this.matFaded = new THREE.MeshLambertMaterial({ color: 0xd8d2c4, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide });
+    this.matEdgeFaded = new THREE.LineBasicMaterial({ color: 0x8c93a3, transparent: true, opacity: 0.35 });
+    this.matBox = new THREE.LineBasicMaterial({ color: 0x2f6fc0, depthTest: false });
+    this.matBoxSel = new THREE.LineBasicMaterial({ color: THEME.edgeSelected, depthTest: false });
+    this.matBoxEdit = new THREE.LineDashedMaterial({ color: 0x5d636b, dashSize: 0.2, gapSize: 0.12, depthTest: false });
 
     this.faceMeshes = new Map();
     this.raycaster = new THREE.Raycaster();
@@ -101,7 +118,7 @@ export class Viewer {
     g.add(axis([0, 0, 1], 0, THEME.axisZ));
     g.renderOrder = -1;
     this.grid = g;
-    this.scene.add(g);
+    this.worldGroup.add(g);
   }
 
   resize() {
@@ -182,6 +199,187 @@ export class Viewer {
   }
 
   // render dijadwalkan sekali per frame; matriks kamera langsung diperbarui agar picking akurat
+  // ---------- grup/komponen ----------
+  setFrame(matrixInv) {
+    this.frameInv.copy(matrixInv || new THREE.Matrix4());
+    this.worldGroup.matrix.copy(this.frameInv);
+    this.worldGroup.matrixWorldNeedsUpdate = true;
+  }
+
+  // geometri definisi (disimpan sementara per objek model)
+  defGeometry(def, force = false) {
+    const cached = this.defCache.get(def.model);
+    const key = force || !cached ? JSON.stringify(def.model.toJSON()) : null;
+    if (cached && (!key || cached.key === key)) return cached;
+    if (cached) {
+      cached.geo.dispose();
+      cached.edgeGeo.dispose();
+    }
+    const m = def.model;
+    const groups = new Map(); // mat -> {pos, uv}
+    for (const f of m.faces.values()) {
+      const tris = m.triangulate(f);
+      if (!tris.length) continue;
+      const k = f.mat || '';
+      if (!groups.has(k)) groups.set(k, { pos: [], uv: [] });
+      const g = groups.get(k);
+      const n = m.faceNormal(f);
+      let u = Math.abs(n.z) > 0.999 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(-n.y, n.x, 0).normalize();
+      if (u.lengthSq() < 1e-9) u = new THREE.Vector3(1, 0, 0);
+      const v = new THREE.Vector3().crossVectors(n, u).normalize();
+      const sc = 1 / ((k && threeMaterial(k, this.matFace).userData.ukuran) || 1);
+      for (const t of tris) for (const p of t) {
+        g.pos.push(p.x, p.y, p.z);
+        g.uv.push(p.dot(u) * sc, p.dot(v) * sc);
+      }
+    }
+    const pos = [];
+    const uv = [];
+    const geo = new THREE.BufferGeometry();
+    const keys = [];
+    for (const [k, g] of groups) {
+      geo.addGroup(pos.length / 3, g.pos.length / 3, keys.length);
+      keys.push(k);
+      pos.push(...g.pos);
+      uv.push(...g.uv);
+    }
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    const ep = [];
+    for (const e of m.edges.values()) {
+      const a = m.pos(e.a);
+      const b = m.pos(e.b);
+      ep.push(a.x, a.y, a.z, b.x, b.y, b.z);
+    }
+    const edgeGeo = new THREE.BufferGeometry();
+    edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3));
+    const verts = [...m.verts.values()].map((x) => x.p.clone());
+    const out = { key: key || JSON.stringify(m.toJSON()), geo, edgeGeo, keys, verts, bounds: m.bounds() };
+    this.defCache.set(def.model, out);
+    return out;
+  }
+
+  forgetDef(model) {
+    this.defCache.delete(model);
+  }
+
+  boxLines(b, mat) {
+    const c = [];
+    const { min: a, max: z } = b;
+    const P = [
+      [a.x, a.y, a.z], [z.x, a.y, a.z], [z.x, z.y, a.z], [a.x, z.y, a.z],
+      [a.x, a.y, z.z], [z.x, a.y, z.z], [z.x, z.y, z.z], [a.x, z.y, z.z],
+    ];
+    for (const [i, j] of [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]]) c.push(...P[i], ...P[j]);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(c, 3));
+    const l = new THREE.LineSegments(geo, mat);
+    if (mat.isLineDashedMaterial) l.computeLineDistances();
+    l.renderOrder = 4;
+    return l;
+  }
+
+  /**
+   * Gambar instance & (saat mengedit komponen) model induk yang dipudarkan.
+   * ctx: null | {instanceId, defId}
+   */
+  rebuildWorld(root, ctx, sel) {
+    for (const c of this.instGroup.children) if (c.userData.own) c.geometry?.dispose();
+    this.instGroup.clear();
+    this.instPoints = [];
+    this.instMeshes = [];
+    const faded = !!ctx;
+    // model induk dipudarkan ketika sedang mengedit di dalam komponen
+    if (faded) {
+      const pos = [];
+      for (const f of root.faces.values()) for (const t of root.triangulate(f)) for (const p of t) pos.push(p.x, p.y, p.z);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.computeVertexNormals();
+      const mesh = new THREE.Mesh(g, this.matFaded);
+      mesh.userData.own = true;
+      this.instGroup.add(mesh);
+      const ep = [];
+      for (const e of root.edges.values()) {
+        const a = root.pos(e.a);
+        const b = root.pos(e.b);
+        ep.push(a.x, a.y, a.z, b.x, b.y, b.z);
+      }
+      const eg = new THREE.BufferGeometry();
+      eg.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3));
+      const lines = new THREE.LineSegments(eg, this.matEdgeFaded);
+      lines.userData.own = true;
+      this.instGroup.add(lines);
+    }
+    for (const inst of root.instances.values()) {
+      const def = root.defs.get(inst.defId);
+      if (!def) continue;
+      const M = new THREE.Matrix4().fromArray(inst.m);
+      const editing = ctx && ctx.instanceId === inst.id;
+      const g = new THREE.Group();
+      g.matrixAutoUpdate = false;
+      g.matrix.copy(M);
+      if (editing) {
+        // instance yang sedang diedit digambar oleh modelGroup (lokal); di sini hanya kotak putus-putus
+        const b = def.model.bounds();
+        if (b) g.add(this.boxLines(b, this.matBoxEdit));
+        this.instGroup.add(g);
+        continue;
+      }
+      const dg = this.defGeometry(def, ctx && ctx.defId === def.id);
+      let mats;
+      if (faded) mats = this.matFaded;
+      else {
+        const base = inst.mat ? threeMaterial(inst.mat, this.matFace) : this.matFace;
+        mats = dg.keys.map((k) => (k ? threeMaterial(k, this.matFace) : base));
+        if (this.xray) mats = mats.map((x) => this.xrayOf(x));
+      }
+      const mesh = new THREE.Mesh(dg.geo, mats);
+      mesh.userData.instanceId = inst.id;
+      g.add(mesh);
+      g.add(new THREE.LineSegments(dg.edgeGeo, faded ? this.matEdgeFaded : this.matEdge));
+      if (!faded) {
+        this.instMeshes.push(mesh);
+        if (sel && sel.instances && sel.instances.has(inst.id) && dg.bounds) {
+          g.add(this.boxLines(dg.bounds, this.matBoxSel));
+          const o = new THREE.Mesh(dg.geo, this.matFaceSel);
+          o.renderOrder = 3;
+          g.add(o);
+        }
+      }
+      // titik-titik untuk snap (dalam bingkai kerja aktif)
+      const F = new THREE.Matrix4().multiplyMatrices(this.frameInv, M);
+      for (const p of dg.verts) this.instPoints.push({ p: p.clone().applyMatrix4(F), instanceId: inst.id });
+      this.instGroup.add(g);
+    }
+    this.scene.updateMatrixWorld(true);
+    this.render();
+  }
+
+  // instance terdekat di bawah kursor
+  pickInstance(sx, sy) {
+    if (!this.instMeshes.length) return null;
+    this.scene.updateMatrixWorld();
+    this.raycaster.setFromCamera(this.ndc(sx, sy), this.camera);
+    const hits = this.raycaster.intersectObjects(this.instMeshes, false);
+    if (!hits.length) return null;
+    return { instanceId: hits[0].object.userData.instanceId, point: hits[0].point.clone(), distance: hits[0].distance };
+  }
+
+  pickInstanceVertex(sx, sy, px = 12, exclude = null) {
+    let best = null;
+    for (const q of this.instPoints) {
+      if (exclude && exclude.has(q.instanceId)) continue;
+      const s = this.toScreen(q.p);
+      if (s.behind) continue;
+      const d = Math.hypot(s.x - sx, s.y - sy);
+      if (d < px && (!best || d < best.d) && !this.occluded(q.p)) best = { d, point: q.p.clone(), instanceId: q.instanceId };
+    }
+    return best;
+  }
+
   // versi tembus pandang dari sebuah material (mode X-ray)
   xrayOf(mat) {
     this.xrayCache = this.xrayCache || new Map();
@@ -254,10 +452,11 @@ export class Viewer {
     return { x: ((v.x + 1) / 2) * this.width, y: ((1 - v.y) / 2) * this.height, behind: v.z > 1 || v.z < -1 };
   }
 
+  // bidang aktif di bawah kursor (null bila tertutup instance komponen)
   pickFace(sx, sy) {
     this.raycaster.setFromCamera(this.ndc(sx, sy), this.camera);
-    const hits = this.raycaster.intersectObjects([...this.faceMeshes.values()], false);
-    if (!hits.length) return null;
+    const hits = this.raycaster.intersectObjects([...this.faceMeshes.values(), ...this.instMeshes], false);
+    if (!hits.length || hits[0].object.userData.instanceId) return null;
     return { faceId: hits[0].object.userData.faceId, point: hits[0].point.clone(), distance: hits[0].distance };
   }
 
@@ -267,7 +466,7 @@ export class Viewer {
     const dir = p.clone().sub(this.camera.position);
     const dist = dir.length();
     this.raycaster.set(this.camera.position, dir.normalize());
-    const hits = this.raycaster.intersectObjects([...this.faceMeshes.values()], false);
+    const hits = this.raycaster.intersectObjects([...this.faceMeshes.values(), ...this.instMeshes], false);
     return hits.length > 0 && hits[0].distance < dist - Math.max(1e-3, dist * 1e-3);
   }
 

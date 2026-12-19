@@ -26,8 +26,16 @@ const LABELS = {
  */
 export function infer(viewer, model, sx, sy, opts = {}) {
   const ray = viewer.ray(sx, sy);
-  const vtx = viewer.pickVertex(model, sx, sy, 12, opts.exclude);
+  let vtx = viewer.pickVertex(model, sx, sy, 12, opts.exclude);
+  // titik sudut komponen lain juga bisa menjadi titik snap
+  const iv = viewer.pickInstanceVertex(sx, sy, 12, opts.excludeInstances);
+  if (iv && (!vtx || iv.d < vtx.d)) vtx = { id: undefined, d: iv.d, point: iv.point, instance: true };
   const faceHit = viewer.pickFace(sx, sy);
+  const instHit = viewer.pickInstance(sx, sy);
+  const onInstance =
+    instHit && !(opts.excludeInstances && opts.excludeInstances.has(instHit.instanceId)) && (!faceHit || instHit.distance < faceHit.distance)
+      ? instHit
+      : null;
   const face = faceHit && !(opts.excludeFaces && opts.excludeFaces.has(faceHit.faceId)) ? faceHit : null;
 
   // Sumbu terkunci: proyeksikan semua ke garis sumbu
@@ -39,7 +47,7 @@ export function infer(viewer, model, sx, sy, opts = {}) {
     return { point: p, type: 'axis', axis: opts.lockAxis, label: ax.label + ' (terkunci)', color: ax.color, face };
   }
 
-  if (vtx) return { point: vtx.point, type: 'endpoint', vertexId: vtx.id, label: LABELS.endpoint, face };
+  if (vtx) return { point: vtx.point, type: 'endpoint', vertexId: vtx.id, label: vtx.instance ? 'Titik ujung komponen' : LABELS.endpoint, face };
 
   // titik tengah garis
   let mid = null;
@@ -79,6 +87,7 @@ export function infer(viewer, model, sx, sy, opts = {}) {
   const edge = viewer.pickEdge(model, sx, sy, 7, opts.exclude);
   if (edge) return { point: edge.point, type: 'edge', edgeId: edge.id, label: LABELS.edge, face };
 
+  if (onInstance) return { point: onInstance.point, type: 'face', label: 'Pada komponen', face: null, instanceId: onInstance.instanceId };
   if (face) return { point: face.point, type: 'face', faceId: face.faceId, label: LABELS.face, face };
 
   const plane = opts.plane || new THREE.Plane(new THREE.Vector3(0, 0, 1), opts.start ? -opts.start.z : 0);

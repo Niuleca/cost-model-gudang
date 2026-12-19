@@ -19,7 +19,7 @@ npm test           # menguji mesin geometri
 npm run dist:win   # membuat release/Rancang-win32-x64 (Rancang.exe)
 ```
 
-## Alat (versi 0.2)
+## Alat (versi 0.3)
 
 | Tombol | Alat | Keterangan |
 |---|---|---|
@@ -47,6 +47,18 @@ Desimal memakai koma atau titik (`5,25`), dan bisa memakai satuan `mm`, `cm`, at
 marka kuning, rangka & balok rak, palet kayu, panel sandwich, atap spandek) dan material umum
 (beton, aspal, bata, keramik 60×60, kayu, logam, rumput, kaca). Tekstur berukuran nyata dalam meter.
 
+**Grup & Komponen:**
+- Pilih geometri lalu tekan **G** (Buat Komponen) atau **Ctrl+G** (Buat Grup), atau lewat klik kanan / menu Edit.
+- Komponen bisa diperbanyak (Pindah + Ctrl, lalu `x10`). **Klik 2x** untuk mengedit; semua salinan ikut berubah.
+  Esc atau klik di ruang kosong untuk keluar. Grup bersifat mandiri (salinannya tidak ikut berubah).
+- Klik kanan: Edit, Putar 90° kiri/kanan, Pecah (Explode), Pilih semua salinan, Ganti nama.
+- Alat Cat pada komponen mewarnai bagian yang belum bermaterial; titik sudut komponen bisa di-snap.
+
+**Rak palet (menu Gudang → Buat Rak Palet, atau panel Komponen & Rak):** isi jumlah bay, panjang
+balok, kedalaman, tinggi, level balok, palet per bay, dan apakah lantai dasar dipakai. Rak dibuat sebagai
+komponen lengkap dengan tiang, balok, palet, dan muatan, lalu ditempatkan dengan klik (Tab = putar 90°).
+Panel Ringkasan Model menampilkan **jumlah rak** dan **total posisi palet**.
+
 **Berkas:** format `.rancang` (menyimpan material, kamera, dan satuan) dan ekspor `.obj`.
 
 ## Struktur kode
@@ -55,12 +67,13 @@ marka kuning, rangka & balok rak, palet kayu, panel sandwich, atap spandek) dan 
 - `src/viewer.js`: tampilan 3D (Three.js), kamera, dan picking
 - `src/inference.js`: snap/inferensi
 - `src/tools.js`: alat-alat
-- `src/app.js`: antarmuka, urungkan/ulangi, berkas
+- `src/app.js`: antarmuka, urungkan/ulangi, berkas, mode edit grup/komponen
+- `src/rack.js`: pembuat rak palet selektif
+- `src/menu.js`, `src/dialog.js`: baris menu dan kotak dialog
 - `main.cjs`, `preload.cjs`: jendela desktop Electron dan dialog berkas
 
 ## Rencana berikutnya
 
-1. Group & Component (rak sebagai komponen yang bisa diperbanyak)
 2. Proyeksi paralel (denah tampak atas yang presisi) dan dimensi/label
 3. Busur/lingkaran, offset, putar, skala, garis bantu (guide)
 4. Layer (tag) dan material buatan sendiri dari foto

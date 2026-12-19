@@ -1,0 +1,59 @@
+// Kotak dialog sederhana (pengganti prompt(), yang tidak tersedia di aplikasi desktop).
+// fields: [{ key, label, type: 'text'|'number'|'checkbox', value, satuan, min, max, step }]
+export function showDialog({ title, fields, ok = 'OK', cancel = 'Batal', note = '' }) {
+  return new Promise((resolve) => {
+    const back = document.createElement('div');
+    back.className = 'modal-backdrop';
+    const rows = fields
+      .map((f) => {
+        if (f.type === 'checkbox') {
+          return `<label class="modal-check"><input type="checkbox" data-key="${f.key}" ${f.value ? 'checked' : ''}/> ${f.label}</label>`;
+        }
+        const v = f.type === 'number' ? String(f.value).replace('.', ',') : f.value ?? '';
+        return `<label class="modal-field"><span>${f.label}</span><span class="modal-input"><input type="text" data-key="${f.key}" data-type="${f.type || 'text'}" value="${escapeAttr(v)}" />${f.satuan ? `<em>${f.satuan}</em>` : ''}</span></label>`;
+      })
+      .join('');
+    back.innerHTML = `<form class="modal"><h2>${title}</h2>${note ? `<p class="modal-note">${note}</p>` : ''}<div class="modal-body">${rows}</div><div class="modal-error"></div><div class="modal-actions"><button type="button" class="modal-cancel">${cancel}</button><button type="submit" class="modal-ok">${ok}</button></div></form>`;
+    document.body.appendChild(back);
+    const form = back.querySelector('form');
+    const first = form.querySelector('input[type=text]');
+    if (first) {
+      first.focus();
+      first.select();
+    }
+    const done = (val) => {
+      back.remove();
+      resolve(val);
+    };
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const out = {};
+      for (const f of fields) {
+        const el = form.querySelector(`[data-key="${f.key}"]`);
+        if (f.type === 'checkbox') out[f.key] = el.checked;
+        else if (f.type === 'number') {
+          const n = parseFloat(el.value.replace(',', '.'));
+          if (!Number.isFinite(n) || (f.min !== undefined && n < f.min) || (f.max !== undefined && n > f.max)) {
+            form.querySelector('.modal-error').textContent = `${f.label}: isi angka${f.min !== undefined ? ` ${f.min}–${f.max}` : ''}`;
+            el.focus();
+            return;
+          }
+          out[f.key] = f.integer ? Math.round(n) : n;
+        } else out[f.key] = el.value.trim();
+      }
+      done(out);
+    });
+    back.querySelector('.modal-cancel').addEventListener('click', () => done(null));
+    back.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') done(null);
+    });
+    back.addEventListener('mousedown', (e) => {
+      if (e.target === back) done(null);
+    });
+  });
+}
+
+function escapeAttr(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}

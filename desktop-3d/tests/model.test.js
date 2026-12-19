@@ -111,3 +111,53 @@ test('material ikut tersimpan, tersalin, dan tetap setelah push/pull', () => {
   m2.restore(m.snapshot());
   assert.deepEqual([...m2.faces.values()].map((x) => x.mat), [...m.faces.values()].map((x) => x.mat));
 });
+
+test('buat komponen dari pilihan, salin instance, edit definisi, lalu pecah', async () => {
+  const { Matrix4 } = await import('three');
+  const m = new Model();
+  const f = rect(m, 2, 3, 1, 1);
+  m.pushPull(f, 2);
+  const faces = [...m.faces.keys()];
+  const iid = m.makeDefinition(faces, [], [], 'component', 'Kotak');
+  assert.equal(m.faces.size, 0);
+  assert.equal(m.verts.size, 0);
+  const inst = m.instances.get(iid);
+  const def = m.defs.get(inst.defId);
+  assert.equal(def.model.faces.size, 6);
+  // titik asal definisi di pojok minimum
+  assert.deepEqual(def.model.bounds().min.toArray(), [0, 0, 0]);
+  assert.deepEqual(m.instanceBounds(iid).min.toArray(), [2, 3, 0]);
+  // salin instance
+  const i2 = m.addInstance(inst.defId, new Matrix4().makeTranslation(5, 0, 0).multiply(m.instanceMatrix(iid)));
+  assert.equal(m.instanceCount(inst.defId), 2);
+  // edit definisi -> kedua instance berubah
+  const top = [...def.model.faces.values()].find((x) => def.model.faceNormal(x).z > 0.9);
+  def.model.pushPull(top.id, 1);
+  assert.equal(m.instanceBounds(i2).max.z, 3);
+  assert.equal(m.instanceBounds(iid).max.z, 3);
+  // putar 90 derajat
+  m.rotateInstance(i2, Math.PI / 2);
+  const b = m.instanceBounds(i2);
+  assert.ok(Math.abs(b.max.x - b.min.x - 1) < 1e-9);
+  // pecah instance pertama
+  m.explode(iid);
+  assert.equal(m.faces.size, 6);
+  assert.equal(m.instances.size, 1);
+  // simpan & muat ulang
+  const m2 = new Model();
+  m2.restore(m.snapshot());
+  assert.equal(m2.defs.size, 1);
+  assert.equal(m2.instances.size, 1);
+  assert.equal(m2.defs.get(inst.defId).model.faces.size, 6);
+});
+
+test('pembuat rak menghitung posisi palet', async () => {
+  const { buildRack } = await import('../src/rack.js');
+  const r = buildRack({ bay: 3, level: 4, paletPerBay: 2, lantaiDasar: true });
+  assert.equal(r.meta.posisiPalet, 3 * 2 * 5);
+  const b = r.model.bounds();
+  assert.ok(Math.abs(b.max.x - (3 * (2.7 + 0.09) + 0.09)) < 1e-6);
+  assert.equal(b.max.z, 6);
+  const r2 = buildRack({ bay: 1, level: 3, lantaiDasar: false, tampilkanPalet: false });
+  assert.equal(r2.meta.posisiPalet, 6);
+});
