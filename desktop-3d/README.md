@@ -19,7 +19,7 @@ npm test           # menguji mesin geometri
 npm run dist:win   # membuat release/Rancang-win32-x64 (Rancang.exe)
 ```
 
-## Alat (versi 0.1)
+## Alat (versi 0.2)
 
 | Tombol | Alat | Keterangan |
 |---|---|---|
@@ -30,6 +30,7 @@ npm run dist:win   # membuat release/Rancang-win32-x64 (Rancang.exe)
 | M | Pindah/Salin | Ctrl = salin. Setelah menyalin, ketik `x5` (larik 5 buah) atau `/5` (bagi rata) |
 | E | Hapus | Klik atau seret melewati garis |
 | T | Meteran | Ukur jarak dua titik (lengkap dengan ΔX, ΔY, ΔZ) |
+| B | Cat | Warnai bidang. Ctrl = semua yang terhubung, Shift = semua bermaterial sama, Alt = ambil material |
 | O / H / Z | Orbit / Geser / Zoom | Tombol tengah mouse = orbit, Shift + tengah = geser, roda = zoom ke arah kursor |
 
 **Inferensi otomatis:** titik ujung, titik tengah, pada garis, pada bidang, titik asal, dan sejajar
@@ -39,7 +40,14 @@ arah yang sedang terdeteksi.
 **Input ukuran:** cukup ketik angka saat menggambar (tidak perlu klik kotaknya), lalu Enter.
 Desimal memakai koma atau titik (`5,25`), dan bisa memakai satuan `mm`, `cm`, atau `m`.
 
-**Berkas:** Simpan/Buka format `.rancang` dan ekspor `.obj` (bisa dibuka di aplikasi 3D lain).
+**Menu:** Berkas (Baru, Buka, Simpan, Simpan Sebagai, Ekspor OBJ, Keluar), Edit, Tampilan
+(grid, sumbu, mode X-ray, panel, satuan m/cm/mm), Kamera, Gambar, Alat, Bantuan.
+
+**Warna & material:** 12 warna dasar, warna bebas (pemilih warna), material gudang (lantai epoksi,
+marka kuning, rangka & balok rak, palet kayu, panel sandwich, atap spandek) dan material umum
+(beton, aspal, bata, keramik 60×60, kayu, logam, rumput, kaca). Tekstur berukuran nyata dalam meter.
+
+**Berkas:** format `.rancang` (menyimpan material, kamera, dan satuan) dan ekspor `.obj`.
 
 ## Struktur kode
 
@@ -55,6 +63,6 @@ Desimal memakai koma atau titik (`5,25`), dan bisa memakai satuan `mm`, `cm`, at
 1. Group & Component (rak sebagai komponen yang bisa diperbanyak)
 2. Proyeksi paralel (denah tampak atas yang presisi) dan dimensi/label
 3. Busur/lingkaran, offset, putar, skala, garis bantu (guide)
-4. Material/warna dan layer (tag)
+4. Layer (tag) dan material buatan sendiri dari foto
 5. Pustaka objek gudang: rak selektif, palet, dok, forklift
 6. Hitung otomatis kapasitas palet dan luas area, lalu ekspor ke Excel cost model

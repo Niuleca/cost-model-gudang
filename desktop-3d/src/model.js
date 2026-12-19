@@ -28,7 +28,7 @@ export class Model {
       versi: 1,
       v: [...this.verts.values()].map((v) => [v.id, v.p.x, v.p.y, v.p.z]),
       e: [...this.edges.values()].map((e) => [e.id, e.a, e.b]),
-      f: [...this.faces.values()].map((f) => ({ id: f.id, loop: f.loop, holes: f.holes })),
+      f: [...this.faces.values()].map((f) => ({ id: f.id, loop: f.loop, holes: f.holes, ...(f.mat ? { mat: f.mat } : {}) })),
       n: this.nextId,
     };
   }
@@ -41,7 +41,7 @@ export class Model {
       this.edgeIndex.set(edgeKey(a, b), id);
     }
     for (const f of j.f) {
-      this.faces.set(f.id, { id: f.id, loop: [...f.loop], holes: (f.holes || []).map((h) => [...h]) });
+      this.faces.set(f.id, { id: f.id, loop: [...f.loop], holes: (f.holes || []).map((h) => [...h]), mat: f.mat || null });
     }
     this.nextId = j.n;
   }
@@ -332,8 +332,8 @@ export class Model {
       this.faces.delete(f.id);
       const id1 = this.newId();
       const id2 = this.newId();
-      const f1 = { id: id1, loop: l1, holes: [] };
-      const f2 = { id: id2, loop: l2, holes: [] };
+      const f1 = { id: id1, loop: l1, holes: [], mat: f.mat || null };
+      const f2 = { id: id2, loop: l2, holes: [], mat: f.mat || null };
       this.faces.set(id1, f1);
       this.faces.set(id2, f2);
       for (const h of f.holes) {
@@ -431,7 +431,11 @@ export class Model {
         const b = l[(i + 1) % l.length];
         let q = [a, b, moved(b), moved(a)];
         if (d < 0) q = q.reverse();
+        // sisi baru mewarisi material bidang tetangga
+        const e0 = this.findEdge(a, b);
+        const nb = e0 ? this.facesOfEdge(e0.id).find((g) => g.id !== fid) : null;
         const sid = this.addFace(q);
+        if (sid && nb && nb.mat) this.faces.get(sid).mat = nb.mat;
         if (sid) sides.push({ sid, a, b });
       }
     }
@@ -439,10 +443,11 @@ export class Model {
     if (!attached && d < 0) cap = { loop: [...cap.loop].reverse(), holes: cap.holes.map((h) => [...h].reverse()) };
     this.faces.delete(fid);
     const capId = this.addFace(cap.loop, cap.holes);
+    if (capId && F.mat) this.faces.get(capId).mat = F.mat;
     if (!attached) {
       // bidang awal tetap sebagai alas
       const base = d > 0 ? { loop: [...F.loop].reverse(), holes: F.holes.map((h) => [...h].reverse()) } : F;
-      this.faces.set(F.id, { id: F.id, loop: base.loop, holes: base.holes });
+      this.faces.set(F.id, { id: F.id, loop: base.loop, holes: base.holes, mat: F.mat || null });
     }
     // rapikan: gabungkan bidang sisi dengan tetangga yang sebidang
     if (attached) {
@@ -488,6 +493,7 @@ export class Model {
     this.faces.delete(id2);
     A.loop = merged;
     A.holes = [...A.holes, ...B.holes];
+    if (!A.mat && B.mat) A.mat = B.mat;
     const e = this.findEdge(u, v);
     if (e) {
       this.edges.delete(e.id);
@@ -539,7 +545,10 @@ export class Model {
       const f = this.faces.get(fid);
       if (!f) continue;
       const id = this.addFace(f.loop.map(nv), f.holes.map((h) => h.map(nv)));
-      if (id) newFaces.push(id);
+      if (id) {
+        this.faces.get(id).mat = f.mat || null;
+        newFaces.push(id);
+      }
     }
     for (const eid of edgeIds) {
       const e = this.edges.get(eid);

@@ -1,12 +1,29 @@
-// Satuan: internal meter. Input menerima koma desimal (5,25) dan akhiran mm/cm/m.
+// Satuan: internal selalu meter. Tampilan & ketikan mengikuti satuan pilihan (bawaan meter).
+// Input menerima koma desimal (5,25) dan akhiran mm/cm/m yang mengalahkan satuan pilihan.
+export const UNITS = {
+  m: { faktor: 1, label: 'm', desimal: 3 },
+  cm: { faktor: 0.01, label: 'cm', desimal: 1 },
+  mm: { faktor: 0.001, label: 'mm', desimal: 0 },
+};
+
+let current = 'm';
+
+export function setUnit(u) {
+  if (UNITS[u]) current = u;
+}
+
+export function getUnit() {
+  return current;
+}
+
 export function parseLength(text) {
   if (text === undefined || text === null) return null;
   let s = String(text).trim().toLowerCase().replace(/\s+/g, '');
   if (!s) return null;
-  let factor = 1;
+  let factor = UNITS[current].faktor;
   const m = s.match(/(mm|cm|m)$/);
   if (m) {
-    factor = { mm: 0.001, cm: 0.01, m: 1 }[m[1]];
+    factor = UNITS[m[1]].faktor;
     s = s.slice(0, -m[1].length);
   }
   s = s.replace(',', '.');
@@ -15,10 +32,11 @@ export function parseLength(text) {
   return Number.isFinite(v) ? v : null;
 }
 
-export function formatLength(m, withUnit = true) {
-  const v = Math.round(m * 1000) / 1000;
-  const s = v.toLocaleString('id-ID', { maximumFractionDigits: 3 });
-  return withUnit ? `${s} m` : s;
+export function formatLength(meters, withUnit = true) {
+  const u = UNITS[current];
+  const v = meters / u.faktor;
+  const s = v.toLocaleString('id-ID', { maximumFractionDigits: u.desimal });
+  return withUnit ? `${s} ${u.label}` : s;
 }
 
 export function formatArea(m2) {

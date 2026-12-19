@@ -1,5 +1,6 @@
 // Tampilan 3D: kamera, render model, dan pengambilan (picking) objek di layar.
 import * as THREE from 'three';
+import { threeMaterial } from './materials.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -55,10 +56,11 @@ export class Viewer {
       polygonOffsetFactor: 1,
       polygonOffsetUnits: 1,
     });
-    this.matFaceSel = this.matFace.clone();
-    this.matFaceSel.color.set(THEME.faceSelected);
-    this.matFaceHover = this.matFace.clone();
-    this.matFaceHover.color.set(THEME.faceHover);
+    // lapisan transparan di atas bidang terpilih/disorot, warna aslinya tetap terlihat
+    const tint = (color, opacity) =>
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false });
+    this.matFaceSel = tint(0xff7a1a, 0.38);
+    this.matFaceHover = tint(0xff9a4d, 0.22);
     this.matEdge = new THREE.LineBasicMaterial({ color: THEME.edge });
     this.matEdgeSel = new THREE.LineBasicMaterial({ color: THEME.edgeSelected, depthTest: false });
 
@@ -129,16 +131,36 @@ export class Viewer {
     for (const f of model.faces.values()) {
       const tris = model.triangulate(f);
       if (!tris.length) continue;
+      const mat = threeMaterial(f.mat, this.matFace);
+      const b = model.faceBasis(f);
+      // koordinat tekstur sejajar sumbu dunia bila bidang tegak/datar, dalam meter
+      const n = b.n;
+      let u = Math.abs(n.z) > 0.999 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(-n.y, n.x, 0).normalize();
+      if (u.lengthSq() < 1e-9) u = b.u;
+      const v = new THREE.Vector3().crossVectors(n, u).normalize();
+      const k = 1 / (mat.userData.ukuran || 1);
       const pos = [];
-      for (const t of tris) for (const p of t) pos.push(p.x, p.y, p.z);
+      const uv = [];
+      for (const t of tris) {
+        for (const p of t) {
+          pos.push(p.x, p.y, p.z);
+          uv.push(p.dot(u) * k, p.dot(v) * k);
+        }
+      }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       geo.computeVertexNormals();
-      const mat = sel.faces.has(f.id) ? this.matFaceSel : f.id === hoverFace ? this.matFaceHover : this.matFace;
-      const mesh = new THREE.Mesh(geo, mat);
+      const mesh = new THREE.Mesh(geo, this.xray ? this.xrayOf(mat) : mat);
       mesh.userData.faceId = f.id;
       this.modelGroup.add(mesh);
       this.faceMeshes.set(f.id, mesh);
+      const over = sel.faces.has(f.id) ? this.matFaceSel : f.id === hoverFace ? this.matFaceHover : null;
+      if (over) {
+        const o = new THREE.Mesh(geo, over);
+        o.renderOrder = 3;
+        this.modelGroup.add(o);
+      }
     }
     const normal = [];
     const selected = [];
@@ -160,6 +182,19 @@ export class Viewer {
   }
 
   // render dijadwalkan sekali per frame; matriks kamera langsung diperbarui agar picking akurat
+  // versi tembus pandang dari sebuah material (mode X-ray)
+  xrayOf(mat) {
+    this.xrayCache = this.xrayCache || new Map();
+    if (!this.xrayCache.has(mat.uuid)) {
+      const x = mat.clone();
+      x.transparent = true;
+      x.opacity = Math.min(mat.opacity, 0.45);
+      x.depthWrite = false;
+      this.xrayCache.set(mat.uuid, x);
+    }
+    return this.xrayCache.get(mat.uuid);
+  }
+
   render() {
     this.camera.updateMatrixWorld();
     if (this.pending) return;
@@ -228,6 +263,7 @@ export class Viewer {
 
   // apakah titik p tertutup bidang lain dari sudut pandang kamera
   occluded(p) {
+    if (this.xray) return false;
     const dir = p.clone().sub(this.camera.position);
     const dist = dir.length();
     this.raycaster.set(this.camera.position, dir.normalize());

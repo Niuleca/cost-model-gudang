@@ -95,3 +95,19 @@ test('garis berbelok di dalam bidang tetap membelah bidang', () => {
   const areas = [...m.faces.values()].map((x) => m.faceArea(x)).sort((p, q) => p - q);
   assert.deepEqual(areas, [4, 12]);
 });
+
+test('material ikut tersimpan, tersalin, dan tetap setelah push/pull', () => {
+  const m = new Model();
+  const f = rect(m, 0, 0, 4, 3);
+  m.faces.get(f).mat = 'beton';
+  const top = m.pushPull(f, 2);
+  assert.equal(m.faces.get(top).mat, 'beton');
+  for (const x of m.faces.values()) x.mat = x.mat || '#d9483b';
+  m.pushPull(top, 1); // dinding tergabung, warna tidak hilang
+  assert.ok([...m.faces.values()].every((x) => x.mat));
+  const r = m.copyEntities([...m.faces.keys()], [], new Vector3(10, 0, 0));
+  assert.equal(m.faces.get(r.faces[0]).mat !== null, true);
+  const m2 = new Model();
+  m2.restore(m.snapshot());
+  assert.deepEqual([...m2.faces.values()].map((x) => x.mat), [...m.faces.values()].map((x) => x.mat));
+});

@@ -10,6 +10,7 @@ export const ICONS = {
   move: svg('<path d="M12 3v18M3 12h18"/><path d="M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>'),
   erase: svg('<path d="M14 4l6 6-9 9H6l-3-3z"/><path d="M9 9l6 6"/><path d="M11 19h9"/>'),
   tape: svg('<path d="M3 16h18v4H3z"/><path d="M6 16v2M9 16v2.8M12 16v2M15 16v2.8M18 16v2"/><path d="M5 11h14M5 11l2-2M5 11l2 2M19 11l-2-2M19 11l-2 2"/>'),
+  paint: svg('<path d="M5 11l6-6 7 7-6 6z"/><path d="M11 5L8 2"/><path d="M18 12c1.5 2 2.5 3.5 2.5 4.5a2.5 2.5 0 01-5 0c0-1 1-2.5 2.5-4.5z" fill="currentColor"/>'),
   orbit: svg('<ellipse cx="12" cy="12" rx="9" ry="4"/><path d="M17 6.5l2.3 1.7-1 2.6"/><circle cx="12" cy="12" r="2"/>'),
   pan: svg('<path d="M8 13V6a1.5 1.5 0 013 0v5M11 11V4.5a1.5 1.5 0 013 0V11M14 11V6a1.5 1.5 0 013 0v7c0 4-2.5 7-6 7-2.4 0-3.8-1-5-3l-2.5-4a1.4 1.4 0 012.3-1.6L8 13"/>'),
   zoom: svg('<circle cx="10" cy="10" r="6"/><path d="M15 15l6 6M10 7v6M7 10h6"/>'),

@@ -608,6 +608,48 @@ export class EraseTool extends Tool {
   }
 }
 
+// ---------------- Cat (warna & material) ----------------
+export class PaintTool extends Tool {
+  name = 'paint';
+  hint = 'Klik bidang untuk mewarnai. Ctrl = semua bidang terhubung, Shift = semua bidang bermaterial sama, Alt = ambil material dari bidang.';
+  onMove(e) {
+    const hit = this.viewer.pickFace(e.x, e.y);
+    const id = hit ? hit.faceId : null;
+    if (id !== this.app.hoverFace) {
+      this.app.hoverFace = id;
+      this.app.refresh();
+    }
+  }
+  onDown(e) {
+    if (e.button !== 0) return;
+    const hit = this.viewer.pickFace(e.x, e.y);
+    if (!hit) return;
+    const m = this.model;
+    const face = m.faces.get(hit.faceId);
+    if (e.alt) {
+      this.app.setMaterial(face.mat || null);
+      return;
+    }
+    let targets;
+    if (this.app.sel.faces.has(face.id)) targets = [...this.app.sel.faces];
+    else if (e.ctrl) targets = m.connected([face.id], []).faces;
+    else if (e.shift) targets = [...m.faces.values()].filter((f) => (f.mat || null) === (face.mat || null)).map((f) => f.id);
+    else targets = [face.id];
+    const mat = this.app.currentMaterial;
+    if (targets.every((id) => (m.faces.get(id).mat || null) === mat)) return;
+    const before = m.snapshot();
+    for (const id of targets) m.faces.get(id).mat = mat;
+    this.app.commit(before);
+  }
+  reset() {
+    super.reset();
+    if (this.app.hoverFace) {
+      this.app.hoverFace = null;
+      this.app.refresh();
+    }
+  }
+}
+
 // ---------------- Meteran ----------------
 export class TapeTool extends Tool {
   name = 'tape';

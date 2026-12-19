@@ -20,7 +20,7 @@ function createWindow() {
       sandbox: true,
     },
   });
-  win.setMenuBarVisibility(false);
+  win.removeMenu(); // menu digambar oleh aplikasi sendiri
   win.loadFile(path.join(__dirname, 'index.html'));
   // tidak membuka tautan/jendela luar
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -66,14 +66,7 @@ ipcMain.handle('file:export', async (_e, { data, ext, name }) => {
   return r.filePath;
 });
 
-Menu.setApplicationMenu(
-  Menu.buildFromTemplate([
-    {
-      label: 'Lihat',
-      submenu: [{ role: 'reload', label: 'Muat ulang' }, { role: 'toggleDevTools', label: 'Alat pengembang' }, { role: 'togglefullscreen', label: 'Layar penuh' }],
-    },
-  ])
-);
+Menu.setApplicationMenu(null);
 
 app.whenReady().then(createWindow);
 app.on('window-all-closed', () => app.quit());

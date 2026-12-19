@@ -3,7 +3,9 @@ import { Model } from './model.js';
 import { Viewer } from './viewer.js';
 import { drawMarker } from './inference.js';
 import { ICONS } from './icons.js';
-import { formatLength, formatArea } from './units.js';
+import { formatLength, formatArea, setUnit, getUnit, UNITS } from './units.js';
+import { LIBRARY, materialInfo, materialName, swatchStyle } from './materials.js';
+import { buildMenuBar } from './menu.js';
 import { exportOBJ } from './export.js';
 import * as T from './tools.js';
 
@@ -16,13 +18,14 @@ const TOOLBAR = [
   ['move', 'Pindah / Salin', 'M', T.MoveTool],
   ['erase', 'Hapus', 'E', T.EraseTool],
   ['tape', 'Meteran', 'T', T.TapeTool],
+  ['paint', 'Cat (warna & material)', 'B', T.PaintTool],
   '-',
   ['orbit', 'Orbit', 'O', T.OrbitTool],
   ['pan', 'Geser pandangan', 'H', T.PanTool],
   ['zoom', 'Zoom', 'Z', T.ZoomTool],
 ];
 
-const KEYMAP = { ' ': 'select', l: 'line', r: 'rect', p: 'pushpull', m: 'move', e: 'erase', t: 'tape', o: 'orbit', h: 'pan', z: 'zoom' };
+const KEYMAP = { ' ': 'select', l: 'line', r: 'rect', p: 'pushpull', m: 'move', e: 'erase', t: 'tape', b: 'paint', o: 'orbit', h: 'pan', z: 'zoom' };
 
 class App {
   constructor() {
@@ -38,6 +41,8 @@ class App {
     this.tools = {};
     this.markerEl = document.getElementById('marker');
     this.lastInf = null;
+    this.currentMaterial = 'rak-biru';
+    setUnit(localStorage.getItem('rancang.satuan') || 'm');
     this.buildUI();
     this.bindEvents();
     this.setTool('select');
@@ -78,11 +83,140 @@ class App {
     );
     const sc = [
       ['Spasi', 'Pilih'], ['L', 'Garis'], ['R', 'Persegi'], ['P', 'Push/Pull'], ['M', 'Pindah'], ['Ctrl', 'Salin (saat pindah)'],
-      ['E', 'Hapus'], ['T', 'Meteran'], ['O / H / Z', 'Orbit / Geser / Zoom'], ['Tengah mouse', 'Orbit'],
+      ['E', 'Hapus'], ['T', 'Meteran'], ['B', 'Cat (Alt = ambil)'], ['O / H / Z', 'Orbit / Geser / Zoom'], ['Tengah mouse', 'Orbit'],
       ['Shift+tengah', 'Geser'], ['Roda', 'Zoom'], ['Shift+Z', 'Zoom semua'], ['→ ← ↑', 'Kunci sumbu X/Y/Z'],
       ['Shift', 'Kunci arah'], ['Ketik + Enter', 'Ukuran tepat'], ['x5', 'Larik 5 salinan'], ['Del', 'Hapus pilihan'], ['Esc', 'Batal'],
     ];
     document.getElementById('shortcuts').innerHTML = sc.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('');
+    this.buildMaterialPanel();
+    this.menu = buildMenuBar(document.getElementById('menubar'), this.menuDefinition());
+  }
+
+  // ---------- menu seperti aplikasi desktop ----------
+  menuDefinition() {
+    const tool = (id, label, key) => ({ label, key, action: () => this.setTool(id), checked: () => this.tool?.name === id });
+    const view = (id, label) => ({ label, action: () => this.viewer.setView(id, this.model) });
+    const unit = (u, label) => ({ label, action: () => this.setUnitPref(u), checked: () => getUnit() === u });
+    return [
+      { label: 'Berkas', items: [
+        { label: 'Baru', key: 'Ctrl+N', action: () => this.newFile() },
+        { label: 'Buka…', key: 'Ctrl+O', action: () => this.openFile() },
+        '-',
+        { label: 'Simpan', key: 'Ctrl+S', action: () => this.saveFile() },
+        { label: 'Simpan Sebagai…', key: 'Ctrl+Shift+S', action: () => this.saveFile(true) },
+        '-',
+        { label: 'Ekspor Model 3D (OBJ)…', action: () => this.exportFile() },
+        '-',
+        { label: 'Keluar', action: () => window.close() },
+      ] },
+      { label: 'Edit', items: [
+        { label: 'Urungkan', key: 'Ctrl+Z', action: () => this.undo(), enabled: () => this.undoStack.length > 0 },
+        { label: 'Ulangi', key: 'Ctrl+Y', action: () => this.redo(), enabled: () => this.redoStack.length > 0 },
+        '-',
+        { label: 'Pilih Semua', key: 'Ctrl+A', action: () => this.selectAll() },
+        { label: 'Batalkan Pilihan', key: 'Ctrl+T', action: () => this.clearSelection() },
+        { label: 'Hapus', key: 'Del', action: () => this.deleteSelection(), enabled: () => this.sel.faces.size + this.sel.edges.size > 0 },
+      ] },
+      { label: 'Tampilan', items: [
+        { label: 'Grid lantai', action: () => this.toggleGrid('grid'), checked: () => this.viewer.grid.children[0].visible },
+        { label: 'Sumbu', action: () => this.toggleGrid('axes'), checked: () => this.viewer.grid.children[2].visible },
+        { label: 'Mode X-ray (tembus pandang)', action: () => this.toggleXray(), checked: () => !!this.viewer.xray },
+        { label: 'Panel kanan', action: () => this.togglePanel(), checked: () => !document.body.classList.contains('no-panel') },
+        '-',
+        { label: 'Satuan', items: [unit('m', 'Meter (m)'), unit('cm', 'Sentimeter (cm)'), unit('mm', 'Milimeter (mm)')] },
+      ] },
+      { label: 'Kamera', items: [
+        view('iso', 'Iso'),
+        view('atas', 'Atas (denah)'),
+        view('depan', 'Depan'),
+        view('kanan', 'Kanan'),
+        view('belakang', 'Belakang'),
+        view('kiri', 'Kiri'),
+        '-',
+        tool('orbit', 'Orbit', 'O'),
+        tool('pan', 'Geser', 'H'),
+        tool('zoom', 'Zoom', 'Z'),
+        { label: 'Zoom Semua', key: 'Shift+Z', action: () => this.viewer.zoomExtents(this.model) },
+      ] },
+      { label: 'Gambar', items: [tool('line', 'Garis', 'L'), tool('rect', 'Persegi Panjang', 'R')] },
+      { label: 'Alat', items: [
+        tool('select', 'Pilih', 'Spasi'),
+        tool('erase', 'Hapus', 'E'),
+        tool('paint', 'Cat', 'B'),
+        '-',
+        tool('move', 'Pindah / Salin', 'M'),
+        tool('pushpull', 'Tarik/Dorong', 'P'),
+        '-',
+        tool('tape', 'Meteran', 'T'),
+      ] },
+      { label: 'Bantuan', items: [
+        { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
+        { label: 'Tentang Rancang', action: () => alert('Rancang 0.2\nPemodelan 3D offline untuk layout gudang.') },
+      ] },
+    ];
+  }
+
+  toggleGrid(which) {
+    const kids = this.viewer.grid.children;
+    const list = which === 'grid' ? kids.slice(0, 2) : kids.slice(2);
+    const vis = !list[0].visible;
+    list.forEach((c) => (c.visible = vis));
+    this.viewer.render();
+  }
+
+  toggleXray() {
+    this.viewer.xray = !this.viewer.xray;
+    this.refresh();
+    this.flash(this.viewer.xray ? 'Mode X-ray aktif' : 'Mode X-ray mati');
+  }
+
+  togglePanel() {
+    document.body.classList.toggle('no-panel');
+    setTimeout(() => this.viewer.resize(), 0);
+  }
+
+  showPanelSection(id) {
+    if (document.body.classList.contains('no-panel')) this.togglePanel();
+    document.getElementById(id).scrollIntoView({ behavior: 'smooth' });
+  }
+
+  setUnitPref(u) {
+    setUnit(u);
+    localStorage.setItem('rancang.satuan', u);
+    this.refresh();
+    this.flash('Satuan: ' + UNITS[u].label);
+  }
+
+  // ---------- panel material ----------
+  buildMaterialPanel() {
+    const box = document.getElementById('materials');
+    let html = '<div class="mat-current"><span class="mat-swatch big" id="mat-cur-sw"></span><div><div id="mat-cur-name"></div><small>Klik bidang dengan alat Cat (B)</small></div></div>';
+    for (const g of LIBRARY) {
+      html += `<div class="mat-group">${g.grup}</div><div class="mat-grid">`;
+      for (const m of g.items) html += `<button class="mat-swatch" data-mat="${m.id}" title="${m.nama}" style="${swatchStyle(m)}"></button>`;
+      html += '</div>';
+    }
+    html += '<div class="mat-group">Lainnya</div><div class="mat-actions">';
+    html += '<label class="mat-btn">Warna bebas… <input type="color" id="mat-color" value="#2f6fc0" /></label>';
+    html += '<button class="mat-btn" id="mat-default">Bawaan</button></div>';
+    box.innerHTML = html;
+    box.querySelectorAll('[data-mat]').forEach((b) => b.addEventListener('click', () => this.setMaterial(b.dataset.mat, true)));
+    document.getElementById('mat-color').addEventListener('input', (e) => this.setMaterial(e.target.value.toLowerCase(), true));
+    document.getElementById('mat-default').addEventListener('click', () => this.setMaterial(null, true));
+    this.updateMaterialPanel();
+  }
+
+  setMaterial(id, activate = true) {
+    this.currentMaterial = id;
+    this.updateMaterialPanel();
+    if (activate && this.tool?.name !== 'paint') this.setTool('paint');
+  }
+
+  updateMaterialPanel() {
+    const info = materialInfo(this.currentMaterial);
+    document.getElementById('mat-cur-sw').setAttribute('style', info ? swatchStyle(info) : 'background:#fbf7ee');
+    document.getElementById('mat-cur-name').textContent = info ? info.nama : 'Bawaan (tanpa material)';
+    document.querySelectorAll('#materials [data-mat]').forEach((b) => b.classList.toggle('active', b.dataset.mat === this.currentMaterial));
   }
 
   iconButton(icon, title, onClick, key = '') {
@@ -179,6 +313,8 @@ class App {
         let area = 0;
         for (const id of faces) area += m.faceArea(id);
         html += row('Bidang', faces.size) + row('Luas', formatArea(area));
+        const mats = new Set([...faces].map((id) => m.faces.get(id).mat || null));
+        html += row('Material', mats.size === 1 ? materialName([...mats][0]) : `${mats.size} jenis`);
       }
       if (edges.size) {
         let len = 0;
@@ -188,7 +324,7 @@ class App {
       if (faces.size) {
         const vs = m.verticesOf([...faces], [...edges]);
         const b = boundsOf(m, vs);
-        if (b) html += row('Ukuran (X×Y×Z)', `${fmt(b.max.x - b.min.x)} × ${fmt(b.max.y - b.min.y)} × ${fmt(b.max.z - b.min.z)} m`);
+        if (b) html += row('Ukuran (X×Y×Z)', dims(b));
       }
     }
     document.getElementById('info-sel').innerHTML = html;
@@ -201,7 +337,7 @@ class App {
     const b = m.bounds();
     let mh = row('Titik', m.verts.size) + row('Garis', m.edges.size) + row('Bidang', m.faces.size);
     mh += row('Luas lantai (z=0)', formatArea(floor));
-    if (b) mh += row('Batas (X×Y×Z)', `${fmt(b.max.x - b.min.x)} × ${fmt(b.max.y - b.min.y)} × ${fmt(b.max.z - b.min.z)} m`);
+    if (b) mh += row('Batas (X×Y×Z)', dims(b));
     document.getElementById('info-model').innerHTML = mh;
   }
 
@@ -275,10 +411,10 @@ class App {
     this.viewer.zoomExtents(this.model);
   }
 
-  async saveFile() {
-    const data = JSON.stringify({ ...this.model.toJSON(), kamera: this.cameraState() });
+  async saveFile(saveAs = false) {
+    const data = JSON.stringify({ ...this.model.toJSON(), kamera: this.cameraState(), satuan: getUnit() });
     if (window.rancang) {
-      const res = await window.rancang.save({ data, path: this.filePath });
+      const res = await window.rancang.save({ data, path: saveAs ? null : this.filePath });
       if (!res) return;
       this.filePath = res;
     } else {
@@ -304,6 +440,7 @@ class App {
       this.clearSelection(false);
       this.setDirty(false);
       this.refresh();
+      if (j.satuan) this.setUnitPref(j.satuan);
       if (j.kamera) this.setCameraState(j.kamera);
       else this.viewer.zoomExtents(this.model);
     } catch (err) {
@@ -337,7 +474,7 @@ class App {
     const canvas = this.viewer.canvas;
     const pt = (e) => {
       const r = canvas.getBoundingClientRect();
-      return { x: e.clientX - r.left, y: e.clientY - r.top, shift: e.shiftKey, ctrl: e.ctrlKey, button: e.button, buttons: e.buttons, detail: e.detail };
+      return { x: e.clientX - r.left, y: e.clientY - r.top, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, button: e.button, buttons: e.buttons, detail: e.detail };
     };
     let nav = null;
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -415,7 +552,7 @@ class App {
     const k = e.key;
     if (e.ctrlKey || e.metaKey) {
       const lower = k.toLowerCase();
-      const map = { z: () => (e.shiftKey ? this.redo() : this.undo()), y: () => this.redo(), s: () => this.saveFile(), o: () => this.openFile(), n: () => this.newFile(), a: () => this.selectAll() };
+      const map = { z: () => (e.shiftKey ? this.redo() : this.undo()), y: () => this.redo(), s: () => this.saveFile(e.shiftKey), o: () => this.openFile(), n: () => this.newFile(), a: () => this.selectAll(), t: () => this.clearSelection() };
       if (map[lower]) {
         e.preventDefault();
         map[lower]();
@@ -477,8 +614,9 @@ class App {
   }
 }
 
-function fmt(v) {
-  return (Math.round(v * 1000) / 1000).toLocaleString('id-ID', { maximumFractionDigits: 3 });
+function dims(b) {
+  const f = (v) => formatLength(v, false);
+  return `${f(b.max.x - b.min.x)} × ${f(b.max.y - b.min.y)} × ${f(b.max.z - b.min.z)} ${UNITS[getUnit()].label}`;
 }
 
 function boundsOf(m, vids) {
