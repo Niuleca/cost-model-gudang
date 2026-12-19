@@ -17,6 +17,8 @@ export class Model {
     // Group/Component: definisi (geometri bersama) dan instance (salinan + posisi/arah)
     this.defs = new Map(); // id -> {id, name, type: 'group'|'component', model: Model, meta}
     this.instances = new Map(); // id -> {id, defId, m: number[16] (Matrix4), mat}
+    // Ukuran (dimensi): dua titik + geseran garis ukur. va/vb = titik model yang diikuti bila ada.
+    this.dims = new Map(); // id -> {id, a: Vector3, b: Vector3, off: Vector3, va, vb}
     this.nextId = 1;
   }
 
@@ -27,7 +29,7 @@ export class Model {
   // ---------- Simpan / muat ----------
   toJSON() {
     return {
-      format: 'rancang-model',
+      format: 'esa-model',
       versi: 1,
       v: [...this.verts.values()].map((v) => [v.id, v.p.x, v.p.y, v.p.z]),
       e: [...this.edges.values()].map((e) => [e.id, e.a, e.b]),
@@ -37,6 +39,9 @@ export class Model {
         ? { defs: [...this.defs.values()].map((d) => ({ id: d.id, name: d.name, type: d.type, meta: d.meta || null, geo: d.model.toJSON() })) }
         : {}),
       ...(this.instances.size ? { inst: [...this.instances.values()].map((i) => ({ id: i.id, defId: i.defId, m: i.m, mat: i.mat || null })) } : {}),
+      ...(this.dims.size
+        ? { dim: [...this.dims.values()].map((d) => ({ id: d.id, a: d.a.toArray(), b: d.b.toArray(), off: d.off.toArray(), va: d.va || null, vb: d.vb || null })) }
+        : {}),
     };
   }
 
@@ -56,6 +61,9 @@ export class Model {
       this.defs.set(d.id, { id: d.id, name: d.name, type: d.type, meta: d.meta || null, model });
     }
     for (const i of j.inst || []) this.instances.set(i.id, { id: i.id, defId: i.defId, m: [...i.m], mat: i.mat || null });
+    for (const d of j.dim || []) {
+      this.dims.set(d.id, { id: d.id, a: new Vector3(...d.a), b: new Vector3(...d.b), off: new Vector3(...d.off), va: d.va || null, vb: d.vb || null });
+    }
     this.nextId = j.n;
   }
 
@@ -65,6 +73,20 @@ export class Model {
 
   restore(s) {
     this.fromJSON(JSON.parse(s));
+  }
+
+  // ---------- Ukuran (dimensi) ----------
+  addDimension(a, b, off, va = null, vb = null) {
+    const id = this.newId();
+    this.dims.set(id, { id, a: a.clone(), b: b.clone(), off: off.clone(), va, vb });
+    return id;
+  }
+
+  // titik ujung ukuran saat ini: ikut titik model bila masih ada (mis. setelah dipindah)
+  dimPoints(d) {
+    const a = d.va && this.verts.has(d.va) ? this.verts.get(d.va).p : d.a;
+    const b = d.vb && this.verts.has(d.vb) ? this.verts.get(d.vb).p : d.b;
+    return { a, b, len: a.distanceTo(b) };
   }
 
   // ---------- Titik ----------

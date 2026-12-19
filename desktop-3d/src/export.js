@@ -2,7 +2,7 @@
 import { Matrix4 } from 'three';
 
 export function exportOBJ(model) {
-  const lines = ['# Diekspor dari Rancang'];
+  const lines = ['# Diekspor dari Esa'];
   let idx = 1;
   const emit = (name, m, M) => {
     lines.push('o ' + name.replace(/\s+/g, '_'));

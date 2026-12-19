@@ -4,6 +4,8 @@ import { threeMaterial } from './materials.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
+const ORTHO_BACK = 3000;
+
 export const THEME = {
   background: 0xeee8da, // kertas hangat
   face: 0xfbf7ee,
@@ -29,10 +31,13 @@ export class Viewer {
     this.canvas = this.renderer.domElement;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(35, 1, 0.05, 5000);
+    // persp = kamera utama (posisi & arah). ortho mengikuti persp untuk proyeksi paralel.
+    this.persp = new THREE.PerspectiveCamera(35, 1, 0.05, 5000);
+    this.ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2 * ORTHO_BACK);
+    this.parallel = false;
     this.target = new THREE.Vector3(0, 0, 0);
-    this.camera.position.set(14, -18, 12);
-    this.camera.lookAt(this.target);
+    this.persp.position.set(14, -18, 12);
+    this.persp.lookAt(this.target);
 
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0xb9ad94, 1.6));
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -127,9 +132,44 @@ export class Viewer {
     this.renderer.setSize(w, h, false);
     this.canvas.style.width = w + 'px';
     this.canvas.style.height = h + 'px';
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.persp.aspect = w / h;
+    this.persp.updateProjectionMatrix();
     this.render();
+  }
+
+  // kamera yang sedang dipakai untuk menggambar & memilih
+  get camera() {
+    return this.parallel ? this.ortho : this.persp;
+  }
+
+  setParallel(on) {
+    this.parallel = !!on;
+    this.render();
+  }
+
+  // ukuran pandangan paralel = ukuran pandangan perspektif pada jarak titik pusat, jadi skala tidak melompat
+  syncOrtho() {
+    const p = this.persp;
+    p.updateMatrixWorld();
+    const dist = p.position.distanceTo(this.target);
+    const h = dist * Math.tan(THREE.MathUtils.degToRad(p.fov / 2));
+    const a = (this.width || 1) / (this.height || 1);
+    const o = this.ortho;
+    o.left = -h * a;
+    o.right = h * a;
+    o.top = h;
+    o.bottom = -h;
+    const dir = p.position.clone().sub(this.target).normalize();
+    o.position.copy(this.target).addScaledVector(dir, ORTHO_BACK);
+    o.quaternion.copy(p.quaternion);
+    o.updateProjectionMatrix();
+    o.updateMatrixWorld();
+  }
+
+  // skala layar: meter per piksel di sekitar titik pusat
+  pixelSize() {
+    const dist = this.persp.position.distanceTo(this.target);
+    return (2 * dist * Math.tan(THREE.MathUtils.degToRad(this.persp.fov / 2))) / (this.height || 1);
   }
 
   get width() {
@@ -394,12 +434,14 @@ export class Viewer {
   }
 
   render() {
-    this.camera.updateMatrixWorld();
+    this.persp.updateMatrixWorld();
+    this.syncOrtho();
     if (this.pending) return;
     this.pending = true;
     requestAnimationFrame(() => {
       this.pending = false;
       this.renderer.render(this.scene, this.camera);
+      this.onAfterRender?.();
     });
   }
 
@@ -463,11 +505,20 @@ export class Viewer {
   // apakah titik p tertutup bidang lain dari sudut pandang kamera
   occluded(p) {
     if (this.xray) return false;
-    const dir = p.clone().sub(this.camera.position);
-    const dist = dir.length();
-    this.raycaster.set(this.camera.position, dir.normalize());
+    let origin;
+    let dir;
+    if (this.parallel) {
+      dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.ortho.quaternion);
+      origin = p.clone().addScaledVector(dir, -ORTHO_BACK);
+    } else {
+      origin = this.persp.position.clone();
+      dir = p.clone().sub(origin).normalize();
+    }
+    const dist = origin.distanceTo(p);
+    this.raycaster.set(origin, dir);
     const hits = this.raycaster.intersectObjects([...this.faceMeshes.values(), ...this.instMeshes], false);
-    return hits.length > 0 && hits[0].distance < dist - Math.max(1e-3, dist * 1e-3);
+    const tol = Math.max(1e-3, this.persp.position.distanceTo(p) * 1e-3);
+    return hits.length > 0 && hits[0].distance < dist - tol;
   }
 
   pickVertex(model, sx, sy, px = 12, exclude = null) {
@@ -510,7 +561,7 @@ export class Viewer {
 
   // ---------- kamera ----------
   orbit(dx, dy) {
-    const offset = this.camera.position.clone().sub(this.target);
+    const offset = this.persp.position.clone().sub(this.target);
     const rotZ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -dx * 0.006);
     offset.applyQuaternion(rotZ);
     const right = new THREE.Vector3().crossVectors(offset, new THREE.Vector3(0, 0, 1)).normalize();
@@ -518,20 +569,20 @@ export class Viewer {
     const tilted = offset.clone().applyQuaternion(tilt);
     const ang = tilted.angleTo(new THREE.Vector3(0, 0, 1));
     if (ang > 0.01 && ang < Math.PI - 0.01) offset.copy(tilted);
-    this.camera.position.copy(this.target).add(offset);
-    this.camera.lookAt(this.target);
+    this.persp.position.copy(this.target).add(offset);
+    this.persp.lookAt(this.target);
     this.render();
   }
 
   pan(dx, dy) {
-    const dist = this.camera.position.distanceTo(this.target);
-    const scale = (2 * dist * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / this.height;
-    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 0);
-    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 1);
+    const dist = this.persp.position.distanceTo(this.target);
+    const scale = (2 * dist * Math.tan(THREE.MathUtils.degToRad(this.persp.fov / 2))) / this.height;
+    const right = new THREE.Vector3().setFromMatrixColumn(this.persp.matrix, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(this.persp.matrix, 1);
     const move = right.multiplyScalar(-dx * scale).add(up.multiplyScalar(dy * scale));
-    this.camera.position.add(move);
+    this.persp.position.add(move);
     this.target.add(move);
-    this.camera.lookAt(this.target);
+    this.persp.lookAt(this.target);
     this.render();
   }
 
@@ -544,15 +595,15 @@ export class Viewer {
       else {
         const ray = this.ray(sx, sy);
         const g = ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3());
-        if (g && g.distanceTo(this.camera.position) < 2000) p = g;
+        if (g && g.distanceTo(this.persp.position) < 2000) p = g;
       }
     }
     if (!p) p = this.target.clone();
-    const camDist = this.camera.position.distanceTo(p);
+    const camDist = this.persp.position.distanceTo(p);
     if (factor < 1 && camDist < 0.2) return;
-    this.camera.position.sub(p).multiplyScalar(factor).add(p);
+    this.persp.position.sub(p).multiplyScalar(factor).add(p);
     this.target.sub(p).multiplyScalar(factor).add(p);
-    this.camera.lookAt(this.target);
+    this.persp.lookAt(this.target);
     this.render();
   }
 
@@ -562,11 +613,11 @@ export class Viewer {
     const max = b ? b.max : new THREE.Vector3(5, 5, 3);
     const center = min.clone().add(max).multiplyScalar(0.5);
     const radius = Math.max(1, min.distanceTo(max) / 2);
-    const dir = this.camera.position.clone().sub(this.target).normalize();
-    const dist = radius / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 1.1;
+    const dir = this.persp.position.clone().sub(this.target).normalize();
+    const dist = radius / Math.sin(THREE.MathUtils.degToRad(this.persp.fov / 2)) * 1.1;
     this.target.copy(center);
-    this.camera.position.copy(center).add(dir.multiplyScalar(dist));
-    this.camera.lookAt(this.target);
+    this.persp.position.copy(center).add(dir.multiplyScalar(dist));
+    this.persp.lookAt(this.target);
     this.render();
   }
 
@@ -579,9 +630,9 @@ export class Viewer {
       belakang: new THREE.Vector3(0, 1, 0.0001),
       kiri: new THREE.Vector3(-1, 0, 0.0001),
     };
-    const dist = this.camera.position.distanceTo(this.target);
-    this.camera.position.copy(this.target).add(dirs[name].clone().normalize().multiplyScalar(dist));
-    this.camera.lookAt(this.target);
+    const dist = this.persp.position.distanceTo(this.target);
+    this.persp.position.copy(this.target).add(dirs[name].clone().normalize().multiplyScalar(dist));
+    this.persp.lookAt(this.target);
     this.zoomExtents(model);
   }
 }

@@ -1,4 +1,6 @@
-# Rancang — Aplikasi Desktop Layout Gudang 3D
+# Esa — Aplikasi Desktop Layout Gudang 3D
+
+<img src="assets/logo.png" width="72" alt="Logo Esa" />
 
 Aplikasi pemodelan 3D untuk Windows yang berjalan **offline**. Cara kerjanya mengikuti alur kerja
 pemodelan "tarik-dorong" (push/pull) yang umum, dengan tampilan, ikon, dan nama sendiri.
@@ -6,7 +8,7 @@ Dibuat khusus untuk merancang layout gudang dan nantinya dihubungkan ke perhitun
 
 ## Menjalankan
 
-**Versi siap pakai (Windows):** ekstrak `Rancang-win32-x64.zip`, lalu klik dua kali `Rancang.exe`.
+**Versi siap pakai (Windows):** ekstrak `Esa-win32-x64.zip`, lalu klik dua kali `Esa.exe`.
 Tidak perlu instalasi atau internet.
 
 **Dari kode sumber** (perlu Node.js 20+):
@@ -16,10 +18,10 @@ cd desktop-3d
 npm install
 npm start          # menjalankan aplikasi
 npm test           # menguji mesin geometri
-npm run dist:win   # membuat release/Rancang-win32-x64 (Rancang.exe)
+npm run dist:win   # membuat release/Esa-win32-x64 (Esa.exe, dengan ikon Esa)
 ```
 
-## Alat (versi 0.3)
+## Alat (versi 0.4)
 
 | Tombol | Alat | Keterangan |
 |---|---|---|
@@ -30,8 +32,11 @@ npm run dist:win   # membuat release/Rancang-win32-x64 (Rancang.exe)
 | M | Pindah/Salin | Ctrl = salin. Setelah menyalin, ketik `x5` (larik 5 buah) atau `/5` (bagi rata) |
 | E | Hapus | Klik atau seret melewati garis |
 | T | Meteran | Ukur jarak dua titik (lengkap dengan ΔX, ΔY, ΔZ) |
+| D | Ukuran (dimensi) | Klik titik awal, titik akhir, lalu geser untuk menaruh garis ukur dan klik. Klik di tengah garis = langsung ukur garis itu. Ukuran ikut berubah bila titiknya dipindah |
 | B | Cat | Warnai bidang. Ctrl = semua yang terhubung, Shift = semua bermaterial sama, Alt = ambil material |
 | O / H / Z | Orbit / Geser / Zoom | Tombol tengah mouse = orbit, Shift + tengah = geser, roda = zoom ke arah kursor |
+| V | Paralel / perspektif | Proyeksi paralel: garis sejajar tetap sejajar, skala sama di seluruh layar |
+| Shift+T | Denah | Pandangan atas + proyeksi paralel, untuk layout gudang |
 
 **Inferensi otomatis:** titik ujung, titik tengah, pada garis, pada bidang, titik asal, dan sejajar
 sumbu X/Y/Z. Panah → ← ↑ mengunci sumbu X/Y/Z, panah ↓ melepas kunci, tahan Shift untuk mengunci
@@ -41,7 +46,8 @@ arah yang sedang terdeteksi.
 Desimal memakai koma atau titik (`5,25`), dan bisa memakai satuan `mm`, `cm`, atau `m`.
 
 **Menu:** Berkas (Baru, Buka, Simpan, Simpan Sebagai, Ekspor OBJ, Keluar), Edit, Tampilan
-(grid, sumbu, mode X-ray, panel, satuan m/cm/mm), Kamera, Gambar, Alat, Bantuan.
+(grid, sumbu, mode X-ray, panel, satuan m/cm/mm), Kamera (Proyeksi Paralel, Perspektif, Denah,
+pandangan standar), Gambar, Alat, Gudang, Bantuan.
 
 **Warna & material:** 12 warna dasar, warna bebas (pemilih warna), material gudang (lantai epoksi,
 marka kuning, rangka & balok rak, palet kayu, panel sandwich, atap spandek) dan material umum
@@ -59,7 +65,8 @@ balok, kedalaman, tinggi, level balok, palet per bay, dan apakah lantai dasar di
 komponen lengkap dengan tiang, balok, palet, dan muatan, lalu ditempatkan dengan klik (Tab = putar 90°).
 Panel Ringkasan Model menampilkan **jumlah rak** dan **total posisi palet**.
 
-**Berkas:** format `.rancang` (menyimpan material, kamera, dan satuan) dan ekspor `.obj`.
+**Berkas:** format `.esa` (menyimpan material, ukuran, kamera, proyeksi, dan satuan) dan ekspor `.obj`.
+Berkas lama `.rancang` tetap bisa dibuka.
 
 ## Struktur kode
 
@@ -67,14 +74,14 @@ Panel Ringkasan Model menampilkan **jumlah rak** dan **total posisi palet**.
 - `src/viewer.js`: tampilan 3D (Three.js), kamera, dan picking
 - `src/inference.js`: snap/inferensi
 - `src/tools.js`: alat-alat
-- `src/app.js`: antarmuka, urungkan/ulangi, berkas, mode edit grup/komponen
+- `src/app.js`: antarmuka, urungkan/ulangi, berkas, mode edit grup/komponen, gambar ukuran (SVG)
+- `build/icon.ico`, `assets/logo.png`: ikon dan logo Esa
 - `src/rack.js`: pembuat rak palet selektif
 - `src/menu.js`, `src/dialog.js`: baris menu dan kotak dialog
 - `main.cjs`, `preload.cjs`: jendela desktop Electron dan dialog berkas
 
 ## Rencana berikutnya
 
-2. Proyeksi paralel (denah tampak atas yang presisi) dan dimensi/label
 3. Busur/lingkaran, offset, putar, skala, garis bantu (guide)
 4. Layer (tag) dan material buatan sendiri dari foto
 5. Pustaka objek gudang: rak selektif, palet, dok, forklift

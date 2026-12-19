@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
-  <title>Rancang — Layout Gudang 3D</title>
+  <title>Esa — Layout Gudang 3D</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <header id="topbar">
-    <div class="brand"><span class="brand-mark"></span>Rancang</div>
+    <div class="brand"><img class="brand-mark" src="assets/logo.png" alt="" />Esa</div>
     <div id="menubar"></div>
     <div class="sep"></div>
     <div class="group" id="file-actions"></div>
@@ -24,6 +24,7 @@
     <section id="viewport">
       <div id="marker" class="marker"><span class="marker-dot"></span><span class="marker-label"></span></div>
       <div id="selbox"></div>
+      <svg id="dims"></svg>
       <div id="toast"></div>
     </section>
     <aside id="panel">
@@ -43,7 +44,7 @@
     <div id="hint"></div>
     <div id="vcb"><label id="vcb-label">Ukuran</label><div id="vcb-value"></div></div>
   </footer>
-  <input type="file" id="file-input" accept=".rancang,.json" hidden />
+  <input type="file" id="file-input" accept=".esa,.rancang,.json" hidden />
   <script src="dist/app.js"></script>
 </body>
 </html>

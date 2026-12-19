@@ -87,6 +87,8 @@ class Tool {
   }
   // entitas di bawah kursor: garis, bidang, atau instance grup/komponen
   pickEntity(e) {
+    const dim = this.app.pickDim(e.x, e.y);
+    if (dim) return { type: 'dim', id: dim };
     const edge = this.viewer.pickEdge(this.model, e.x, e.y, 6);
     if (edge) return { type: 'edge', id: edge.id };
     const face = this.viewer.pickFace(e.x, e.y);
@@ -131,6 +133,12 @@ export class SelectTool extends Tool {
       if (!e.shift && !e.ctrl) this.app.clearSelection(false);
       for (const f of this.model.faces.values()) if (test(f.loop)) sel.faces.add(f.id);
       for (const ed of this.model.edges.values()) if (test([ed.a, ed.b])) sel.edges.add(ed.id);
+      for (const d of this.model.dims.values()) {
+        const { a, b } = this.model.dimPoints(d);
+        const pts = [a.clone().add(d.off), b.clone().add(d.off)].map((p) => this.viewer.toScreen(p));
+        const ins = (q) => !q.behind && q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1;
+        if (crossing ? pts.some(ins) : pts.every(ins)) sel.dims.add(d.id);
+      }
       if (!this.app.ctx) {
         const root = this.app.root;
         for (const iid of root.instances.keys()) {
@@ -146,7 +154,10 @@ export class SelectTool extends Tool {
       const edge = hit && hit.type === 'edge' ? { id: hit.id } : null;
       const face = hit && hit.type === 'face' ? { faceId: hit.id } : null;
       const toggle = (set, id) => (e.shift && set.has(id) ? set.delete(id) : set.add(id));
-      if (hit && hit.type === 'instance') {
+      if (hit && hit.type === 'dim') {
+        if (!e.shift && !e.ctrl) this.app.clearSelection(false);
+        toggle(sel.dims, hit.id);
+      } else if (hit && hit.type === 'instance') {
         if (e.detail >= 2) {
           this.down = null;
           this.app.enterEdit(hit.id);
@@ -542,7 +553,7 @@ export class MoveTool extends Tool {
       const sel = this.app.sel;
       if (!sel.faces.size && !sel.edges.size && !sel.instances.size) {
         const hit = this.pickEntity(e);
-        if (!hit) return;
+        if (!hit || hit.type === 'dim') return;
         if (hit.type === 'edge') sel.edges.add(hit.id);
         else if (hit.type === 'instance') sel.instances.add(hit.id);
         else {
@@ -620,19 +631,20 @@ export class EraseTool extends Tool {
   hint = 'Klik garis/bidang untuk menghapus, atau tahan dan seret melewati beberapa garis.';
   reset() {
     super.reset();
-    this.marked = { faces: new Set(), edges: new Set(), instances: new Set() };
+    this.marked = { faces: new Set(), edges: new Set(), instances: new Set(), dims: new Set() };
     this.down = false;
   }
   mark(e) {
     const hit = this.pickEntity(e);
-    if (hit && hit.type === 'edge') this.marked.edges.add(hit.id);
+    if (hit && hit.type === 'dim') this.marked.dims.add(hit.id);
+    else if (hit && hit.type === 'edge') this.marked.edges.add(hit.id);
     else if (hit && hit.type === 'instance') this.marked.instances.add(hit.id);
     else if (hit && hit.type === 'face' && !this.down) this.marked.faces.add(hit.id);
     this.app.refresh(this.marked);
   }
   onDown(e) {
     if (e.button !== 0) return;
-    this.marked = { faces: new Set(), edges: new Set(), instances: new Set() };
+    this.marked = { faces: new Set(), edges: new Set(), instances: new Set(), dims: new Set() };
     this.mark(e);
     this.down = true;
   }
@@ -642,15 +654,16 @@ export class EraseTool extends Tool {
   onUp() {
     if (!this.down) return;
     this.down = false;
-    if (this.marked.faces.size || this.marked.edges.size || this.marked.instances.size) {
+    if (this.marked.faces.size || this.marked.edges.size || this.marked.instances.size || this.marked.dims.size) {
       const before = this.model.snapshot();
       for (const id of this.marked.faces) this.model.removeFace(id);
       for (const id of this.marked.edges) this.model.removeEdge(id);
       for (const id of this.marked.instances) this.model.instances.delete(id);
+      for (const id of this.marked.dims) this.model.dims.delete(id);
       this.model.pruneDefs();
       this.app.commit(before);
     }
-    this.marked = { faces: new Set(), edges: new Set(), instances: new Set() };
+    this.marked = { faces: new Set(), edges: new Set(), instances: new Set(), dims: new Set() };
     this.app.clearSelection();
   }
 }
@@ -813,6 +826,96 @@ export class TapeTool extends Tool {
     const dv = this.lastInf.point.clone().sub(this.p1);
     this.app.flash(`Jarak: ${formatLength(d)}  (ΔX ${formatLength(Math.abs(dv.x))}, ΔY ${formatLength(Math.abs(dv.y))}, ΔZ ${formatLength(Math.abs(dv.z))})`, 6000);
     this.reset();
+  }
+}
+
+// ---------------- Ukuran (dimensi) ----------------
+// Klik titik awal, klik titik akhir, lalu geser mouse untuk menaruh garis ukur dan klik sekali lagi.
+export class DimTool extends Tool {
+  name = 'dim';
+  hint = 'Klik titik awal ukuran, lalu titik akhir. Klik garis = ukur garis itu. Geser untuk menaruh garis ukur, klik untuk selesai.';
+  vcbLabel = 'Ukuran';
+  reset() {
+    super.reset();
+    this.a = null;
+    this.b = null;
+    this.off = null;
+    this.app.previewDim = null;
+  }
+  endpointId(inf) {
+    return inf && inf.type === 'endpoint' && this.model.verts.has(inf.vertexId) ? inf.vertexId : null;
+  }
+  onMove(e) {
+    this.viewer.clearOverlay();
+    if (!this.b) {
+      const inf = infer(this.viewer, this.model, e.x, e.y, { start: this.a?.point, lockAxis: this.lock });
+      this.lastInf = inf;
+      this.app.showInference(inf);
+      this.app.previewDim = this.a && inf ? { a: this.a.point, b: inf.point, off: new THREE.Vector3() } : null;
+      if (this.a && inf) {
+        this.viewer.addLine([this.a.point, inf.point], this.lineColor(inf), true);
+        this.app.setVCB('Ukuran', formatLength(this.a.point.distanceTo(inf.point)));
+      }
+    } else {
+      this.app.showInference(null);
+      this.off = this.offsetAt(e.x, e.y);
+      this.app.previewDim = { a: this.a.point, b: this.b.point, off: this.off };
+    }
+    this.viewer.render();
+  }
+  // geseran garis ukur: tegak lurus garis a-b, pada bidang sumbu yang paling menghadap kamera
+  offsetAt(sx, sy) {
+    const a = this.a.point;
+    const d = this.b.point.clone().sub(a).normalize();
+    const ray = this.viewer.ray(sx, sy);
+    let best = null;
+    for (const ax of [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)]) {
+      const u = ax.clone().addScaledVector(d, -ax.dot(d));
+      if (u.lengthSq() < 1e-6) continue;
+      u.normalize();
+      const n = new THREE.Vector3().crossVectors(d, u).normalize();
+      const facing = Math.abs(n.dot(ray.direction));
+      if (facing < 0.05) continue;
+      if (!best || facing > best.facing) best = { u, n, facing };
+    }
+    if (!best) return new THREE.Vector3();
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(best.n, a);
+    const hit = ray.intersectPlane(plane, new THREE.Vector3());
+    if (!hit) return this.off || new THREE.Vector3();
+    return best.u.clone().multiplyScalar(hit.sub(a).dot(best.u));
+  }
+  onDown(e) {
+    if (e.button !== 0) return;
+    if (!this.a) {
+      const inf = this.lastInf;
+      if (!inf) return;
+      // klik di tengah garis = langsung ukur garis itu
+      if ((inf.type === 'edge' || inf.type === 'midpoint') && this.model.edges.has(inf.edgeId)) {
+        const ed = this.model.edges.get(inf.edgeId);
+        this.a = { point: this.model.pos(ed.a).clone(), vid: ed.a };
+        this.b = { point: this.model.pos(ed.b).clone(), vid: ed.b };
+        this.app.setHint('Geser untuk menaruh garis ukur, lalu klik. Esc = batal.');
+        this.onMove(e);
+        return;
+      }
+      this.a = { point: inf.point.clone(), vid: this.endpointId(inf) };
+      this.app.setHint('Klik titik akhir ukuran. Esc = batal.');
+      return;
+    }
+    if (!this.b) {
+      const inf = this.lastInf;
+      if (!inf || inf.point.distanceTo(this.a.point) < 1e-4) return;
+      this.b = { point: inf.point.clone(), vid: this.endpointId(inf) };
+      this.app.setHint('Geser untuk menaruh garis ukur, lalu klik. Esc = batal.');
+      this.onMove(e);
+      return;
+    }
+    const off = this.offsetAt(e.x, e.y);
+    const before = this.model.snapshot();
+    this.model.addDimension(this.a.point, this.b.point, off, this.a.vid, this.b.vid);
+    this.reset();
+    this.app.setHint(this.hint);
+    this.app.commit(before);
   }
 }
 

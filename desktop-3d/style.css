@@ -6,8 +6,8 @@
   --panel-2: #262f45;
   --panel-text: #e9e4d6;
   --muted: #9aa3b8;
-  --accent: #ff7a1a;
-  --accent-soft: #ffb37a;
+  --accent: #f29466;
+  --accent-soft: #f6b896;
   --line: #34405c;
   font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
 }
@@ -17,7 +17,7 @@ body { display: flex; flex-direction: column; }
 
 #topbar { height: 46px; display: flex; align-items: center; gap: 6px; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .brand { font-weight: 700; letter-spacing: 0.5px; font-size: 15px; display: flex; align-items: center; gap: 8px; margin-right: 10px; }
-.brand-mark { width: 18px; height: 18px; border: 2.5px solid var(--accent); transform: rotate(45deg); border-radius: 3px; }
+.brand-mark { width: 24px; height: 24px; display: block; }
 .group { display: flex; gap: 2px; }
 .sep { width: 1px; height: 24px; background: var(--line); margin: 0 6px; }
 .spacer { flex: 1; }
@@ -148,3 +148,17 @@ body.no-panel #panel { display: none; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 .modal-actions button { border: 1px solid var(--line); background: var(--panel-2); color: var(--panel-text); border-radius: 7px; padding: 7px 14px; font: inherit; cursor: pointer; }
 .modal-actions .modal-ok { background: var(--accent); border-color: var(--accent); color: #1d2436; font-weight: 600; }
+
+/* ukuran (dimensi) */
+#dims { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; overflow: hidden; }
+#dims line { stroke: #24324f; stroke-width: 1.1; }
+#dims .ext { stroke-opacity: 0.75; }
+#dims .tick { stroke-width: 1.6; }
+#dims .dot { fill: #24324f; }
+#dims .lbl { fill: rgba(250, 246, 236, 0.92); stroke: #24324f; stroke-width: 0.6; }
+#dims text { font: 600 11px "Segoe UI", system-ui, sans-serif; fill: #1f2a44; text-anchor: middle; }
+#dims .sel line { stroke: #e8743b; }
+#dims .sel .dot { fill: #e8743b; }
+#dims .sel .lbl { stroke: #e8743b; stroke-width: 1.2; }
+#dims .preview line { stroke: #e8743b; stroke-dasharray: 4 3; }
+#dims .preview .tick, #dims .preview .dl { stroke-dasharray: none; }

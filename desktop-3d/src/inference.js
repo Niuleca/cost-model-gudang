@@ -92,7 +92,7 @@ export function infer(viewer, model, sx, sy, opts = {}) {
 
   const plane = opts.plane || new THREE.Plane(new THREE.Vector3(0, 0, 1), opts.start ? -opts.start.z : 0);
   const p = ray.intersectPlane(plane, new THREE.Vector3());
-  if (p && p.distanceTo(viewer.camera.position) < 3000) {
+  if (p && p.distanceTo(viewer.persp.position) < 3000) {
     return { point: p, type: 'ground', label: opts.plane ? '' : LABELS.ground, face: null };
   }
   return null;

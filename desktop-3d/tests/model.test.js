@@ -161,3 +161,20 @@ test('pembuat rak menghitung posisi palet', async () => {
   const r2 = buildRack({ bay: 1, level: 3, lantaiDasar: false, tampilkanPalet: false });
   assert.equal(r2.meta.posisiPalet, 6);
 });
+
+test('ukuran (dimensi) tersimpan dan mengikuti titik yang dipindah', () => {
+  const m = new Model();
+  const a = m.addVertex(new Vector3(0, 0, 0));
+  const b = m.addVertex(new Vector3(4, 0, 0));
+  m.addEdge(a, b);
+  const id = m.addDimension(new Vector3(0, 0, 0), new Vector3(4, 0, 0), new Vector3(0, -1, 0), a, b);
+  assert.equal(m.dimPoints(m.dims.get(id)).len, 4);
+  m.moveVerts([b], new Vector3(2, 0, 0));
+  assert.equal(m.dimPoints(m.dims.get(id)).len, 6);
+  const m2 = new Model();
+  m2.restore(m.snapshot());
+  assert.equal(m2.dims.size, 1);
+  const d = m2.dims.get(id);
+  assert.equal(m2.dimPoints(d).len, 6);
+  assert.deepEqual(d.off.toArray(), [0, -1, 0]);
+});

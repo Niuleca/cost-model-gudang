@@ -21,6 +21,7 @@ const TOOLBAR = [
   ['move', 'Pindah / Salin', 'M', T.MoveTool],
   ['erase', 'Hapus', 'E', T.EraseTool],
   ['tape', 'Meteran', 'T', T.TapeTool],
+  ['dim', 'Ukuran (dimensi)', 'D', T.DimTool],
   ['paint', 'Cat (warna & material)', 'B', T.PaintTool],
   '-',
   ['orbit', 'Orbit', 'O', T.OrbitTool],
@@ -28,14 +29,17 @@ const TOOLBAR = [
   ['zoom', 'Zoom', 'Z', T.ZoomTool],
 ];
 
-const KEYMAP = { ' ': 'select', l: 'line', r: 'rect', p: 'pushpull', m: 'move', e: 'erase', t: 'tape', b: 'paint', o: 'orbit', h: 'pan', z: 'zoom' };
+const KEYMAP = { ' ': 'select', l: 'line', r: 'rect', p: 'pushpull', m: 'move', e: 'erase', t: 'tape', d: 'dim', b: 'paint', o: 'orbit', h: 'pan', z: 'zoom' };
 
 class App {
   constructor() {
     this.root = new Model(); // dokumen: geometri + definisi + instance
     this.ctx = null; // null = model utama, {instanceId, defId} = sedang mengedit di dalam grup/komponen
     this.viewer = new Viewer(document.getElementById('viewport'));
-    this.sel = { faces: new Set(), edges: new Set(), instances: new Set() };
+    this.sel = { faces: new Set(), edges: new Set(), instances: new Set(), dims: new Set() };
+    this.previewDim = null;
+    this.dimsEl = document.getElementById('dims');
+    this.viewer.onAfterRender = () => this.drawDims();
     this.hoverFace = null;
     this.undoStack = [];
     this.redoStack = [];
@@ -46,7 +50,7 @@ class App {
     this.markerEl = document.getElementById('marker');
     this.lastInf = null;
     this.currentMaterial = 'rak-biru';
-    setUnit(localStorage.getItem('rancang.satuan') || 'm');
+    setUnit((localStorage.getItem('esa.satuan') || localStorage.getItem('rancang.satuan')) || 'm');
     this.buildUI();
     this.bindEvents();
     this.setTool('select');
@@ -93,12 +97,13 @@ class App {
       this.iconButton('top', 'Pandangan atas (denah)', () => this.viewer.setView('atas', this.model)),
       this.iconButton('front', 'Pandangan depan', () => this.viewer.setView('depan', this.model)),
       this.iconButton('side', 'Pandangan kanan', () => this.viewer.setView('kanan', this.model)),
-      this.iconButton('extents', 'Zoom semua (Shift+Z)', () => this.viewer.zoomExtents(this.model))
+      this.iconButton('extents', 'Zoom semua (Shift+Z)', () => this.viewer.zoomExtents(this.model)),
+      (this.parallelBtn = this.iconButton('parallel', 'Proyeksi paralel / perspektif (V)', () => this.setParallel(!this.viewer.parallel)))
     );
     const sc = [
       ['Spasi', 'Pilih'], ['L', 'Garis'], ['R', 'Persegi'], ['P', 'Push/Pull'], ['M', 'Pindah'], ['Ctrl', 'Salin (saat pindah)'],
-      ['E', 'Hapus'], ['T', 'Meteran'], ['B', 'Cat (Alt = ambil)'], ['O / H / Z', 'Orbit / Geser / Zoom'], ['Tengah mouse', 'Orbit'],
-      ['Shift+tengah', 'Geser'], ['Roda', 'Zoom'], ['Shift+Z', 'Zoom semua'], ['→ ← ↑', 'Kunci sumbu X/Y/Z'],
+      ['E', 'Hapus'], ['T', 'Meteran'], ['D', 'Ukuran (dimensi)'], ['B', 'Cat (Alt = ambil)'], ['O / H / Z', 'Orbit / Geser / Zoom'], ['Tengah mouse', 'Orbit'],
+      ['Shift+tengah', 'Geser'], ['Roda', 'Zoom'], ['Shift+Z', 'Zoom semua'], ['V', 'Paralel / perspektif'], ['Shift+T', 'Denah'], ['→ ← ↑', 'Kunci sumbu X/Y/Z'],
       ['Shift', 'Kunci arah'], ['Ketik + Enter', 'Ukuran tepat'], ['x5', 'Larik 5 salinan'], ['Del', 'Hapus pilihan'], ['Esc', 'Batal'],
     ];
     document.getElementById('shortcuts').innerHTML = sc.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('');
@@ -129,7 +134,7 @@ class App {
         '-',
         { label: 'Pilih Semua', key: 'Ctrl+A', action: () => this.selectAll() },
         { label: 'Batalkan Pilihan', key: 'Ctrl+T', action: () => this.clearSelection() },
-        { label: 'Hapus', key: 'Del', action: () => this.deleteSelection(), enabled: () => this.sel.faces.size + this.sel.edges.size + this.sel.instances.size > 0 },
+        { label: 'Hapus', key: 'Del', action: () => this.deleteSelection(), enabled: () => this.sel.faces.size + this.sel.edges.size + this.sel.instances.size + this.sel.dims.size > 0 },
         '-',
         { label: 'Buat Grup', key: 'Ctrl+G', action: () => this.makeDefinition('group'), enabled: () => !this.ctx },
         { label: 'Buat Komponen…', key: 'G', action: () => this.makeDefinition('component'), enabled: () => !this.ctx },
@@ -148,6 +153,10 @@ class App {
         { label: 'Satuan', items: [unit('m', 'Meter (m)'), unit('cm', 'Sentimeter (cm)'), unit('mm', 'Milimeter (mm)')] },
       ] },
       { label: 'Kamera', items: [
+        { label: 'Proyeksi Paralel', action: () => this.setParallel(true), checked: () => this.viewer.parallel },
+        { label: 'Perspektif', action: () => this.setParallel(false), checked: () => !this.viewer.parallel },
+        { label: 'Denah (atas + paralel)', key: 'Shift+T', action: () => this.planView() },
+        '-',
         view('iso', 'Iso'),
         view('atas', 'Atas (denah)'),
         view('depan', 'Depan'),
@@ -170,6 +179,7 @@ class App {
         tool('pushpull', 'Tarik/Dorong', 'P'),
         '-',
         tool('tape', 'Meteran', 'T'),
+        tool('dim', 'Ukuran (Dimensi)', 'D'),
       ] },
       { label: 'Gudang', items: [
         { label: 'Buat Rak Palet…', action: () => this.createRack() },
@@ -177,7 +187,7 @@ class App {
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Rancang', action: () => alert('Rancang 0.3\nPemodelan 3D offline untuk layout gudang.') },
+        { label: 'Tentang Esa', action: () => alert('Esa 0.4\nPemodelan 3D offline untuk layout gudang.') },
       ] },
     ];
   }
@@ -199,9 +209,9 @@ class App {
     const M = root.instanceMatrix(iid);
     const Minv = M.clone().invert();
     const v = this.viewer;
-    v.camera.position.applyMatrix4(Minv);
+    v.persp.position.applyMatrix4(Minv);
     v.target.applyMatrix4(Minv);
-    v.camera.lookAt(v.target);
+    v.persp.lookAt(v.target);
     v.setFrame(Minv);
     this.ctx = { instanceId: iid, defId: inst.defId };
     this.clearSelection(false);
@@ -218,9 +228,9 @@ class App {
     const inst = this.root.instances.get(instanceId);
     const M = inst ? this.root.instanceMatrix(instanceId) : new THREE.Matrix4();
     const v = this.viewer;
-    v.camera.position.applyMatrix4(M);
+    v.persp.position.applyMatrix4(M);
     v.target.applyMatrix4(M);
-    v.camera.lookAt(v.target);
+    v.persp.lookAt(v.target);
     v.setFrame(null);
     const d = this.root.defs.get(defId);
     if (d) v.forgetDef(d.model);
@@ -399,7 +409,7 @@ class App {
     const hit = this.tools.select.pickEntity(p);
     const sel = this.sel;
     if (hit) {
-      const set = hit.type === 'instance' ? sel.instances : hit.type === 'edge' ? sel.edges : sel.faces;
+      const set = hit.type === 'dim' ? sel.dims : hit.type === 'instance' ? sel.instances : hit.type === 'edge' ? sel.edges : sel.faces;
       if (!set.has(hit.id)) {
         this.clearSelection(false);
         set.add(hit.id);
@@ -429,8 +439,8 @@ class App {
       items.push({ label: 'Buat Grup', key: 'Ctrl+G', action: () => this.makeDefinition('group') });
       items.push({ label: 'Buat Komponen…', key: 'G', action: () => this.makeDefinition('component') });
     }
-    if (hasGeo || nInst) {
-      items.push('-');
+    if (hasGeo || nInst || sel.dims.size) {
+      if (items.length) items.push('-');
       items.push({ label: 'Hapus', key: 'Del', action: () => this.deleteSelection() });
     }
     if (this.ctx) {
@@ -439,6 +449,21 @@ class App {
     }
     if (!items.length) items.push({ label: 'Buat Rak…', action: () => this.createRack() }, { label: 'Zoom Semua', action: () => this.viewer.zoomExtents(this.model) });
     showContextMenuAt(items, clientX, clientY);
+  }
+
+  // ---------- proyeksi ----------
+  setParallel(on, notify = true) {
+    this.viewer.setParallel(on);
+    this.parallelBtn?.classList.toggle('active', this.viewer.parallel);
+    this.updateMarkerOnly?.();
+    if (notify) this.flash(this.viewer.parallel ? 'Proyeksi paralel (tanpa perspektif)' : 'Perspektif');
+  }
+
+  // denah: pandangan atas tanpa perspektif, cocok untuk layout gudang
+  planView() {
+    this.setParallel(true, false);
+    this.viewer.setView('atas', this.model);
+    this.flash('Denah: pandangan atas, proyeksi paralel');
   }
 
   toggleGrid(which) {
@@ -467,7 +492,7 @@ class App {
 
   setUnitPref(u) {
     setUnit(u);
-    localStorage.setItem('rancang.satuan', u);
+    localStorage.setItem('esa.satuan', u);
     this.refresh();
     this.flash('Satuan: ' + UNITS[u].label);
   }
@@ -558,6 +583,87 @@ class App {
     drawMarker(this.markerEl, this.viewer, this.lastInf);
   }
 
+  // ---------- ukuran (dimensi) di layar ----------
+  // garis ukur digambar sebagai SVG di atas kanvas agar tulisannya selalu tajam dan mudah dibaca
+  dimScreen(a, b, off) {
+    const v = this.viewer;
+    const A = v.toScreen(a);
+    const B = v.toScreen(b);
+    const A2 = v.toScreen(a.clone().add(off));
+    const B2 = v.toScreen(b.clone().add(off));
+    if (A.behind || B.behind || A2.behind || B2.behind) return null;
+    return { A, B, A2, B2 };
+  }
+
+  dimSVG(a, b, off, cls) {
+    const s = this.dimScreen(a, b, off);
+    if (!s) return '';
+    const { A, B, A2, B2 } = s;
+    const f = (n) => n.toFixed(1);
+    let out = `<g class="${cls}">`;
+    // garis bantu dari benda ke garis ukur, sedikit melewatinya
+    for (const [P, Q] of [[A, A2], [B, B2]]) {
+      const dx = Q.x - P.x;
+      const dy = Q.y - P.y;
+      const L = Math.hypot(dx, dy);
+      if (L < 2) continue;
+      const gap = Math.min(4, L / 3);
+      out += `<line class="ext" x1="${f(P.x + (dx / L) * gap)}" y1="${f(P.y + (dy / L) * gap)}" x2="${f(Q.x + (dx / L) * 7)}" y2="${f(Q.y + (dy / L) * 7)}"/>`;
+    }
+    out += `<line class="dl" x1="${f(A2.x)}" y1="${f(A2.y)}" x2="${f(B2.x)}" y2="${f(B2.y)}"/>`;
+    // tanda miring (gaya gambar arsitek) di kedua ujung
+    const ux = B2.x - A2.x;
+    const uy = B2.y - A2.y;
+    const ul = Math.hypot(ux, uy) || 1;
+    const tx = ((ux - uy) / ul) * 5;
+    const ty = ((uy + ux) / ul) * 5;
+    for (const P of [A2, B2]) out += `<line class="tick" x1="${f(P.x - tx)}" y1="${f(P.y - ty)}" x2="${f(P.x + tx)}" y2="${f(P.y + ty)}"/><circle class="dot" cx="${f(P.x)}" cy="${f(P.y)}" r="1.8"/>`;
+    let ang = (Math.atan2(uy, ux) * 180) / Math.PI;
+    if (ang > 90) ang -= 180;
+    if (ang < -90) ang += 180;
+    const mx = (A2.x + B2.x) / 2;
+    const my = (A2.y + B2.y) / 2;
+    const text = esc(formatLength(a.distanceTo(b)));
+    const w = text.length * 6.6 + 10;
+    out += `<g transform="translate(${f(mx)} ${f(my)}) rotate(${ang.toFixed(1)})"><rect class="lbl" x="${f(-w / 2)}" y="-17" width="${f(w)}" height="15" rx="3"/><text x="0" y="-6">${text}</text></g>`;
+    return out + '</g>';
+  }
+
+  drawDims() {
+    if (!this.dimsEl) return;
+    const m = this.model;
+    let html = '';
+    for (const d of m.dims.values()) {
+      const { a, b } = m.dimPoints(d);
+      html += this.dimSVG(a, b, d.off, this.dimHighlight?.has(d.id) ? 'dim sel' : 'dim');
+    }
+    if (this.previewDim) html += this.dimSVG(this.previewDim.a, this.previewDim.b, this.previewDim.off, 'dim preview');
+    this.dimsEl.innerHTML = html;
+  }
+
+  // ukuran di bawah kursor (dekat garis ukur atau tulisannya)
+  pickDim(sx, sy) {
+    const m = this.model;
+    let best = null;
+    for (const d of m.dims.values()) {
+      const { a, b } = m.dimPoints(d);
+      const s = this.dimScreen(a, b, d.off);
+      if (!s) continue;
+      const { A2, B2 } = s;
+      const dx = B2.x - A2.x;
+      const dy = B2.y - A2.y;
+      const l2 = dx * dx + dy * dy || 1;
+      const t = Math.min(1, Math.max(0, ((sx - A2.x) * dx + (sy - A2.y) * dy) / l2));
+      let dist = Math.hypot(A2.x + dx * t - sx, A2.y + dy * t - sy);
+      // tulisan berada sedikit di atas garis
+      const mx = (A2.x + B2.x) / 2;
+      const my = (A2.y + B2.y) / 2;
+      if (Math.hypot(sx - mx, sy - my) < 24) dist = Math.min(dist, 3);
+      if (dist < 6 && (!best || dist < best.dist)) best = { id: d.id, dist };
+    }
+    return best ? best.id : null;
+  }
+
   showSelectBox(a, b) {
     const el = document.getElementById('selbox');
     if (!a) {
@@ -576,6 +682,7 @@ class App {
     this.sel.faces.clear();
     this.sel.edges.clear();
     this.sel.instances.clear();
+    this.sel.dims.clear();
     if (refresh) this.refresh();
   }
 
@@ -585,7 +692,9 @@ class App {
     for (const id of [...this.sel.faces]) if (!this.model.faces.has(id)) this.sel.faces.delete(id);
     for (const id of [...this.sel.edges]) if (!this.model.edges.has(id)) this.sel.edges.delete(id);
     for (const id of [...this.sel.instances]) if (this.ctx || !this.root.instances.has(id)) this.sel.instances.delete(id);
+    for (const id of [...this.sel.dims]) if (!this.model.dims.has(id)) this.sel.dims.delete(id);
     const hl = highlight || this.sel;
+    this.dimHighlight = hl.dims || new Set();
     this.viewer.rebuildWorld(this.root, this.ctx, hl);
     this.viewer.rebuild(this.model, hl, this.hoverFace);
     this.updateInfo();
@@ -615,7 +724,12 @@ class App {
         if (pp) html += row('Posisi palet', pp);
       }
     }
-    if (!faces.size && !edges.size && !instances.size) html = '<div class="empty">Belum ada yang dipilih</div>';
+    const dsel = this.sel.dims;
+    if (dsel.size) {
+      const lens = [...dsel].map((id) => m.dimPoints(m.dims.get(id)).len);
+      html += row('Ukuran (dimensi)', dsel.size) + row(dsel.size === 1 ? 'Panjang' : 'Total', formatLength(lens.reduce((x, y) => x + y, 0)));
+    }
+    if (!faces.size && !edges.size && !instances.size && !dsel.size) html = '<div class="empty">Belum ada yang dipilih</div>';
     else if (faces.size || edges.size) {
       if (faces.size) {
         let area = 0;
@@ -722,9 +836,10 @@ class App {
   }
 
   deleteSelection() {
-    const { faces, edges, instances } = this.sel;
-    if (!faces.size && !edges.size && !instances.size) return;
+    const { faces, edges, instances, dims } = this.sel;
+    if (!faces.size && !edges.size && !instances.size && !dims.size) return;
     const before = this.model.snapshot();
+    for (const id of dims) this.model.dims.delete(id);
     for (const id of faces) this.model.removeFace(id);
     for (const id of edges) this.model.removeEdge(id);
     for (const id of instances) this.model.instances.delete(id);
@@ -739,7 +854,7 @@ class App {
     const name = this.filePath ? this.filePath.split(/[\\/]/).pop() : 'Tanpa judul';
     const inside = this.ctx ? ' › ' + (this.root.defs.get(this.ctx.defId)?.name || '') : '';
     document.getElementById('docname').textContent = name + (d ? ' •' : '') + inside;
-    document.title = `${name}${d ? ' •' : ''} — Rancang`;
+    document.title = `${name}${d ? ' •' : ''} — Esa`;
   }
 
   // ---------- berkas ----------
@@ -759,12 +874,12 @@ class App {
   async saveFile(saveAs = false) {
     if (this.ctx) this.exitEdit(false);
     const data = JSON.stringify({ ...this.root.toJSON(), kamera: this.cameraState(), satuan: getUnit() });
-    if (window.rancang) {
-      const res = await window.rancang.save({ data, path: saveAs ? null : this.filePath });
+    if (window.esa) {
+      const res = await window.esa.save({ data, path: saveAs ? null : this.filePath });
       if (!res) return;
       this.filePath = res;
     } else {
-      download('model.rancang', data, 'application/json');
+      download('model.esa', data, 'application/json');
     }
     this.setDirty(false);
     this.flash('Tersimpan');
@@ -773,12 +888,12 @@ class App {
   async openFile() {
     if (this.dirty && !confirm('Perubahan belum disimpan. Buka berkas lain?')) return;
     let res;
-    if (window.rancang) res = await window.rancang.open();
+    if (window.esa) res = await window.esa.open();
     else res = await pickFile();
     if (!res) return;
     try {
       const j = JSON.parse(res.data);
-      if (j.format !== 'rancang-model') throw new Error('bukan berkas Rancang');
+      if (j.format !== 'esa-model' && j.format !== 'rancang-model') throw new Error('bukan berkas Esa');
       if (this.ctx) this.exitEdit(false);
       this.root.fromJSON(j);
       this.filePath = res.path || null;
@@ -797,23 +912,23 @@ class App {
 
   async exportFile() {
     const obj = exportOBJ(this.root);
-    if (window.rancang) {
-      const res = await window.rancang.exportFile({ data: obj, ext: 'obj', name: 'OBJ 3D' });
+    if (window.esa) {
+      const res = await window.esa.exportFile({ data: obj, ext: 'obj', name: 'OBJ 3D' });
       if (res) this.flash('Diekspor ke ' + res.split(/[\\/]/).pop());
     } else download('model.obj', obj, 'text/plain');
   }
 
   cameraState() {
-    const c = this.viewer.camera.position;
+    const c = this.viewer.persp.position;
     const t = this.viewer.target;
-    return { pos: [c.x, c.y, c.z], target: [t.x, t.y, t.z] };
+    return { pos: [c.x, c.y, c.z], target: [t.x, t.y, t.z], paralel: this.viewer.parallel };
   }
 
   setCameraState(s) {
-    this.viewer.camera.position.set(...s.pos);
+    this.viewer.persp.position.set(...s.pos);
     this.viewer.target.set(...s.target);
-    this.viewer.camera.lookAt(this.viewer.target);
-    this.viewer.render();
+    this.viewer.persp.lookAt(this.viewer.target);
+    this.setParallel(!!s.paralel, false);
   }
 
   // ---------- event ----------
@@ -893,7 +1008,7 @@ class App {
         e.returnValue = '';
       }
     });
-    window.rancang?.onMenu?.((cmd) => this.command(cmd));
+    window.esa?.onMenu?.((cmd) => this.command(cmd));
   }
 
   command(cmd) {
@@ -960,6 +1075,14 @@ class App {
     }
     if (k === 'Z' && e.shiftKey) {
       this.viewer.zoomExtents(this.model);
+      return;
+    }
+    if (k === 'T' && e.shiftKey) {
+      this.planView();
+      return;
+    }
+    if ((k === 'v' || k === 'V') && !e.shiftKey) {
+      this.setParallel(!this.viewer.parallel);
       return;
     }
     if (this.tool.onKey(e, true)) {

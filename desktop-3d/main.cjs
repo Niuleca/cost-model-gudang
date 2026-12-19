@@ -12,7 +12,8 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     backgroundColor: '#1d2436',
-    title: 'Rancang',
+    icon: path.join(__dirname, 'build', 'icon.png'),
+    title: 'Esa',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -32,19 +33,20 @@ function createWindow() {
       buttons: ['Tutup tanpa menyimpan', 'Batal'],
       defaultId: 1,
       cancelId: 1,
-      title: 'Rancang',
+      title: 'Esa',
       message: 'Ada perubahan yang belum disimpan. Tetap tutup?',
     });
     if (choice === 0) e.preventDefault();
   });
 }
 
-const FILTER = [{ name: 'Model Rancang', extensions: ['rancang'] }];
+const FILTER_SAVE = [{ name: 'Model Esa', extensions: ['esa'] }];
+const FILTER_OPEN = [{ name: 'Model Esa', extensions: ['esa', 'rancang'] }];
 
 ipcMain.handle('file:save', async (_e, { data, path: current }) => {
   let target = current;
   if (!target) {
-    const r = await dialog.showSaveDialog(win, { title: 'Simpan model', filters: FILTER, defaultPath: 'model.rancang' });
+    const r = await dialog.showSaveDialog(win, { title: 'Simpan model', filters: FILTER_SAVE, defaultPath: 'model.esa' });
     if (r.canceled || !r.filePath) return null;
     target = r.filePath;
   }
@@ -53,7 +55,7 @@ ipcMain.handle('file:save', async (_e, { data, path: current }) => {
 });
 
 ipcMain.handle('file:open', async () => {
-  const r = await dialog.showOpenDialog(win, { title: 'Buka model', filters: FILTER, properties: ['openFile'] });
+  const r = await dialog.showOpenDialog(win, { title: 'Buka model', filters: FILTER_OPEN, properties: ['openFile'] });
   if (r.canceled || !r.filePaths.length) return null;
   const p = r.filePaths[0];
   return { path: p, data: fs.readFileSync(p, 'utf8') };
