@@ -5,6 +5,7 @@ import { cloneWithNewIds, copyObjects, hasClipboard, pasteObjects } from '../cor
 import { addObjects } from '../core/commands';
 import { projectBounds } from '../core/model';
 import { ProjectStore } from '../core/store';
+import { FirstRun } from './FirstRun';
 import { HelpDialog } from './HelpDialog';
 import { RightPanel } from './RightPanel';
 import { StatusBar } from './StatusBar';
@@ -30,10 +31,15 @@ export function App() {
   );
 
   const state = useProject(store);
+  const [firstRunDone, setFirstRunDone] = useState(false);
   const mode = useUi(ui, (s) => s.mode);
   const toast = useUi(ui, (s) => s.toast);
   const helpOpen = useUi(ui, (s) => s.helpOpen);
   const recovery = useUi(ui, (s) => s.recovery);
+
+  // Kartu pembuka hanya selama proyek masih kosong, dan tidak menutupi tawaran pemulihan.
+  const showFirstRun =
+    !firstRunDone && !recovery && !helpOpen && state.project.order.length === 0;
 
   const onEngine = useCallback((engine: Engine | null) => {
     engineRef.current = engine;
@@ -280,6 +286,18 @@ export function App() {
             Abaikan
           </button>
         </div>
+      )}
+
+      {showFirstRun && (
+        <FirstRun
+          store={store}
+          ui={ui}
+          onLoaded={() => {
+            setFirstRunDone(true);
+            engineRef.current?.viewport.zoomToFit(projectBounds(store.getState().project));
+          }}
+          onDismiss={() => setFirstRunDone(true)}
+        />
       )}
 
       {helpOpen && <HelpDialog mode={mode} onClose={() => ui.set({ helpOpen: false })} />}

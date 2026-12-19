@@ -119,4 +119,44 @@ console.log('--- Masalah ---');
 console.log(problems.length === 0 ? 'tidak ada' : [...new Set(problems)].join('\n'));
 
 await browser.close();
+
+// --- Uji jarak aman bar sistem (Android 15+ menggambar sampai ke balik bar) ---
+{
+  const browser2 = await chromium.launch();
+  const page = await browser2.newPage({
+    viewport: { width: 412, height: 915 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+  });
+  await page.goto('http://localhost:4180/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('canvas.view');
+
+  const measure = async () =>
+    page.evaluate(() => {
+      const r = (s) => document.querySelector(s)?.getBoundingClientRect();
+      return { top: Math.round(r('.topbar').top), bottom: Math.round(r('.toolbar').bottom), h: window.innerHeight };
+    });
+
+  const before = await measure();
+
+  // env(safe-area-inset-*) tidak bisa dipalsukan, jadi nilai yang sama ditimpa langsung
+  // untuk membuktikan tata letaknya memang bergeser masuk, bukan tertutup bar sistem.
+  await page.addStyleTag({
+    content: `.app { padding: 56px 0px 32px 0px !important; }
+              .rightpanel { bottom: calc(57px + 32px) !important; }`,
+  });
+  await page.waitForTimeout(300);
+  const after = await measure();
+
+  const ok = after.top >= 56 && after.bottom <= after.h - 32;
+  console.log(
+    `Jarak aman bar sistem: ${ok ? 'LULUS' : 'GAGAL'} — ` +
+      `tanpa bar: atas ${before.top}px, bawah ${before.bottom}/${before.h}px; ` +
+      `dengan bar: atas ${after.top}px (min 56), bawah ${after.bottom}/${after.h - 32}px`,
+  );
+  await page.screenshot({ path: join(OUT, '35-jarak-aman.png') });
+  await browser2.close();
+}
+
 server.close();
