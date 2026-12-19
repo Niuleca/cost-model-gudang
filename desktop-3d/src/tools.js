@@ -4,7 +4,7 @@ import { infer, AXES } from './inference.js';
 import { closestOnLineToRay, THEME } from './viewer.js';
 import { parseLength, formatLength, formatArea } from './units.js';
 
-class Tool {
+export class Tool {
   constructor(app) {
     this.app = app;
     this.lock = null;
@@ -89,12 +89,16 @@ class Tool {
   pickEntity(e) {
     const dim = this.app.pickDim(e.x, e.y);
     if (dim) return { type: 'dim', id: dim };
+    const label = this.app.pickLabel(e.x, e.y);
+    if (label) return { type: 'label', id: label };
     const edge = this.viewer.pickEdge(this.model, e.x, e.y, 6);
     if (edge) return { type: 'edge', id: edge.id };
     const face = this.viewer.pickFace(e.x, e.y);
     if (face) return { type: 'face', id: face.faceId, point: face.point };
     const inst = this.viewer.pickInstance(e.x, e.y);
     if (inst) return { type: 'instance', id: inst.instanceId, point: inst.point };
+    const g = this.viewer.pickGuide(this.model, e.x, e.y, 5);
+    if (g) return { type: 'guide', id: g.id };
     return null;
   }
   lineColor(inf) {
@@ -139,6 +143,12 @@ export class SelectTool extends Tool {
         const ins = (q) => !q.behind && q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1;
         if (crossing ? pts.some(ins) : pts.every(ins)) sel.dims.add(d.id);
       }
+      const inBox = (p) => {
+        const q = this.viewer.toScreen(p);
+        return !q.behind && q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1;
+      };
+      for (const l of this.model.labels.values()) if (inBox(l.q)) sel.labels.add(l.id);
+      for (const g of this.model.guides.values()) if (g.kind === 'point' && inBox(g.p)) sel.guides.add(g.id);
       if (!this.app.ctx) {
         const root = this.app.root;
         for (const iid of root.instances.keys()) {
@@ -154,9 +164,14 @@ export class SelectTool extends Tool {
       const edge = hit && hit.type === 'edge' ? { id: hit.id } : null;
       const face = hit && hit.type === 'face' ? { faceId: hit.id } : null;
       const toggle = (set, id) => (e.shift && set.has(id) ? set.delete(id) : set.add(id));
-      if (hit && hit.type === 'dim') {
+      if (hit && (hit.type === 'dim' || hit.type === 'guide' || hit.type === 'label')) {
+        if (hit.type === 'label' && e.detail >= 2) {
+          this.down = null;
+          this.app.editLabel(hit.id);
+          return;
+        }
         if (!e.shift && !e.ctrl) this.app.clearSelection(false);
-        toggle(sel.dims, hit.id);
+        toggle(hit.type === 'dim' ? sel.dims : hit.type === 'guide' ? sel.guides : sel.labels, hit.id);
       } else if (hit && hit.type === 'instance') {
         if (e.detail >= 2) {
           this.down = null;
@@ -490,6 +505,20 @@ export class MoveTool extends Tool {
   reset() {
     super.reset();
     this.active = false;
+    this.undoBefore = null;
+  }
+  // dipanggil sesudah Tempel: hasil tempelan langsung ikut kursor
+  startPasted(undoBefore, base) {
+    const sel = this.app.sel;
+    this.copy = false;
+    this.ents = { faces: [...sel.faces], edges: [...sel.edges], instances: [...sel.instances] };
+    this.verts = this.model.verticesOf(this.ents.faces, this.ents.edges);
+    this.base = base.clone();
+    this.before = this.model.snapshot();
+    this.undoBefore = undoBefore;
+    this.active = true;
+    this.delta = new THREE.Vector3();
+    this.app.setHint('Gerakkan lalu klik untuk meletakkan tempelan. Esc = batal tempel.');
   }
   activate() {
     this.copy = false;
@@ -553,7 +582,7 @@ export class MoveTool extends Tool {
       const sel = this.app.sel;
       if (!sel.faces.size && !sel.edges.size && !sel.instances.size) {
         const hit = this.pickEntity(e);
-        if (!hit || hit.type === 'dim') return;
+        if (!hit || !['edge', 'face', 'instance'].includes(hit.type)) return;
         if (hit.type === 'edge') sel.edges.add(hit.id);
         else if (hit.type === 'instance') sel.instances.add(hit.id);
         else {
@@ -563,7 +592,7 @@ export class MoveTool extends Tool {
           c.edges.forEach((id) => sel.edges.add(id));
         }
       }
-      if (!this.lastInf) return;
+      if (!this.lastInf || this.app.blockedByLock()) return;
       this.ents = { faces: [...sel.faces], edges: [...sel.edges], instances: [...sel.instances] };
       this.verts = this.model.verticesOf(this.ents.faces, this.ents.edges);
       this.base = this.lastInf.point.clone();
@@ -577,6 +606,13 @@ export class MoveTool extends Tool {
     this.finish();
   }
   finish() {
+    if (this.undoBefore) {
+      this.app.commit(this.undoBefore);
+      this.reset();
+      this.app.setHint(this.hint);
+      this.app.refresh();
+      return;
+    }
     if (!this.delta || this.delta.length() < 1e-6) {
       this.model.restore(this.before);
       this.reset();
@@ -590,7 +626,8 @@ export class MoveTool extends Tool {
     this.app.refresh();
   }
   cancel() {
-    if (this.active) this.model.restore(this.before);
+    if (this.active) this.model.restore(this.undoBefore || this.before);
+    if (this.undoBefore) this.app.clearSelection(false);
     super.cancel();
     this.app.refresh();
   }
@@ -631,20 +668,23 @@ export class EraseTool extends Tool {
   hint = 'Klik garis/bidang untuk menghapus, atau tahan dan seret melewati beberapa garis.';
   reset() {
     super.reset();
-    this.marked = { faces: new Set(), edges: new Set(), instances: new Set(), dims: new Set() };
+    this.marked = { faces: new Set(), edges: new Set(), instances: new Set(), dims: new Set(), guides: new Set(), labels: new Set() };
     this.down = false;
   }
   mark(e) {
     const hit = this.pickEntity(e);
     if (hit && hit.type === 'dim') this.marked.dims.add(hit.id);
+    else if (hit && hit.type === 'guide') this.marked.guides.add(hit.id);
+    else if (hit && hit.type === 'label') this.marked.labels.add(hit.id);
+    else if (hit && hit.type === 'instance' && this.model.instances.get(hit.id)?.locked) this.app.flash('Grup/komponen terkunci');
     else if (hit && hit.type === 'edge') this.marked.edges.add(hit.id);
-    else if (hit && hit.type === 'instance') this.marked.instances.add(hit.id);
+    else if (hit && hit.type === 'instance' && !this.model.instances.get(hit.id)?.locked) this.marked.instances.add(hit.id);
     else if (hit && hit.type === 'face' && !this.down) this.marked.faces.add(hit.id);
     this.app.refresh(this.marked);
   }
   onDown(e) {
     if (e.button !== 0) return;
-    this.marked = { faces: new Set(), edges: new Set(), instances: new Set(), dims: new Set() };
+    this.marked = { faces: new Set(), edges: new Set(), instances: new Set(), dims: new Set(), guides: new Set(), labels: new Set() };
     this.mark(e);
     this.down = true;
   }
@@ -654,16 +694,18 @@ export class EraseTool extends Tool {
   onUp() {
     if (!this.down) return;
     this.down = false;
-    if (this.marked.faces.size || this.marked.edges.size || this.marked.instances.size || this.marked.dims.size) {
+    if (Object.values(this.marked).some((x) => x.size)) {
       const before = this.model.snapshot();
       for (const id of this.marked.faces) this.model.removeFace(id);
       for (const id of this.marked.edges) this.model.removeEdge(id);
       for (const id of this.marked.instances) this.model.instances.delete(id);
       for (const id of this.marked.dims) this.model.dims.delete(id);
+      for (const id of this.marked.guides) this.model.guides.delete(id);
+      for (const id of this.marked.labels) this.model.labels.delete(id);
       this.model.pruneDefs();
       this.app.commit(before);
     }
-    this.marked = { faces: new Set(), edges: new Set(), instances: new Set(), dims: new Set() };
+    this.marked = { faces: new Set(), edges: new Set(), instances: new Set(), dims: new Set(), guides: new Set(), labels: new Set() };
     this.app.clearSelection();
   }
 }
@@ -799,17 +841,50 @@ export class PlaceTool extends Tool {
 // ---------------- Meteran ----------------
 export class TapeTool extends Tool {
   name = 'tape';
-  hint = 'Klik titik awal dan titik akhir untuk mengukur jarak.';
+  hint = 'Klik dua titik untuk mengukur (membuat titik bantu). Klik garis lalu geser = garis bantu sejajar; ketik jarak + Enter. Ctrl = garis bantu aktif/mati.';
   vcbLabel = 'Jarak';
+  guides = true;
   reset() {
     super.reset();
     this.p1 = null;
+    this.line = null;
   }
-  onMove(e) {
+  onKey(e, down) {
+    if (down && e.key === 'Control') {
+      this.guides = !this.guides;
+      this.app.flash(this.guides ? 'Meteran membuat garis/titik bantu' : 'Meteran hanya mengukur');
+      return true;
+    }
+    return super.onKey(e, down);
+  }
+  // titik kursor untuk garis bantu sejajar: tegak lurus dari garis acuan
+  parallelPoint(e) {
     const inf = infer(this.viewer, this.model, e.x, e.y, { start: this.p1, lockAxis: this.lock });
     this.lastInf = inf;
     this.app.showInference(inf);
+    if (!inf) return null;
+    const d = inf.point.clone().sub(this.p1);
+    const off = d.addScaledVector(this.line.dir, -d.dot(this.line.dir));
+    return { off, point: this.p1.clone().add(off) };
+  }
+  onMove(e) {
     this.viewer.clearOverlay();
+    if (this.line) {
+      const r = this.parallelPoint(e);
+      if (r) {
+        this.off = r.off;
+        const a = r.point.clone().addScaledVector(this.line.dir, -60);
+        const b = r.point.clone().addScaledVector(this.line.dir, 60);
+        this.viewer.addLine([a, b], 0x5b6b8c, true);
+        this.viewer.addLine([this.p1, r.point], 0xe8743b, true);
+        this.app.setVCB('Jarak', formatLength(r.off.length()));
+      }
+      this.viewer.render();
+      return;
+    }
+    const inf = infer(this.viewer, this.model, e.x, e.y, { start: this.p1, lockAxis: this.lock });
+    this.lastInf = inf;
+    this.app.showInference(inf);
     if (this.p1 && inf) {
       this.viewer.addLine([this.p1, inf.point], this.lineColor(inf), true);
       this.app.setVCB('Jarak', formatLength(this.p1.distanceTo(inf.point)));
@@ -818,14 +893,49 @@ export class TapeTool extends Tool {
   }
   onDown(e) {
     if (e.button !== 0 || !this.lastInf) return;
+    const inf = this.lastInf;
     if (!this.p1) {
-      this.p1 = this.lastInf.point.clone();
+      this.p1 = inf.point.clone();
+      // klik pada garis (bukan ujungnya) atau garis bantu = buat garis bantu sejajar
+      let dir = null;
+      if (this.guides && (inf.type === 'edge' || inf.type === 'midpoint') && this.model.edges.has(inf.edgeId)) {
+        const ed = this.model.edges.get(inf.edgeId);
+        dir = this.model.pos(ed.b).clone().sub(this.model.pos(ed.a)).normalize();
+      } else if (this.guides && inf.type === 'guide') dir = this.model.guides.get(inf.guideId)?.dir.clone();
+      if (dir) {
+        this.line = { dir };
+        this.off = new THREE.Vector3();
+        this.app.setHint('Geser ke samping lalu klik, atau ketik jarak garis bantu + Enter.');
+      }
       return;
     }
-    const d = this.p1.distanceTo(this.lastInf.point);
-    const dv = this.lastInf.point.clone().sub(this.p1);
+    if (this.line) return this.makeParallel(this.off);
+    const p2 = inf.point.clone();
+    const d = this.p1.distanceTo(p2);
+    const dv = p2.clone().sub(this.p1);
     this.app.flash(`Jarak: ${formatLength(d)}  (ΔX ${formatLength(Math.abs(dv.x))}, ΔY ${formatLength(Math.abs(dv.y))}, ΔZ ${formatLength(Math.abs(dv.z))})`, 6000);
+    if (this.guides && d > 1e-4) {
+      const before = this.model.snapshot();
+      this.model.addGuidePoint(p2);
+      this.app.commit(before);
+    }
     this.reset();
+  }
+  makeParallel(off) {
+    if (!off || off.length() < 1e-5) return;
+    const before = this.model.snapshot();
+    this.model.addGuideLine(this.p1.clone().add(off), this.line.dir);
+    this.app.commit(before);
+    this.app.flash(`Garis bantu dibuat sejauh ${formatLength(off.length())}`);
+    this.reset();
+    this.app.setHint(this.hint);
+  }
+  onVCB(text) {
+    if (!this.line) return;
+    const v = parseLength(text);
+    if (!v) return this.app.flash('Jarak tidak dikenali: ' + text);
+    if (!this.off || this.off.length() < 1e-6) return this.app.flash('Geser dulu ke arah garis bantu, lalu ketik jaraknya.');
+    this.makeParallel(this.off.clone().normalize().multiplyScalar(v));
   }
 }
 

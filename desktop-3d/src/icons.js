@@ -3,6 +3,15 @@ const svg = (body) =>
   `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 
 export const ICONS = {
+  component: svg('<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/><path d="M8 5.3l8 4.5" stroke-dasharray="2 2"/>'),
+  arc: svg('<path d="M4 18a8 8 0 0116 0"/><circle cx="4" cy="18" r="1.8" fill="currentColor"/><circle cx="20" cy="18" r="1.8" fill="currentColor"/><path d="M12 10v-2" stroke-width="1.4"/>'),
+  circle: svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 12h8" stroke-dasharray="2 1.6"/>'),
+  polygon: svg('<path d="M12 3.5l7.4 4.25v8.5L12 20.5l-7.4-4.25v-8.5z"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/>'),
+  rotate: svg('<path d="M19 12a7 7 0 11-2.1-5"/><path d="M17.5 3v4.2h-4.2"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>'),
+  scale: svg('<rect x="3.5" y="10.5" width="10" height="10"/><path d="M10 4h10v10" stroke-dasharray="2 1.8"/><path d="M11 13l8-8M14.5 5H19v4.5"/>'),
+  offset: svg('<rect x="3.5" y="3.5" width="17" height="17"/><rect x="8" y="8" width="8" height="8"/><path d="M4 4l3.5 3.5" stroke-width="1.3"/>'),
+  text: svg('<path d="M4 20l5-5"/><circle cx="4" cy="20" r="1.5" fill="currentColor"/><rect x="9" y="4" width="12" height="9" rx="1.5"/><path d="M12 7.5h6M12 10h4"/>'),
+  zoomwin: svg('<rect x="3" y="3" width="11" height="9" stroke-dasharray="2 1.8"/><circle cx="14" cy="14" r="4.5"/><path d="M17.3 17.3L21 21"/>'),
   select: svg('<path d="M6 3l12 9-5.5 1.2L15 20l-2.6 1-2.6-6.6L6 18z"/>'),
   line: svg('<path d="M4 19L20 5"/><circle cx="4" cy="19" r="1.8" fill="currentColor"/><circle cx="20" cy="5" r="1.8" fill="currentColor"/>'),
   rect: svg('<rect x="4" y="6" width="16" height="12" rx="0.5"/><circle cx="4" cy="6" r="1.5" fill="currentColor"/><circle cx="20" cy="18" r="1.5" fill="currentColor"/>'),

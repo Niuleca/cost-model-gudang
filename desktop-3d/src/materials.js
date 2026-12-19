@@ -191,6 +191,7 @@ export function threeMaterial(id, fallback) {
     mat.map = tex;
   }
   mat.userData.ukuran = info.ukuran || 1; // ukuran tekstur nyata (meter)
+  mat.userData.warna = info.warna; // warna rata-rata untuk gaya tampilan tanpa tekstur
   cache.set(id, mat);
   return mat;
 }

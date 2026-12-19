@@ -239,3 +239,53 @@ test('ekspor Excel: rak kembar beda definisi tidak dihitung ganda', async () => 
   assert.notEqual(rep.types[0].nama, rep.types[1].nama);
   assert.equal(rep.types.reduce((s, t) => s + t.jumlah * t.posisiPalet, 0), rep.totals.posisiPalet);
 });
+
+test('offset bidang ke dalam membuat lubang, ke luar membuat cincin', () => {
+  const m = new Model();
+  const v = [[0, 0], [10, 0], [10, 6], [0, 6]].map(([x, y]) => m.addVertex(new Vector3(x, y, 0)));
+  const f = m.addFace(v);
+  const inner = m.offsetFace(f, 1);
+  assert.ok(inner);
+  assert.ok(Math.abs(m.faceArea(inner) - 8 * 4) < 1e-6);
+  assert.ok(Math.abs(m.faceArea(f) - (60 - 32)) < 1e-6);
+  // terlalu dalam = ditolak
+  assert.equal(m.offsetLoopPoints(inner, 3), null);
+  const m2 = new Model();
+  const w = [[0, 0], [10, 0], [10, 6], [0, 6]].map(([x, y]) => m2.addVertex(new Vector3(x, y, 0)));
+  const g = m2.addFace(w);
+  const ring = m2.offsetFace(g, -0.5);
+  assert.ok(Math.abs(m2.faceArea(ring) - (11 * 7 - 60)) < 1e-6);
+  // bentuk L (cekung)
+  const m3 = new Model();
+  const L = [[0, 0], [6, 0], [6, 2], [2, 2], [2, 6], [0, 6]].map(([x, y]) => m3.addVertex(new Vector3(x, y, 0)));
+  const h = m3.addFace(L);
+  const hi = m3.offsetFace(h, 0.5);
+  assert.ok(Math.abs(m3.faceArea(hi) - (5 * 1 + 1 * 4)) < 1e-6);
+});
+
+test('putar & salin terputar, skala, garis bantu, sembunyi/kunci tersimpan', async () => {
+  const { Matrix4 } = await import('three');
+  const m = new Model();
+  const v = [[0, 0], [2, 0], [2, 1], [0, 1]].map(([x, y]) => m.addVertex(new Vector3(x, y, 0)));
+  const f = m.addFace(v);
+  const R = new Matrix4().makeRotationZ(Math.PI / 2);
+  const c = m.copyTransformed([f], [], R);
+  assert.equal(c.faces.length, 1);
+  const b = m.bounds();
+  assert.ok(Math.abs(b.min.x + 1) < 1e-9 && Math.abs(b.max.y - 2) < 1e-9);
+  m.transformVerts(m.verticesOf([f], []), new Matrix4().makeScale(2, 2, 1));
+  assert.ok(Math.abs(m.faceArea(f) - 8) < 1e-9);
+  m.addGuideLine(new Vector3(0, 3, 0), new Vector3(1, 0, 0));
+  m.addGuidePoint(new Vector3(1, 1, 0));
+  m.addLabel(new Vector3(0, 0, 0), new Vector3(1, 1, 1), 'Dok 1');
+  const d = m.addDefinition('kotak', 'group', new Model());
+  const i = m.addInstance(d, new Matrix4());
+  m.instances.get(i).hidden = true;
+  m.instances.get(i).locked = true;
+  const m2 = new Model();
+  m2.restore(m.snapshot());
+  assert.equal(m2.guides.size, 2);
+  assert.deepEqual([...m2.guides.values()][0].dir.toArray(), [1, 0, 0]);
+  assert.equal([...m2.labels.values()][0].text, 'Dok 1');
+  assert.ok(m2.instances.get(i).hidden && m2.instances.get(i).locked);
+});

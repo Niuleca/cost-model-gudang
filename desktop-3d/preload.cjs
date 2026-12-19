@@ -4,5 +4,6 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('esa', {
   save: (args) => ipcRenderer.invoke('file:save', args),
   open: () => ipcRenderer.invoke('file:open'),
+  read: (path) => ipcRenderer.invoke('file:read', path),
   exportFile: (args) => ipcRenderer.invoke('file:export', args),
 });

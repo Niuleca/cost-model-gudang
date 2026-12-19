@@ -19,6 +19,10 @@ export class Model {
     this.instances = new Map(); // id -> {id, defId, m: number[16] (Matrix4), mat}
     // Ukuran (dimensi): dua titik + geseran garis ukur. va/vb = titik model yang diikuti bila ada.
     this.dims = new Map(); // id -> {id, a: Vector3, b: Vector3, off: Vector3, va, vb}
+    // Garis/titik bantu (guide): garis tak hingga lewat p searah dir, atau titik p
+    this.guides = new Map(); // id -> {id, kind: 'line'|'point', p: Vector3, dir: Vector3|null}
+    // Label teks dengan garis penunjuk: titik acuan p, letak tulisan q
+    this.labels = new Map(); // id -> {id, p: Vector3, q: Vector3, text}
     this.nextId = 1;
   }
 
@@ -38,7 +42,11 @@ export class Model {
       ...(this.defs.size
         ? { defs: [...this.defs.values()].map((d) => ({ id: d.id, name: d.name, type: d.type, meta: d.meta || null, geo: d.model.toJSON() })) }
         : {}),
-      ...(this.instances.size ? { inst: [...this.instances.values()].map((i) => ({ id: i.id, defId: i.defId, m: i.m, mat: i.mat || null })) } : {}),
+      ...(this.instances.size
+        ? { inst: [...this.instances.values()].map((i) => ({ id: i.id, defId: i.defId, m: i.m, mat: i.mat || null, ...(i.hidden ? { hidden: true } : {}), ...(i.locked ? { locked: true } : {}) })) }
+        : {}),
+      ...(this.guides.size ? { guide: [...this.guides.values()].map((g) => ({ id: g.id, kind: g.kind, p: g.p.toArray(), dir: g.dir ? g.dir.toArray() : null })) } : {}),
+      ...(this.labels.size ? { label: [...this.labels.values()].map((l) => ({ id: l.id, p: l.p.toArray(), q: l.q.toArray(), text: l.text })) } : {}),
       ...(this.dims.size
         ? { dim: [...this.dims.values()].map((d) => ({ id: d.id, a: d.a.toArray(), b: d.b.toArray(), off: d.off.toArray(), va: d.va || null, vb: d.vb || null })) }
         : {}),
@@ -60,7 +68,9 @@ export class Model {
       model.fromJSON(d.geo);
       this.defs.set(d.id, { id: d.id, name: d.name, type: d.type, meta: d.meta || null, model });
     }
-    for (const i of j.inst || []) this.instances.set(i.id, { id: i.id, defId: i.defId, m: [...i.m], mat: i.mat || null });
+    for (const i of j.inst || []) this.instances.set(i.id, { id: i.id, defId: i.defId, m: [...i.m], mat: i.mat || null, hidden: !!i.hidden, locked: !!i.locked });
+    for (const g of j.guide || []) this.guides.set(g.id, { id: g.id, kind: g.kind, p: new Vector3(...g.p), dir: g.dir ? new Vector3(...g.dir) : null });
+    for (const l of j.label || []) this.labels.set(l.id, { id: l.id, p: new Vector3(...l.p), q: new Vector3(...l.q), text: l.text });
     for (const d of j.dim || []) {
       this.dims.set(d.id, { id: d.id, a: new Vector3(...d.a), b: new Vector3(...d.b), off: new Vector3(...d.off), va: d.va || null, vb: d.vb || null });
     }
@@ -87,6 +97,25 @@ export class Model {
     const a = d.va && this.verts.has(d.va) ? this.verts.get(d.va).p : d.a;
     const b = d.vb && this.verts.has(d.vb) ? this.verts.get(d.vb).p : d.b;
     return { a, b, len: a.distanceTo(b) };
+  }
+
+  // ---------- Garis bantu & label ----------
+  addGuideLine(p, dir) {
+    const id = this.newId();
+    this.guides.set(id, { id, kind: 'line', p: p.clone(), dir: dir.clone().normalize() });
+    return id;
+  }
+
+  addGuidePoint(p) {
+    const id = this.newId();
+    this.guides.set(id, { id, kind: 'point', p: p.clone(), dir: null });
+    return id;
+  }
+
+  addLabel(p, q, text) {
+    const id = this.newId();
+    this.labels.set(id, { id, p: p.clone(), q: q.clone(), text });
+    return id;
   }
 
   // ---------- Titik ----------
@@ -562,16 +591,96 @@ export class Model {
     this.addEdge(o1, o2);
   }
 
+  // Titik-titik tepi luar bidang yang digeser sejauh d di bidangnya (d > 0 = ke dalam, d < 0 = ke luar).
+  // null bila hasilnya tidak sah (melipat atau memotong dirinya sendiri).
+  offsetLoopPoints(fid, d) {
+    const f = this.faces.get(fid);
+    if (!f || Math.abs(d) < 1e-6) return null;
+    const b = this.faceBasis(f);
+    const P = f.loop.map((v) => this.to2D(b, this.pos(v)));
+    const n = P.length;
+    const left = (t) => new Vector2(-t.y, t.x);
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const p0 = P[(i - 1 + n) % n];
+      const p1 = P[i];
+      const p2 = P[(i + 1) % n];
+      const t1 = p1.clone().sub(p0).normalize();
+      const t2 = p2.clone().sub(p1).normalize();
+      const a = p1.clone().add(left(t1).multiplyScalar(d));
+      const c = p1.clone().add(left(t2).multiplyScalar(d));
+      const cr = t1.x * t2.y - t1.y * t2.x;
+      if (Math.abs(cr) < 1e-9) {
+        out.push(a);
+        continue;
+      }
+      // perpotongan a + t1*s dengan c + t2*r
+      const w = c.clone().sub(a);
+      const sP = (w.x * t2.y - w.y * t2.x) / cr;
+      out.push(a.add(t1.multiplyScalar(sP)));
+    }
+    const area = (Q) => Q.reduce((s, q, i) => s + q.x * Q[(i + 1) % n].y - Q[(i + 1) % n].x * q.y, 0) / 2;
+    const a0 = area(P);
+    const a1 = area(out);
+    if (a1 <= 1e-9 || (d > 0 && a1 >= a0)) return null;
+    // tepi hasil tidak boleh saling memotong, dan setiap tepi tetap searah aslinya (tidak terbalik)
+    for (let i = 0; i < n; i++) {
+      const e0 = P[(i + 1) % n].clone().sub(P[i]);
+      const e1 = out[(i + 1) % n].clone().sub(out[i]);
+      if (e0.dot(e1) <= 0) return null;
+      for (let j = i + 2; j < n; j++) {
+        if (i === 0 && j === n - 1) continue;
+        if (segCross(out[i], out[(i + 1) % n], out[j], out[(j + 1) % n])) return null;
+      }
+    }
+    if (d > 0 && !out.every((q) => pointInPoly(q, P))) return null;
+    return out.map((q) => b.p0.clone().add(b.u.clone().multiplyScalar(q.x)).add(b.v.clone().multiplyScalar(q.y)));
+  }
+
+  // Buat bidang hasil offset. Ke dalam: bidang baru di dalam (bidang lama berlubang).
+  // Ke luar: bidang cincin baru di sekeliling bidang lama. Mengembalikan id bidang baru atau null.
+  offsetFace(fid, d) {
+    const f = this.faces.get(fid);
+    const pts = this.offsetLoopPoints(fid, d);
+    if (!f || !pts) return null;
+    const ids = pts.map((p) => this.addVertex(p));
+    let nf;
+    if (d > 0) {
+      nf = this.addFace(ids);
+      if (nf) this.embedFace(nf);
+    } else {
+      nf = this.addFace(ids, [[...f.loop].reverse()]);
+    }
+    if (nf) this.faces.get(nf).mat = f.mat || null;
+    return nf || null;
+  }
+
   // Geser sekumpulan titik
   moveVerts(vids, delta) {
     for (const v of vids) this.verts.get(v)?.p.add(delta);
   }
 
+  // Ubah posisi sekumpulan titik dengan matriks (putar, skala, cermin)
+  transformVerts(vids, M) {
+    for (const v of vids) this.verts.get(v)?.p.applyMatrix4(M);
+  }
+
+  // Kalikan matriks instance dari kiri (transformasi di koordinat induk)
+  transformInstance(iid, M) {
+    const inst = this.instances.get(iid);
+    if (inst) inst.m = M.clone().multiply(new Matrix4().fromArray(inst.m)).toArray();
+  }
+
   // Salin bidang & garis dengan pergeseran, kembalikan {faces, edges} baru
   copyEntities(faceIds, edgeIds, delta) {
+    return this.copyTransformed(faceIds, edgeIds, new Matrix4().makeTranslation(delta.x, delta.y, delta.z));
+  }
+
+  // Salin bidang & garis ke posisi hasil transformasi M
+  copyTransformed(faceIds, edgeIds, M) {
     const map = new Map();
     const nv = (v) => {
-      if (!map.has(v)) map.set(v, this.addVertex(this.pos(v).clone().add(delta)));
+      if (!map.has(v)) map.set(v, this.addVertex(this.pos(v).clone().applyMatrix4(M)));
       return map.get(v);
     };
     const newFaces = [];
@@ -858,6 +967,15 @@ export class Model {
 }
 
 // ---------- utilitas ----------
+function segCross(a, b, c, d) {
+  const o = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const d1 = o(c, d, a);
+  const d2 = o(c, d, b);
+  const d3 = o(a, b, c);
+  const d4 = o(a, b, d);
+  return ((d1 > 1e-12 && d2 < -1e-12) || (d1 < -1e-12 && d2 > 1e-12)) && ((d3 > 1e-12 && d4 < -1e-12) || (d3 < -1e-12 && d4 > 1e-12));
+}
+
 export function boxCorners(b) {
   const out = [];
   for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) out.push(new Vector3(x, y, z));

@@ -49,6 +49,10 @@ export function infer(viewer, model, sx, sy, opts = {}) {
 
   if (vtx) return { point: vtx.point, type: 'endpoint', vertexId: vtx.id, label: vtx.instance ? 'Titik ujung komponen' : LABELS.endpoint, face };
 
+  // titik bantu dan perpotongan garis bantu
+  const gp = guidePoints(viewer, model, sx, sy);
+  if (gp) return { point: gp.point, type: 'guidepoint', label: gp.label, face };
+
   // titik tengah garis
   let mid = null;
   for (const e of model.edges.values()) {
@@ -87,6 +91,9 @@ export function infer(viewer, model, sx, sy, opts = {}) {
   const edge = viewer.pickEdge(model, sx, sy, 7, opts.exclude);
   if (edge) return { point: edge.point, type: 'edge', edgeId: edge.id, label: LABELS.edge, face };
 
+  const gl = viewer.pickGuide(model, sx, sy, 7);
+  if (gl && gl.kind === 'line') return { point: gl.point, type: 'guide', guideId: gl.id, label: 'Pada garis bantu', face };
+
   if (onInstance) return { point: onInstance.point, type: 'face', label: 'Pada komponen', face: null, instanceId: onInstance.instanceId };
   if (face) return { point: face.point, type: 'face', faceId: face.faceId, label: LABELS.face, face };
 
@@ -96,6 +103,53 @@ export function infer(viewer, model, sx, sy, opts = {}) {
     return { point: p, type: 'ground', label: opts.plane ? '' : LABELS.ground, face: null };
   }
   return null;
+}
+
+// titik bantu & perpotongan antar garis bantu (atau garis bantu dengan garis model) dekat kursor
+function guidePoints(viewer, model, sx, sy) {
+  if (!viewer.guidesVisible || !model.guides.size) return null;
+  const cand = [];
+  const lines = [];
+  for (const g of model.guides.values()) {
+    if (g.kind === 'point') cand.push({ p: g.p, label: 'Titik bantu' });
+    else lines.push(g);
+  }
+  for (let i = 0; i < lines.length; i++) {
+    for (let j = i + 1; j < lines.length; j++) {
+      const q = lineIntersect(lines[i].p, lines[i].dir, lines[j].p, lines[j].dir);
+      if (q) cand.push({ p: q, label: 'Perpotongan garis bantu' });
+    }
+    for (const e of model.edges.values()) {
+      const a = model.pos(e.a);
+      const b = model.pos(e.b);
+      const ab = b.clone().sub(a);
+      const len = ab.length();
+      if (len < 1e-9) continue;
+      const q = lineIntersect(lines[i].p, lines[i].dir, a, ab.clone().divideScalar(len));
+      if (!q) continue;
+      const t = q.clone().sub(a).dot(ab) / (len * len);
+      if (t > 1e-6 && t < 1 - 1e-6) cand.push({ p: q, label: 'Perpotongan garis bantu & garis' });
+    }
+  }
+  let best = null;
+  for (const c of cand) {
+    const s = viewer.toScreen(c.p);
+    if (s.behind) continue;
+    const d = Math.hypot(s.x - sx, s.y - sy);
+    if (d < 10 && (!best || d < best.d)) best = { d, point: c.p.clone(), label: c.label };
+  }
+  return best;
+}
+
+// perpotongan dua garis 3D (null bila sejajar atau tidak bertemu)
+function lineIntersect(p1, d1, p2, d2) {
+  const n = new THREE.Vector3().crossVectors(d1, d2);
+  const nn = n.lengthSq();
+  if (nn < 1e-10) return null;
+  const w = p2.clone().sub(p1);
+  if (Math.abs(w.dot(n)) / Math.sqrt(nn) > 1e-4) return null; // tidak sebidang
+  const t = new THREE.Vector3().crossVectors(w, d2).dot(n) / nn;
+  return p1.clone().addScaledVector(d1, t);
 }
 
 export function projectOnLine(p, origin, dir) {

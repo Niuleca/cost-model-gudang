@@ -21,7 +21,7 @@ npm test           # menguji mesin geometri
 npm run dist:win   # membuat release/Esa-win32-x64 (Esa.exe, dengan ikon Esa)
 ```
 
-## Alat (versi 0.5)
+## Alat (versi 0.6)
 
 | Tombol | Alat | Keterangan |
 |---|---|---|
@@ -31,7 +31,15 @@ npm run dist:win   # membuat release/Esa-win32-x64 (Esa.exe, dengan ikon Esa)
 | P | Tarik/Dorong | Klik bidang, gerakkan, klik. Ketik jarak lalu Enter. Klik 2x = ulangi jarak terakhir |
 | M | Pindah/Salin | Ctrl = salin. Setelah menyalin, ketik `x5` (larik 5 buah) atau `/5` (bagi rata) |
 | E | Hapus | Klik atau seret melewati garis |
-| T | Meteran | Ukur jarak dua titik (lengkap dengan ΔX, ΔY, ΔZ) |
+| A | Busur 2 titik | Klik awal, akhir, lalu tarik lengkungannya. Ketik `16s` untuk jumlah segmen |
+| C | Lingkaran | Klik pusat lalu jari-jari, atau ketik jari-jari + Enter. `48s` = 48 sisi |
+| — | Poligon | Seperti lingkaran; `8s` = segi-8 |
+| Q | Putar | Klik pusat, titik acuan, lalu putar (snap 15°) atau ketik sudut. Ctrl = salin, lalu `x5` / `/5` |
+| S | Skala | Klik jangkar, titik acuan, tarik. Ketik faktor (`0,5`), ukuran (`150cm`), `-1` = cermin, `2;1;1` per sumbu. Ketik faktor tanpa klik = skala dari dasar tengah pilihan |
+| F | Offset | Klik bidang lalu geser ke dalam/luar, atau ketik jarak (negatif = ke luar) |
+| T | Meteran & garis bantu | Ukur dua titik (ΔX, ΔY, ΔZ) dan beri titik bantu. Klik garis lalu geser = garis bantu sejajar; ketik jarak. Ctrl = hanya mengukur |
+| — | Teks | Klik titik acuan lalu letak tulisan; isi otomatis koordinat/panjang/luas/nama komponen. Klik 2x untuk mengubah |
+| — | Zoom jendela | Seret kotak area yang ingin diperbesar |
 | D | Ukuran (dimensi) | Klik titik awal, titik akhir, lalu geser untuk menaruh garis ukur dan klik. Klik di tengah garis = langsung ukur garis itu. Ukuran ikut berubah bila titiknya dipindah |
 | B | Cat | Warnai bidang. Ctrl = semua yang terhubung, Shift = semua bermaterial sama, Alt = ambil material |
 | O / H / Z | Orbit / Geser / Zoom | Tombol tengah mouse = orbit, Shift + tengah = geser, roda = zoom ke arah kursor |
@@ -45,9 +53,15 @@ arah yang sedang terdeteksi.
 **Input ukuran:** cukup ketik angka saat menggambar (tidak perlu klik kotaknya), lalu Enter.
 Desimal memakai koma atau titik (`5,25`), dan bisa memakai satuan `mm`, `cm`, atau `m`.
 
-**Menu:** Berkas (Baru, Buka, Simpan, Simpan Sebagai, Ekspor OBJ, Keluar), Edit, Tampilan
-(grid, sumbu, mode X-ray, panel, satuan m/cm/mm), Kamera (Proyeksi Paralel, Perspektif, Denah,
-pandangan standar), Gambar, Alat, Gudang, Bantuan.
+**Menu:** Berkas (Baru, Buka, Simpan, Simpan Sebagai, Kembalikan ke tersimpan, Ekspor OBJ/STL/PNG/Excel,
+Cetak Ctrl+P, Keluar), Edit (Urungkan, Potong/Salin/Tempel Ctrl+X/C/V, Tempel di Tempat Ctrl+Shift+V,
+Sembunyikan, Tampilkan Semua, Kunci/Buka Kunci, Hapus Semua Garis Bantu), Tampilan (grid, sumbu,
+garis bantu, X-ray, Gaya Bidang: rangka / garis tersembunyi / berwarna / tekstur / monokrom, satuan),
+Kamera (Sebelumnya/Berikutnya, pandangan standar iso/atas/depan/belakang/kiri/kanan, Paralel,
+Perspektif, Denah, Zoom Jendela, Zoom Semua), Gambar, Alat, Gudang, Bantuan.
+
+**Sembunyikan & kunci** berlaku untuk grup/komponen: yang terkunci tidak bisa dipindah, diputar,
+diskala, diedit, atau dihapus (kotaknya merah saat dipilih). Ekspor PNG menyertakan ukuran dan teks.
 
 **Warna & material:** 12 warna dasar, warna bebas (pemilih warna), material gudang (lantai epoksi,
 marka kuning, rangka & balok rak, palet kayu, panel sandwich, atap spandek) dan material umum
@@ -81,7 +95,9 @@ Berkas lama `.rancang` tetap bisa dibuka.
 - `src/model.js`: mesin geometri (titik, garis, bidang, push/pull, pembelahan bidang, penggabungan bidang sebidang)
 - `src/viewer.js`: tampilan 3D (Three.js), kamera, dan picking
 - `src/inference.js`: snap/inferensi
-- `src/tools.js`: alat-alat
+- `src/tools.js`: alat dasar (pilih, garis, persegi, tarik/dorong, pindah, hapus, meteran, ukuran, cat, kamera)
+- `src/tools2.js`: busur, lingkaran, poligon, putar, skala, offset, teks, zoom jendela
+- `src/export.js`: ekspor OBJ dan STL
 - `src/app.js`: antarmuka, urungkan/ulangi, berkas, mode edit grup/komponen, gambar ukuran (SVG)
 - `build/icon.ico`, `assets/logo.png`: ikon dan logo Esa
 - `src/rack.js`: pembuat rak palet selektif
@@ -91,7 +107,7 @@ Berkas lama `.rancang` tetap bisa dibuka.
 
 ## Rencana berikutnya
 
-3. Busur/lingkaran, offset, putar, skala, garis bantu (guide)
-4. Layer (tag) dan material buatan sendiri dari foto
+3. Tag (layer), Scene (pandangan tersimpan), Section Plane, Busur Pie/3 titik, Follow Me, Protraktor
+4. Material buatan sendiri dari foto, impor DXF denah
 5. Pustaka objek gudang: rak selektif, palet, dok, forklift
 6. Lebar gang otomatis dari jarak antar-rak, dan berkas yang bisa langsung di-upload ke web cost model

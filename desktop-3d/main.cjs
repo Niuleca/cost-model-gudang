@@ -42,6 +42,8 @@ function createWindow() {
 
 const FILTER_SAVE = [{ name: 'Model Esa', extensions: ['esa'] }];
 const FILTER_OPEN = [{ name: 'Model Esa', extensions: ['esa', 'rancang'] }];
+// berkas yang pernah dibuka/disimpan lewat dialog; hanya ini yang boleh dibaca ulang (Kembalikan)
+const known = new Set();
 
 ipcMain.handle('file:save', async (_e, { data, path: current }) => {
   let target = current;
@@ -51,6 +53,7 @@ ipcMain.handle('file:save', async (_e, { data, path: current }) => {
     target = r.filePath;
   }
   fs.writeFileSync(target, data, 'utf8');
+  known.add(target);
   return target;
 });
 
@@ -58,6 +61,12 @@ ipcMain.handle('file:open', async () => {
   const r = await dialog.showOpenDialog(win, { title: 'Buka model', filters: FILTER_OPEN, properties: ['openFile'] });
   if (r.canceled || !r.filePaths.length) return null;
   const p = r.filePaths[0];
+  known.add(p);
+  return { path: p, data: fs.readFileSync(p, 'utf8') };
+});
+
+ipcMain.handle('file:read', async (_e, p) => {
+  if (!known.has(p) || !fs.existsSync(p)) return null;
   return { path: p, data: fs.readFileSync(p, 'utf8') };
 });
 

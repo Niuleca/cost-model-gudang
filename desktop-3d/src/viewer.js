@@ -65,6 +65,14 @@ export class Viewer {
     this.scene.add(this.modelGroup);
     this.overlay = new THREE.Group(); // pratinjau alat
     this.scene.add(this.overlay);
+    this.guideGroup = new THREE.Group(); // garis & titik bantu
+    this.scene.add(this.guideGroup);
+    this.guidesVisible = true;
+    this.faceStyle = 'tekstur'; // tekstur | warna | garis | monokrom | rangka
+    this.matGuide = new THREE.LineDashedMaterial({ color: 0x5b6b8c, dashSize: 0.25, gapSize: 0.18, transparent: true, opacity: 0.8 });
+    this.matGuideSel = new THREE.LineDashedMaterial({ color: 0xe8743b, dashSize: 0.25, gapSize: 0.18 });
+    this.matGuidePt = new THREE.PointsMaterial({ color: 0x5b6b8c, size: 7, sizeAttenuation: false });
+    this.matGuidePtSel = new THREE.PointsMaterial({ color: 0xe8743b, size: 9, sizeAttenuation: false });
 
     this.matFace = new THREE.MeshLambertMaterial({
       color: THEME.face,
@@ -84,6 +92,7 @@ export class Viewer {
     this.matEdgeFaded = new THREE.LineBasicMaterial({ color: 0x8c93a3, transparent: true, opacity: 0.35 });
     this.matBox = new THREE.LineBasicMaterial({ color: 0x2f6fc0, depthTest: false });
     this.matBoxSel = new THREE.LineBasicMaterial({ color: THEME.edgeSelected, depthTest: false });
+    this.matBoxLocked = new THREE.LineBasicMaterial({ color: 0xc0392b, depthTest: false });
     this.matBoxEdit = new THREE.LineDashedMaterial({ color: 0x5d636b, dashSize: 0.2, gapSize: 0.12, depthTest: false });
 
     this.faceMeshes = new Map();
@@ -208,7 +217,7 @@ export class Viewer {
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       geo.computeVertexNormals();
-      const mesh = new THREE.Mesh(geo, this.xray ? this.xrayOf(mat) : mat);
+      const mesh = new THREE.Mesh(geo, this.look(mat));
       mesh.userData.faceId = f.id;
       this.modelGroup.add(mesh);
       this.faceMeshes.set(f.id, mesh);
@@ -355,7 +364,7 @@ export class Viewer {
     }
     for (const inst of root.instances.values()) {
       const def = root.defs.get(inst.defId);
-      if (!def) continue;
+      if (!def || (inst.hidden && !(ctx && ctx.instanceId === inst.id))) continue;
       const M = new THREE.Matrix4().fromArray(inst.m);
       const editing = ctx && ctx.instanceId === inst.id;
       const g = new THREE.Group();
@@ -373,8 +382,7 @@ export class Viewer {
       if (faded) mats = this.matFaded;
       else {
         const base = inst.mat ? threeMaterial(inst.mat, this.matFace) : this.matFace;
-        mats = dg.keys.map((k) => (k ? threeMaterial(k, this.matFace) : base));
-        if (this.xray) mats = mats.map((x) => this.xrayOf(x));
+        mats = dg.keys.map((k) => this.look(k ? threeMaterial(k, this.matFace) : base));
       }
       const mesh = new THREE.Mesh(dg.geo, mats);
       mesh.userData.instanceId = inst.id;
@@ -383,7 +391,7 @@ export class Viewer {
       if (!faded) {
         this.instMeshes.push(mesh);
         if (sel && sel.instances && sel.instances.has(inst.id) && dg.bounds) {
-          g.add(this.boxLines(dg.bounds, this.matBoxSel));
+          g.add(this.boxLines(dg.bounds, inst.locked ? this.matBoxLocked : this.matBoxSel));
           const o = new THREE.Mesh(dg.geo, this.matFaceSel);
           o.renderOrder = 3;
           g.add(o);
@@ -418,6 +426,95 @@ export class Viewer {
       if (d < px && (!best || d < best.d) && !this.occluded(q.p)) best = { d, point: q.p.clone(), instanceId: q.instanceId };
     }
     return best;
+  }
+
+  // material sesuai gaya tampilan bidang + mode X-ray
+  look(mat) {
+    const m = this.faceStyle === 'tekstur' ? mat : this.styleOf(mat, this.faceStyle);
+    return this.xray ? this.xrayOf(m) : m;
+  }
+
+  styleOf(mat, st) {
+    this.styleCache = this.styleCache || new Map();
+    const key = st === 'warna' ? mat.uuid + ':warna' : st;
+    if (!this.styleCache.has(key)) {
+      const base = { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
+      let x;
+      if (st === 'warna') {
+        x = mat.clone();
+        x.map = null;
+        if (mat.userData.warna) x.color = new THREE.Color(mat.userData.warna);
+      } else if (st === 'garis') x = new THREE.MeshBasicMaterial({ ...base, color: 0xffffff });
+      else if (st === 'monokrom') x = new THREE.MeshLambertMaterial({ ...base, color: 0xe4e1da });
+      else x = new THREE.MeshBasicMaterial({ ...base, visible: false }); // rangka (wireframe)
+      x.userData = { ...mat.userData };
+      this.styleCache.set(key, x);
+    }
+    return this.styleCache.get(key);
+  }
+
+  // ---------- garis bantu ----------
+  rebuildGuides(model, sel = new Set()) {
+    for (const c of this.guideGroup.children) c.geometry?.dispose();
+    this.guideGroup.clear();
+    if (!this.guidesVisible) return this.render();
+    const pts = [];
+    const ptsSel = [];
+    for (const g of model.guides.values()) {
+      const on = sel.has(g.id);
+      if (g.kind === 'point') {
+        (on ? ptsSel : pts).push(g.p.x, g.p.y, g.p.z);
+        continue;
+      }
+      const a = g.p.clone().addScaledVector(g.dir, -500);
+      const b = g.p.clone().addScaledVector(g.dir, 500);
+      const geo = new THREE.BufferGeometry().setFromPoints([a, b]);
+      const l = new THREE.Line(geo, on ? this.matGuideSel : this.matGuide);
+      l.computeLineDistances();
+      l.renderOrder = 2;
+      this.guideGroup.add(l);
+    }
+    for (const [arr, mat] of [[pts, this.matGuidePt], [ptsSel, this.matGuidePtSel]]) {
+      if (!arr.length) continue;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+      this.guideGroup.add(new THREE.Points(geo, mat));
+    }
+    this.render();
+  }
+
+  // garis/titik bantu di bawah kursor
+  pickGuide(model, sx, sy, px = 7) {
+    if (!this.guidesVisible) return null;
+    const ray = this.ray(sx, sy);
+    let best = null;
+    for (const g of model.guides.values()) {
+      const p = g.kind === 'point' ? g.p : closestOnLineToRay(g.p, g.dir, ray).point;
+      const s = this.toScreen(p);
+      if (s.behind) continue;
+      const d = Math.hypot(s.x - sx, s.y - sy);
+      if (d < px && (!best || d < best.d)) best = { id: g.id, d, point: p.clone(), kind: g.kind };
+    }
+    return best;
+  }
+
+  // gambar pandangan saat ini ke kanvas baru (untuk ekspor gambar / cetak)
+  renderToCanvas(pixelRatio = 2) {
+    const w = this.width;
+    const h = this.height;
+    const pr = this.renderer.getPixelRatio();
+    this.syncOrtho();
+    this.renderer.setPixelRatio(pixelRatio);
+    this.renderer.setSize(w, h, false);
+    this.renderer.render(this.scene, this.camera);
+    const out = document.createElement('canvas');
+    out.width = this.canvas.width;
+    out.height = this.canvas.height;
+    out.getContext('2d').drawImage(this.canvas, 0, 0);
+    this.renderer.setPixelRatio(pr);
+    this.renderer.setSize(w, h, false);
+    this.render();
+    return out;
   }
 
   // versi tembus pandang dari sebuah material (mode X-ray)
@@ -553,7 +650,7 @@ export class Viewer {
 
   // apakah titik p tertutup bidang lain dari sudut pandang kamera
   occluded(p) {
-    if (this.xray) return false;
+    if (this.xray || this.faceStyle === 'rangka') return false;
     let origin;
     let dir;
     if (this.parallel) {
@@ -652,6 +749,23 @@ export class Viewer {
     if (factor < 1 && camDist < 0.2) return;
     this.persp.position.sub(p).multiplyScalar(factor).add(p);
     this.target.sub(p).multiplyScalar(factor).add(p);
+    this.persp.lookAt(this.target);
+    this.render();
+  }
+
+  // perbesar ke area layar (cx, cy) dengan faktor f (< 1 = mendekat)
+  zoomToScreen(cx, cy, f) {
+    const hit = this.pickFace(cx, cy);
+    let p = hit ? hit.point : this.ray(cx, cy).intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3());
+    const fwd = this.target.clone().sub(this.persp.position).normalize();
+    if (!p || p.distanceTo(this.persp.position) > 3000) {
+      // titik di bidang tegak lurus pandangan, sejauh titik pusat
+      const pl = new THREE.Plane().setFromNormalAndCoplanarPoint(fwd, this.target);
+      p = this.ray(cx, cy).intersectPlane(pl, new THREE.Vector3()) || this.target.clone();
+    }
+    const depth = Math.max(0.2, p.clone().sub(this.persp.position).dot(fwd));
+    this.target.copy(p);
+    this.persp.position.copy(p).addScaledVector(fwd, -Math.max(0.2, depth * f));
     this.persp.lookAt(this.target);
     this.render();
   }
