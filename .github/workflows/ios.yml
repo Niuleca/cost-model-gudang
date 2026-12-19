@@ -1,0 +1,110 @@
+# Membangun aplikasi iOS. Tanpa sertifikat Apple, workflow ini hanya memastikan
+# proyeknya benar-benar bisa dikompilasi (tidak menghasilkan berkas yang bisa dipasang).
+# Dengan sertifikat lengkap, hasilnya diunggah ke TestFlight sehingga bisa dipasang
+# di iPhone lewat aplikasi TestFlight, tanpa perlu menyentuh Mac lagi.
+name: Build iOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: 'Unggah ke TestFlight (butuh secret Apple sudah diisi)'
+        type: boolean
+        default: false
+
+jobs:
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Pasang dependensi
+        run: npm ci
+
+      - name: Jalankan tes
+        run: npm test
+
+      - name: Bangun tampilan web
+        run: npm run build:web
+
+      - name: Salin hasil build ke proyek iOS
+        run: npx cap sync ios
+
+      # Tanpa sertifikat: kompilasi saja untuk simulator, cukup untuk memastikan
+      # tidak ada yang rusak. Tidak menghasilkan aplikasi yang bisa dipasang.
+      - name: Uji kompilasi (tanpa tanda tangan)
+        if: ${{ !inputs.testflight }}
+        working-directory: ios/App
+        run: |
+          xcodebuild -scheme App -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug CODE_SIGNING_ALLOWED=NO build | tail -30
+
+      # Dengan sertifikat: arsipkan, tanda tangani, dan kirim ke TestFlight.
+      # Isi secret berikut di Settings > Secrets and variables > Actions:
+      #   APPLE_CERTIFICATE_P12      sertifikat Apple Distribution, base64
+      #   APPLE_CERTIFICATE_PASSWORD password berkas .p12 di atas
+      #   APPLE_PROVISIONING_PROFILE provisioning profile App Store, base64
+      #   APPLE_TEAM_ID              Team ID (10 karakter)
+      #   APP_STORE_CONNECT_KEY_ID / _ISSUER_ID / _KEY  kunci API App Store Connect
+      - name: Siapkan sertifikat
+        if: ${{ inputs.testflight }}
+        env:
+          CERT: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.APPLE_PROVISIONING_PROFILE }}
+        run: |
+          if [ -z "$CERT" ] || [ -z "$PROFILE" ]; then
+            echo "Secret Apple belum diisi. Lihat komentar di berkas workflow ini." >&2
+            exit 1
+          fi
+          KEYCHAIN="$RUNNER_TEMP/build.keychain"
+          security create-keychain -p "" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "" "$KEYCHAIN"
+          echo "$CERT" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$CERT_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple: -s -k "" "$KEYCHAIN"
+          security list-keychain -d user -s "$KEYCHAIN"
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          echo "$PROFILE" | base64 --decode > ~/Library/MobileDevice/Provisioning\ Profiles/app.mobileprovision
+          rm -f "$RUNNER_TEMP/cert.p12"
+
+      - name: Arsipkan dan unggah ke TestFlight
+        if: ${{ inputs.testflight }}
+        working-directory: ios/App
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          API_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          echo "$API_KEY" | base64 --decode > ~/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8
+          xcodebuild -scheme App -configuration Release -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM_ID" archive
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export"
+          xcrun altool --upload-app -f "$RUNNER_TEMP/export"/*.ipa -t ios \
+            --apiKey "$KEY_ID" --apiIssuer "$ISSUER_ID"
+
+      - name: Unggah arsip
+        if: ${{ inputs.testflight }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gudang3D-ios
+          path: ${{ runner.temp }}/export/*.ipa
+          if-no-files-found: warn

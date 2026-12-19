@@ -1,0 +1,77 @@
+appId: id.my.esapanghegar.gudang3d
+productName: Gudang3D
+copyright: © 2026 Muhammad Esa Panghegar
+
+directories:
+  output: release
+  buildResources: build
+
+# Hanya hasil build yang masuk installer; kode sumber tidak ikut.
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+  - '!**/*.map'
+
+# Klik dua kali berkas .gudang3d membuka aplikasi ini.
+fileAssociations:
+  - ext: gudang3d
+    name: Proyek Gudang3D
+    description: Proyek layout gudang 3D
+    role: Editor
+    icon: build/icon
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+  # Tanpa sertifikat, Windows SmartScreen akan menampilkan peringatan saat pertama dipasang.
+  # Isi CSC_LINK dan CSC_KEY_PASSWORD di lingkungan build bila sudah punya sertifikat.
+  signAndEditExecutable: true
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Gudang3D
+  installerLanguages: [en_US]
+  deleteAppDataOnUninstall: false
+
+mac:
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+  icon: build/icon.png
+  category: public.app-category.productivity
+  darkModeSupport: true
+  # null = tanpa tanda tangan. macOS akan menahan aplikasi saat pertama dibuka;
+  # pengguna membukanya lewat klik kanan > Open. Isi dengan "Developer ID Application: ..."
+  # bila sudah punya akun Apple Developer.
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+
+dmg:
+  title: ${productName} ${version}
+  contents:
+    - x: 140
+      y: 190
+      type: file
+    - x: 400
+      y: 190
+      type: link
+      path: /Applications
+
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+  icon: build/icon.png
+  category: Graphics
+  synopsis: Desain layout gudang 3D offline
+
+# Aplikasi ini offline: tidak ada pembaruan otomatis lewat internet.
+publish: null

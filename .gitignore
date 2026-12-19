@@ -1,0 +1,16 @@
+node_modules/
+dist/
+dist-electron/
+release/
+*.log
+.DS_Store
+# Jangan pernah menaruh sertifikat, password, atau keystore di repo.
+*.p12
+*.pfx
+*.cer
+.env
+.env.*
+.node/
+
+# Tangkapan layar hasil pemeriksaan, bukan bagian dari sumber.
+screenshots/

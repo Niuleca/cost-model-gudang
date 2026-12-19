@@ -1,0 +1,79 @@
+# Membuat berkas APK Android. Jalankan dari tab Actions (tombol "Run workflow"),
+# bisa dari browser di ponsel. Hasilnya diunggah sebagai artifact yang bisa diunduh
+# dan dipasang langsung di ponsel Android.
+name: Build APK Android
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # Runner Ubuntu sudah membawa Android SDK; hanya Java yang perlu dipilih versinya.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Pasang dependensi
+        run: npm ci
+
+      - name: Jalankan tes
+        run: npm test
+
+      - name: Bangun tampilan web
+        run: npm run build:web
+
+      - name: Salin hasil build ke proyek Android
+        run: npx cap sync android
+
+      - name: Bangun APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Beri nama yang jelas
+        run: |
+          mkdir -p keluaran
+          cp android/app/build/outputs/apk/debug/app-debug.apk "keluaran/Gudang3D-$(node -p "require('./package.json').version").apk"
+          ls -la keluaran
+
+      - name: Unggah APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gudang3D-apk
+          path: keluaran/*.apk
+          if-no-files-found: error
+
+      # Tag versi sekaligus membuat Release, supaya APK-nya punya tautan unduh tetap
+      # yang enak dibuka dari ponsel.
+      - name: Buat Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: keluaran/*.apk
+          body: |
+            APK Gudang3D untuk Android.
+
+            Cara pasang di ponsel:
+            1. Unduh berkas .apk di bawah.
+            2. Buka berkasnya. Android akan meminta izin "Pasang aplikasi tidak dikenal" —
+               izinkan untuk aplikasi tempat Anda mengunduh (Chrome atau Files).
+            3. Setelah terpasang, aplikasi jalan penuh tanpa internet.
+
+            APK ini ditandatangani dengan kunci debug, jadi hanya untuk dipakai sendiri,
+            belum untuk diunggah ke Play Store.

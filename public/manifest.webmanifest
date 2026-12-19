@@ -1,0 +1,15 @@
+{
+  "name": "Gudang3D",
+  "short_name": "Gudang3D",
+  "description": "Desain layout gudang 3D, bekerja tanpa internet.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#11161d",
+  "theme_color": "#161c25",
+  "icons": [
+    { "src": "./icon.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any" },
+    { "src": "./icon.png", "sizes": "1024x1024", "type": "image/png", "purpose": "maskable" }
+  ]
+}

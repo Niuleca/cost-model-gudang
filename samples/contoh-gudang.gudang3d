@@ -1,0 +1,267 @@
+{
+ "format": "gudang3d",
+ "schemaVersion": 1,
+ "app": "Gudang3D 0.1.0 (contoh)",
+ "savedAt": "2026-12-19T05:43:42.915Z",
+ "project": {
+  "schemaVersion": 1,
+  "name": "Contoh Gudang 60x36",
+  "units": "mm",
+  "settings": {
+   "gridSize": 100,
+   "clearHeight": 12000,
+   "pallet": {
+    "length": 1200,
+    "width": 1000,
+    "baseHeight": 150,
+    "loadHeight": 1200
+   }
+  },
+  "layers": {
+   "building": {
+    "name": "Bangunan",
+    "visible": true
+   },
+   "storage": {
+    "name": "Rack",
+    "visible": true
+   },
+   "areas": {
+    "name": "Area",
+    "visible": true
+   },
+   "model": {
+    "name": "Bentuk",
+    "visible": true
+   }
+  },
+  "objects": {
+   "wall-boundary": {
+    "type": "wall",
+    "name": "Dinding gudang",
+    "points": [
+     {
+      "x": 0,
+      "y": 0
+     },
+     {
+      "x": 60000,
+      "y": 0
+     },
+     {
+      "x": 60000,
+      "y": 36000
+     },
+     {
+      "x": 0,
+      "y": 36000
+     }
+    ],
+    "closed": true,
+    "thickness": 200,
+    "height": 12000
+   },
+   "column-1": {
+    "type": "column",
+    "name": "Kolom 1",
+    "position": {
+     "x": 12000,
+     "y": 9000
+    },
+    "size": 400,
+    "height": 12000
+   },
+   "column-2": {
+    "type": "column",
+    "name": "Kolom 2",
+    "position": {
+     "x": 24000,
+     "y": 9000
+    },
+    "size": 400,
+    "height": 12000
+   },
+   "column-3": {
+    "type": "column",
+    "name": "Kolom 3",
+    "position": {
+     "x": 36000,
+     "y": 9000
+    },
+    "size": 400,
+    "height": 12000
+   },
+   "column-4": {
+    "type": "column",
+    "name": "Kolom 4",
+    "position": {
+     "x": 48000,
+     "y": 9000
+    },
+    "size": 400,
+    "height": 12000
+   },
+   "column-5": {
+    "type": "column",
+    "name": "Kolom 5",
+    "position": {
+     "x": 12000,
+     "y": 33500
+    },
+    "size": 400,
+    "height": 12000
+   },
+   "column-6": {
+    "type": "column",
+    "name": "Kolom 6",
+    "position": {
+     "x": 24000,
+     "y": 33500
+    },
+    "size": 400,
+    "height": 12000
+   },
+   "column-7": {
+    "type": "column",
+    "name": "Kolom 7",
+    "position": {
+     "x": 36000,
+     "y": 33500
+    },
+    "size": 400,
+    "height": 12000
+   },
+   "column-8": {
+    "type": "column",
+    "name": "Kolom 8",
+    "position": {
+     "x": 48000,
+     "y": 33500
+    },
+    "size": 400,
+    "height": 12000
+   },
+   "rack-1": {
+    "type": "rack",
+    "name": "Rack blok A",
+    "position": {
+     "x": 30000,
+     "y": 12000
+    },
+    "rotation": 0,
+    "params": {
+     "bays": 18,
+     "levels": 5,
+     "beamLength": 2700,
+     "depth": 1100,
+     "levelHeight": 1700,
+     "palletsPerBayLevel": 2,
+     "spr": 1,
+     "uprightWidth": 100,
+     "rowGap": 150
+    }
+   },
+   "rack-2": {
+    "type": "rack",
+    "name": "Rack blok B",
+    "position": {
+     "x": 30000,
+     "y": 17550
+    },
+    "rotation": 0,
+    "params": {
+     "bays": 18,
+     "levels": 5,
+     "beamLength": 2700,
+     "depth": 1100,
+     "levelHeight": 1700,
+     "palletsPerBayLevel": 2,
+     "spr": 1,
+     "uprightWidth": 100,
+     "rowGap": 150
+    }
+   },
+   "rack-3": {
+    "type": "rack",
+    "name": "Rack blok C",
+    "position": {
+     "x": 30000,
+     "y": 23100
+    },
+    "rotation": 0,
+    "params": {
+     "bays": 18,
+     "levels": 5,
+     "beamLength": 2700,
+     "depth": 1100,
+     "levelHeight": 1700,
+     "palletsPerBayLevel": 2,
+     "spr": 1,
+     "uprightWidth": 100,
+     "rowGap": 150
+    }
+   },
+   "rack-4": {
+    "type": "rack",
+    "name": "Rack blok D",
+    "position": {
+     "x": 30000,
+     "y": 28650
+    },
+    "rotation": 0,
+    "params": {
+     "bays": 18,
+     "levels": 5,
+     "beamLength": 2700,
+     "depth": 1100,
+     "levelHeight": 1700,
+     "palletsPerBayLevel": 2,
+     "spr": 1,
+     "uprightWidth": 100,
+     "rowGap": 150
+    }
+   },
+   "area-in": {
+    "type": "area",
+    "name": "Staging inbound",
+    "position": {
+     "x": 12000,
+     "y": 5000
+    },
+    "width": 14000,
+    "depth": 7000,
+    "rotation": 0,
+    "kind": "receiving"
+   },
+   "area-out": {
+    "type": "area",
+    "name": "Staging outbound",
+    "position": {
+     "x": 45000,
+     "y": 5000
+    },
+    "width": 14000,
+    "depth": 7000,
+    "rotation": 0,
+    "kind": "shipping"
+   }
+  },
+  "order": [
+   "wall-boundary",
+   "column-1",
+   "column-2",
+   "column-3",
+   "column-4",
+   "column-5",
+   "column-6",
+   "column-7",
+   "column-8",
+   "rack-1",
+   "rack-2",
+   "rack-3",
+   "rack-4",
+   "area-in",
+   "area-out"
+  ]
+ }
+}
