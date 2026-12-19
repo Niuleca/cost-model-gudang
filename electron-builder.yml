@@ -44,7 +44,7 @@ mac:
   target:
     - target: dmg
       arch: [x64, arm64]
-  icon: build/icon.png
+  icon: build/icon.icns
   category: public.app-category.productivity
   darkModeSupport: true
   # null = tanpa tanda tangan. macOS akan menahan aplikasi saat pertama dibuka;
