@@ -1,0 +1,674 @@
+// Mesin geometri: titik (vertex), garis (edge), dan bidang (face).
+// Satuan internal: meter. Sumbu Z = atas.
+import { Vector3, Vector2, ShapeUtils } from 'three';
+
+export const TOL = 1e-5;
+
+export class Model {
+  constructor() {
+    this.clear();
+  }
+
+  clear() {
+    this.verts = new Map(); // id -> {id, p: Vector3}
+    this.edges = new Map(); // id -> {id, a, b}
+    this.faces = new Map(); // id -> {id, loop: [vid], holes: [[vid]]}
+    this.edgeIndex = new Map(); // "min:max" -> edge id
+    this.nextId = 1;
+  }
+
+  newId() {
+    return this.nextId++;
+  }
+
+  // ---------- Simpan / muat ----------
+  toJSON() {
+    return {
+      format: 'rancang-model',
+      versi: 1,
+      v: [...this.verts.values()].map((v) => [v.id, v.p.x, v.p.y, v.p.z]),
+      e: [...this.edges.values()].map((e) => [e.id, e.a, e.b]),
+      f: [...this.faces.values()].map((f) => ({ id: f.id, loop: f.loop, holes: f.holes })),
+      n: this.nextId,
+    };
+  }
+
+  fromJSON(j) {
+    this.clear();
+    for (const [id, x, y, z] of j.v) this.verts.set(id, { id, p: new Vector3(x, y, z) });
+    for (const [id, a, b] of j.e) {
+      this.edges.set(id, { id, a, b });
+      this.edgeIndex.set(edgeKey(a, b), id);
+    }
+    for (const f of j.f) {
+      this.faces.set(f.id, { id: f.id, loop: [...f.loop], holes: (f.holes || []).map((h) => [...h]) });
+    }
+    this.nextId = j.n;
+  }
+
+  snapshot() {
+    return JSON.stringify(this.toJSON());
+  }
+
+  restore(s) {
+    this.fromJSON(JSON.parse(s));
+  }
+
+  // ---------- Titik ----------
+  findVertex(p, tol = 1e-4) {
+    for (const v of this.verts.values()) if (v.p.distanceToSquared(p) < tol * tol) return v;
+    return null;
+  }
+
+  addVertex(p) {
+    const ex = this.findVertex(p);
+    if (ex) return ex.id;
+    const id = this.newId();
+    this.verts.set(id, { id, p: p.clone() });
+    return id;
+  }
+
+  pos(vid) {
+    return this.verts.get(vid).p;
+  }
+
+  // ---------- Garis ----------
+  findEdge(a, b) {
+    const id = this.edgeIndex.get(edgeKey(a, b));
+    return id ? this.edges.get(id) : null;
+  }
+
+  addEdge(a, b) {
+    if (a === b) return null;
+    const ex = this.findEdge(a, b);
+    if (ex) return ex.id;
+    const id = this.newId();
+    this.edges.set(id, { id, a, b });
+    this.edgeIndex.set(edgeKey(a, b), id);
+    return id;
+  }
+
+  edgesOfVertex(vid) {
+    const out = [];
+    for (const e of this.edges.values()) if (e.a === vid || e.b === vid) out.push(e);
+    return out;
+  }
+
+  edgeLength(eid) {
+    const e = this.edges.get(eid);
+    return this.pos(e.a).distanceTo(this.pos(e.b));
+  }
+
+  // Bidang yang memakai garis a-b (di loop luar maupun lubang)
+  facesOfEdge(eid) {
+    const e = this.edges.get(eid);
+    const out = [];
+    for (const f of this.faces.values()) {
+      if (faceLoops(f).some((l) => loopHasEdge(l, e.a, e.b))) out.push(f);
+    }
+    return out;
+  }
+
+  facesOfVertex(vid) {
+    const out = [];
+    for (const f of this.faces.values()) if (faceLoops(f).some((l) => l.includes(vid))) out.push(f);
+    return out;
+  }
+
+  removeEdge(eid) {
+    if (!this.edges.has(eid)) return;
+    for (const f of this.facesOfEdge(eid)) this.faces.delete(f.id);
+    const e = this.edges.get(eid);
+    this.edges.delete(eid);
+    this.edgeIndex.delete(edgeKey(e.a, e.b));
+    this.removeOrphanVerts([e.a, e.b]);
+  }
+
+  removeOrphanVerts(ids) {
+    const list = ids || [...this.verts.keys()];
+    for (const vid of list) {
+      if (!this.verts.has(vid)) continue;
+      if (this.edgesOfVertex(vid).length === 0) this.verts.delete(vid);
+    }
+  }
+
+  // Pecah garis di titik p, kembalikan id titik baru
+  splitEdge(eid, p) {
+    const e = this.edges.get(eid);
+    if (!e) return this.addVertex(p);
+    const pa = this.pos(e.a);
+    const pb = this.pos(e.b);
+    if (pa.distanceTo(p) < 1e-4) return e.a;
+    if (pb.distanceTo(p) < 1e-4) return e.b;
+    const faces = this.facesOfEdge(eid);
+    const m = this.newId();
+    this.verts.set(m, { id: m, p: p.clone() });
+    for (const f of faces) {
+      for (const l of faceLoops(f)) insertBetween(l, e.a, e.b, m);
+    }
+    this.edges.delete(eid);
+    this.edgeIndex.delete(edgeKey(e.a, e.b));
+    this.addEdge(e.a, m);
+    this.addEdge(m, e.b);
+    return m;
+  }
+
+  // ---------- Bidang ----------
+  addFace(loop, holes = []) {
+    if (loop.length < 3) return null;
+    for (const l of [loop, ...holes]) {
+      for (let i = 0; i < l.length; i++) this.addEdge(l[i], l[(i + 1) % l.length]);
+    }
+    // jangan buat bidang ganda dengan himpunan titik yang sama
+    const key = [...loop].sort((a, b) => a - b).join(',');
+    for (const f of this.faces.values()) {
+      if ([...f.loop].sort((a, b) => a - b).join(',') === key) return f.id;
+    }
+    const id = this.newId();
+    this.faces.set(id, { id, loop: [...loop], holes: holes.map((h) => [...h]) });
+    return id;
+  }
+
+  removeFace(fid) {
+    this.faces.delete(fid);
+  }
+
+  faceNormal(f) {
+    if (typeof f === 'number') f = this.faces.get(f);
+    return newell(f.loop.map((v) => this.pos(v))).normalize();
+  }
+
+  faceArea(f) {
+    if (typeof f === 'number') f = this.faces.get(f);
+    let a = newell(f.loop.map((v) => this.pos(v))).length() / 2;
+    for (const h of f.holes) a -= newell(h.map((v) => this.pos(v))).length() / 2;
+    return Math.max(0, a);
+  }
+
+  faceCenter(f) {
+    if (typeof f === 'number') f = this.faces.get(f);
+    const c = new Vector3();
+    for (const v of f.loop) c.add(this.pos(v));
+    return c.divideScalar(f.loop.length);
+  }
+
+  facePlane(f) {
+    if (typeof f === 'number') f = this.faces.get(f);
+    const n = this.faceNormal(f);
+    const p0 = this.pos(f.loop[0]);
+    return { n, d: n.dot(p0), p0 };
+  }
+
+  // Basis 2D di bidang wajah
+  faceBasis(f) {
+    if (typeof f === 'number') f = this.faces.get(f);
+    const n = this.faceNormal(f);
+    const p0 = this.pos(f.loop[0]);
+    const u = this.pos(f.loop[1]).clone().sub(p0);
+    u.sub(n.clone().multiplyScalar(u.dot(n))).normalize();
+    const v = new Vector3().crossVectors(n, u).normalize();
+    return { n, u, v, p0 };
+  }
+
+  to2D(basis, p) {
+    const d = p.clone().sub(basis.p0);
+    return new Vector2(d.dot(basis.u), d.dot(basis.v));
+  }
+
+  // Segitiga untuk render: [[Vector3,Vector3,Vector3], ...]
+  triangulate(f) {
+    if (typeof f === 'number') f = this.faces.get(f);
+    const b = this.faceBasis(f);
+    const contour = f.loop.map((v) => this.to2D(b, this.pos(v)));
+    const holes = f.holes.map((h) => h.map((v) => this.to2D(b, this.pos(v))));
+    const all3 = [...f.loop, ...f.holes.flat()].map((v) => this.pos(v));
+    let tris;
+    try {
+      tris = ShapeUtils.triangulateShape(contour, holes);
+    } catch {
+      tris = [];
+    }
+    return tris.map((t) => t.map((i) => all3[i]));
+  }
+
+  // Apakah titik 3D (di bidang yang sama) berada di dalam wajah (di luar lubang)
+  pointInFace(f, p) {
+    if (typeof f === 'number') f = this.faces.get(f);
+    const b = this.faceBasis(f);
+    const q = this.to2D(b, p);
+    if (!pointInPoly(q, f.loop.map((v) => this.to2D(b, this.pos(v))))) return false;
+    for (const h of f.holes) if (pointInPoly(q, h.map((v) => this.to2D(b, this.pos(v))))) return false;
+    return true;
+  }
+
+  pointOnPlaneOf(f, p, tol = 1e-4) {
+    const pl = this.facePlane(f);
+    return Math.abs(pl.n.dot(p) - pl.d) < tol;
+  }
+
+  coplanar(f, g) {
+    const nf = this.faceNormal(f);
+    const ng = this.faceNormal(g);
+    if (Math.abs(Math.abs(nf.dot(ng)) - 1) > 1e-6) return false;
+    return this.pointOnPlaneOf(f, this.pos(g.loop[0]));
+  }
+
+  // ---------- Operasi tingkat tinggi ----------
+
+  // Setelah garis a-b dibuat: pecah bidang atau tutup loop menjadi bidang baru.
+  // Mengembalikan id bidang baru (jika ada).
+  afterEdgeAdded(a, b) {
+    const split = this.trySplitFace(a, b);
+    if (split) return split;
+    return this.tryCloseLoop(a, b);
+  }
+
+  // garis lepas (tidak dipakai bidang mana pun)
+  looseEdgeAdj(skipA, skipB) {
+    const used = new Set();
+    for (const f of this.faces.values()) {
+      for (const l of faceLoops(f)) {
+        for (let i = 0; i < l.length; i++) used.add(edgeKey(l[i], l[(i + 1) % l.length]));
+      }
+    }
+    const adj = new Map();
+    for (const e of this.edges.values()) {
+      const k = edgeKey(e.a, e.b);
+      if (used.has(k) || k === edgeKey(skipA, skipB)) continue;
+      if (!adj.has(e.a)) adj.set(e.a, []);
+      if (!adj.has(e.b)) adj.set(e.b, []);
+      adj.get(e.a).push(e.b);
+      adj.get(e.b).push(e.a);
+    }
+    return adj;
+  }
+
+  // jalur garis lepas dari v sampai menyentuh loop bidang f
+  pathToLoop(adj, v, f, avoid) {
+    if (f.loop.includes(v)) return [v];
+    const prev = new Map([[v, null]]);
+    const q = [v];
+    while (q.length) {
+      const c = q.shift();
+      for (const nb of adj.get(c) || []) {
+        if (prev.has(nb) || avoid.has(nb)) continue;
+        if (!this.pointOnPlaneOf(f, this.pos(nb))) continue;
+        prev.set(nb, c);
+        if (f.loop.includes(nb)) {
+          const path = [];
+          for (let x = nb; x !== null; x = prev.get(x)) path.push(x);
+          return path; // [titikLoop, ..., v]
+        }
+        q.push(nb);
+      }
+    }
+    return null;
+  }
+
+  trySplitFace(a, b) {
+    const pa = this.pos(a);
+    const pb = this.pos(b);
+    const mid = pa.clone().add(pb).multiplyScalar(0.5);
+    const adj = this.looseEdgeAdj(a, b);
+    for (const f of [...this.faces.values()]) {
+      if (!this.pointOnPlaneOf(f, pa) || !this.pointOnPlaneOf(f, pb)) continue;
+      if (!this.pointInFace(f, mid)) continue;
+      const pA = this.pathToLoop(adj, a, f, new Set([b]));
+      if (!pA) continue;
+      const pB = this.pathToLoop(adj, b, f, new Set(pA));
+      if (!pB) continue;
+      // jalur lengkap: x (di loop) ... a, b ... y (di loop)
+      const P = [...pA, ...[...pB].reverse()];
+      const x = P[0];
+      const y = P[P.length - 1];
+      if (x === y) continue;
+      const i = f.loop.indexOf(x);
+      const j = f.loop.indexOf(y);
+      const n = f.loop.length;
+      if (P.length === 2 && ((i + 1) % n === j || (j + 1) % n === i)) continue;
+      const inner = P.slice(1, -1);
+      const l1 = [...cyclicSlice(f.loop, j, i), ...inner];
+      const l2 = [...cyclicSlice(f.loop, i, j), ...[...inner].reverse()];
+      this.faces.delete(f.id);
+      const id1 = this.newId();
+      const id2 = this.newId();
+      const f1 = { id: id1, loop: l1, holes: [] };
+      const f2 = { id: id2, loop: l2, holes: [] };
+      this.faces.set(id1, f1);
+      this.faces.set(id2, f2);
+      for (const h of f.holes) {
+        if (this.pointInFace(f1, this.pos(h[0]))) f1.holes.push(h);
+        else f2.holes.push(h);
+      }
+      return id2;
+    }
+    return null;
+  }
+
+  tryCloseLoop(a, b) {
+    // cari jalur terpendek dari b ke a tanpa memakai garis a-b
+    const adj = new Map();
+    for (const e of this.edges.values()) {
+      if ((e.a === a && e.b === b) || (e.a === b && e.b === a)) continue;
+      if (!adj.has(e.a)) adj.set(e.a, []);
+      if (!adj.has(e.b)) adj.set(e.b, []);
+      adj.get(e.a).push(e.b);
+      adj.get(e.b).push(e.a);
+    }
+    const prev = new Map([[b, null]]);
+    const queue = [b];
+    while (queue.length) {
+      const cur = queue.shift();
+      if (cur === a) break;
+      for (const nb of adj.get(cur) || []) {
+        if (prev.has(nb)) continue;
+        prev.set(nb, cur);
+        queue.push(nb);
+      }
+    }
+    if (!prev.has(a)) return null;
+    const path = [];
+    for (let c = a; c !== null; c = prev.get(c)) path.push(c);
+    // path: a ... b  -> loop tertutup lewat garis b-a
+    if (path.length < 3) return null;
+    const pts = path.map((v) => this.pos(v));
+    const n = newell(pts);
+    if (n.length() < 1e-9) return null;
+    n.normalize();
+    const d = n.dot(pts[0]);
+    if (pts.some((p) => Math.abs(n.dot(p) - d) > 1e-4)) return null; // tidak sebidang
+    // jangan buat bidang yang menumpuk di atas bidang lain yang sudah ada
+    const c = pts.reduce((s, p) => s.add(p), new Vector3()).divideScalar(pts.length);
+    for (const g of this.faces.values()) {
+      if (this.pointOnPlaneOf(g, c) && this.pointInFace(g, c) && path.some((v) => g.loop.includes(v))) return null;
+    }
+    const fid = this.addFace(path);
+    this.embedFace(fid);
+    return fid;
+  }
+
+  // Jika bidang baru berada di dalam bidang lain yang sebidang, jadikan lubang.
+  embedFace(fid) {
+    const f = this.faces.get(fid);
+    if (!f) return;
+    for (const g of this.faces.values()) {
+      if (g.id === fid || !this.coplanar(f, g)) continue;
+      if (f.loop.some((v) => g.loop.includes(v))) continue;
+      if (!f.loop.every((v) => this.pointInFace(g, this.pos(v)))) continue;
+      // arah lubang berlawanan dengan loop luar
+      const ng = this.faceNormal(g);
+      const nf = this.faceNormal(f);
+      const hole = nf.dot(ng) > 0 ? [...f.loop].reverse() : [...f.loop];
+      g.holes.push(hole);
+      return;
+    }
+  }
+
+  // Push/Pull bidang sejauh d (meter) searah normalnya.
+  pushPull(fid, d) {
+    const F = this.faces.get(fid);
+    if (!F || Math.abs(d) < 1e-6) return fid;
+    const n = this.faceNormal(F);
+    const off = n.clone().multiplyScalar(d);
+    const loops = faceLoops(F);
+    // apakah bidang terhubung dengan bidang lain (bagian dari benda padat)?
+    let attached = false;
+    for (const l of loops) {
+      for (let i = 0; i < l.length; i++) {
+        const e = this.findEdge(l[i], l[(i + 1) % l.length]);
+        if (e && this.facesOfEdge(e.id).some((g) => g.id !== fid)) attached = true;
+      }
+    }
+    const map = new Map();
+    const moved = (v) => {
+      if (!map.has(v)) map.set(v, this.addVertex(this.pos(v).clone().add(off)));
+      return map.get(v);
+    };
+    const sides = [];
+    for (const l of loops) {
+      for (let i = 0; i < l.length; i++) {
+        const a = l[i];
+        const b = l[(i + 1) % l.length];
+        let q = [a, b, moved(b), moved(a)];
+        if (d < 0) q = q.reverse();
+        const sid = this.addFace(q);
+        if (sid) sides.push({ sid, a, b });
+      }
+    }
+    let cap = { loop: F.loop.map(moved), holes: F.holes.map((h) => h.map(moved)) };
+    if (!attached && d < 0) cap = { loop: [...cap.loop].reverse(), holes: cap.holes.map((h) => [...h].reverse()) };
+    this.faces.delete(fid);
+    const capId = this.addFace(cap.loop, cap.holes);
+    if (!attached) {
+      // bidang awal tetap sebagai alas
+      const base = d > 0 ? { loop: [...F.loop].reverse(), holes: F.holes.map((h) => [...h].reverse()) } : F;
+      this.faces.set(F.id, { id: F.id, loop: base.loop, holes: base.holes });
+    }
+    // rapikan: gabungkan bidang sisi dengan tetangga yang sebidang
+    if (attached) {
+      const touched = new Set();
+      for (const s of sides) {
+        const e = this.findEdge(s.a, s.b);
+        if (!e) continue;
+        const fs = this.facesOfEdge(e.id);
+        if (fs.length !== 2) continue;
+        const [g1, g2] = fs;
+        if (this.coplanar(g1, g2) && this.mergeFaces(g1.id, g2.id, s.a, s.b)) {
+          touched.add(s.a);
+          touched.add(s.b);
+        }
+      }
+      for (const v of touched) this.healVertex(v);
+    }
+    return capId;
+  }
+
+  // Gabungkan dua bidang sebidang yang berbagi garis u-v
+  mergeFaces(id1, id2, u, v) {
+    const A = this.faces.get(id1);
+    const B = this.faces.get(id2);
+    if (!A || !B) return false;
+    // hanya jika berbagi tepat satu garis
+    let shared = 0;
+    for (let i = 0; i < A.loop.length; i++) {
+      if (loopHasEdge(B.loop, A.loop[i], A.loop[(i + 1) % A.loop.length])) shared++;
+    }
+    if (shared !== 1) return false;
+    let la = rotateToEdge(A.loop, u, v); // [v, ..., u] di mana A berjalan u->v
+    if (!la) return false;
+    let lb = B.loop;
+    // B harus berjalan v->u
+    const ib = lb.indexOf(u);
+    if (lb[(ib + 1) % lb.length] === v) lb = [...lb].reverse();
+    // putar B menjadi [u, ..., v]
+    const s = lb.indexOf(u);
+    lb = [...lb.slice(s), ...lb.slice(0, s)];
+    if (lb[lb.length - 1] !== v) return false;
+    const merged = [...la, ...lb.slice(1, lb.length - 1)];
+    this.faces.delete(id2);
+    A.loop = merged;
+    A.holes = [...A.holes, ...B.holes];
+    const e = this.findEdge(u, v);
+    if (e) {
+      this.edges.delete(e.id);
+      this.edgeIndex.delete(edgeKey(u, v));
+    }
+    return true;
+  }
+
+  // Hapus titik yang hanya menghubungkan dua garis segaris
+  healVertex(vid) {
+    if (!this.verts.has(vid)) return;
+    const es = this.edgesOfVertex(vid);
+    if (es.length !== 2) return;
+    const o1 = es[0].a === vid ? es[0].b : es[0].a;
+    const o2 = es[1].a === vid ? es[1].b : es[1].a;
+    const p = this.pos(vid);
+    const d1 = this.pos(o1).clone().sub(p).normalize();
+    const d2 = this.pos(o2).clone().sub(p).normalize();
+    if (d1.dot(d2) > -1 + 1e-7) return; // tidak segaris
+    for (const f of this.facesOfVertex(vid)) {
+      for (const l of faceLoops(f)) {
+        const i = l.indexOf(vid);
+        if (i >= 0 && l.length > 3) l.splice(i, 1);
+      }
+    }
+    for (const e of es) {
+      this.edges.delete(e.id);
+      this.edgeIndex.delete(edgeKey(e.a, e.b));
+    }
+    this.verts.delete(vid);
+    this.addEdge(o1, o2);
+  }
+
+  // Geser sekumpulan titik
+  moveVerts(vids, delta) {
+    for (const v of vids) this.verts.get(v)?.p.add(delta);
+  }
+
+  // Salin bidang & garis dengan pergeseran, kembalikan {faces, edges} baru
+  copyEntities(faceIds, edgeIds, delta) {
+    const map = new Map();
+    const nv = (v) => {
+      if (!map.has(v)) map.set(v, this.addVertex(this.pos(v).clone().add(delta)));
+      return map.get(v);
+    };
+    const newFaces = [];
+    const newEdges = [];
+    for (const fid of faceIds) {
+      const f = this.faces.get(fid);
+      if (!f) continue;
+      const id = this.addFace(f.loop.map(nv), f.holes.map((h) => h.map(nv)));
+      if (id) newFaces.push(id);
+    }
+    for (const eid of edgeIds) {
+      const e = this.edges.get(eid);
+      if (!e) continue;
+      const id = this.addEdge(nv(e.a), nv(e.b));
+      if (id) newEdges.push(id);
+    }
+    return { faces: newFaces, edges: newEdges };
+  }
+
+  verticesOf(faceIds, edgeIds) {
+    const s = new Set();
+    for (const fid of faceIds) {
+      const f = this.faces.get(fid);
+      if (f) for (const l of faceLoops(f)) l.forEach((v) => s.add(v));
+    }
+    for (const eid of edgeIds) {
+      const e = this.edges.get(eid);
+      if (e) {
+        s.add(e.a);
+        s.add(e.b);
+      }
+    }
+    return s;
+  }
+
+  // Semua entitas yang terhubung dengan entitas awal
+  connected(faceIds, edgeIds) {
+    const verts = this.verticesOf(faceIds, edgeIds);
+    const stack = [...verts];
+    while (stack.length) {
+      const v = stack.pop();
+      for (const e of this.edgesOfVertex(v)) {
+        for (const o of [e.a, e.b]) {
+          if (!verts.has(o)) {
+            verts.add(o);
+            stack.push(o);
+          }
+        }
+      }
+    }
+    const faces = [...this.faces.values()].filter((f) => f.loop.every((v) => verts.has(v))).map((f) => f.id);
+    const edges = [...this.edges.values()].filter((e) => verts.has(e.a)).map((e) => e.id);
+    return { faces, edges };
+  }
+
+  bounds() {
+    if (this.verts.size === 0) return null;
+    const min = new Vector3(Infinity, Infinity, Infinity);
+    const max = new Vector3(-Infinity, -Infinity, -Infinity);
+    for (const v of this.verts.values()) {
+      min.min(v.p);
+      max.max(v.p);
+    }
+    return { min, max };
+  }
+}
+
+// ---------- utilitas ----------
+export function edgeKey(a, b) {
+  return a < b ? `${a}:${b}` : `${b}:${a}`;
+}
+
+export function faceLoops(f) {
+  return [f.loop, ...f.holes];
+}
+
+export function loopHasEdge(l, a, b) {
+  const n = l.length;
+  for (let i = 0; i < n; i++) {
+    const x = l[i];
+    const y = l[(i + 1) % n];
+    if ((x === a && y === b) || (x === b && y === a)) return true;
+  }
+  return false;
+}
+
+function insertBetween(l, a, b, m) {
+  const n = l.length;
+  for (let i = 0; i < n; i++) {
+    const x = l[i];
+    const y = l[(i + 1) % n];
+    if ((x === a && y === b) || (x === b && y === a)) {
+      l.splice(i + 1, 0, m);
+      return;
+    }
+  }
+}
+
+function cyclicSlice(l, i, j) {
+  const out = [];
+  for (let k = i; ; k = (k + 1) % l.length) {
+    out.push(l[k]);
+    if (k === j) break;
+  }
+  return out;
+}
+
+// putar loop agar berbentuk [v, ..., u] ketika loop berjalan u->v (atau v->u, dibalik)
+function rotateToEdge(loop, u, v) {
+  let l = loop;
+  let i = l.indexOf(u);
+  if (l[(i + 1) % l.length] !== v) {
+    l = [...l].reverse();
+    i = l.indexOf(u);
+    if (l[(i + 1) % l.length] !== v) return null;
+  }
+  const s = (i + 1) % l.length; // posisi v
+  return [...l.slice(s), ...l.slice(0, s)];
+}
+
+export function newell(pts) {
+  const n = new Vector3();
+  for (let i = 0; i < pts.length; i++) {
+    const c = pts[i];
+    const d = pts[(i + 1) % pts.length];
+    n.x += (c.y - d.y) * (c.z + d.z);
+    n.y += (c.z - d.z) * (c.x + d.x);
+    n.z += (c.x - d.x) * (c.y + d.y);
+  }
+  return n;
+}
+
+export function pointInPoly(q, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i];
+    const b = poly[j];
+    if (a.y > q.y !== b.y > q.y && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}

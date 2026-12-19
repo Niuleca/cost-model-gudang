@@ -1,0 +1,97 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Vector3 } from 'three';
+import { Model } from '../src/model.js';
+
+function rect(m, x, y, w, d, z = 0) {
+  const ids = [
+    [x, y], [x + w, y], [x + w, y + d], [x, y + d],
+  ].map(([a, b]) => m.addVertex(new Vector3(a, b, z)));
+  return m.addFace(ids);
+}
+
+test('persegi lalu push/pull menjadi kotak', () => {
+  const m = new Model();
+  const f = rect(m, 0, 0, 4, 3);
+  assert.equal(m.faceArea(f), 12);
+  m.pushPull(f, 2);
+  assert.equal(m.faces.size, 6);
+  assert.equal(m.edges.size, 12);
+  assert.equal(m.verts.size, 8);
+});
+
+test('push/pull atap kotak lagi -> kotak lebih tinggi (bukan bertumpuk)', () => {
+  const m = new Model();
+  const f = rect(m, 0, 0, 4, 3);
+  const top = m.pushPull(f, 2);
+  m.pushPull(top, 1);
+  assert.equal(m.faces.size, 6);
+  assert.equal(m.edges.size, 12);
+  assert.equal(m.verts.size, 8);
+  const b = m.bounds();
+  assert.equal(b.max.z, 3);
+});
+
+test('garis membelah bidang menjadi dua', () => {
+  const m = new Model();
+  const f = rect(m, 0, 0, 4, 2);
+  const e1 = [...m.edges.values()].find((e) => m.pos(e.a).y === 0 && m.pos(e.b).y === 0);
+  const e2 = [...m.edges.values()].find((e) => m.pos(e.a).y === 2 && m.pos(e.b).y === 2);
+  const a = m.splitEdge(e1.id, new Vector3(2, 0, 0));
+  const b = m.splitEdge(e2.id, new Vector3(2, 2, 0));
+  m.addEdge(a, b);
+  m.afterEdgeAdded(a, b);
+  assert.equal(m.faces.size, 2);
+  const areas = [...m.faces.values()].map((x) => m.faceArea(x)).sort();
+  assert.deepEqual(areas, [4, 4]);
+});
+
+test('garis yang menutup loop membuat bidang', () => {
+  const m = new Model();
+  const pts = [[0, 0], [5, 0], [5, 5]].map(([x, y]) => m.addVertex(new Vector3(x, y, 0)));
+  m.addEdge(pts[0], pts[1]);
+  m.addEdge(pts[1], pts[2]);
+  m.addEdge(pts[2], pts[0]);
+  const fid = m.afterEdgeAdded(pts[2], pts[0]);
+  assert.ok(fid);
+  assert.equal(m.faceArea(fid), 12.5);
+});
+
+test('persegi di dalam bidang menjadi lubang, lalu didorong menjadi ceruk', () => {
+  const m = new Model();
+  const big = rect(m, 0, 0, 10, 10);
+  const small = rect(m, 4, 4, 2, 2);
+  m.embedFace(small);
+  assert.equal(m.faces.get(big).holes.length, 1);
+  assert.equal(m.faceArea(big), 96);
+  assert.equal(m.triangulate(big).length > 0, true);
+  m.pushPull(small, -1);
+  assert.equal(m.faces.size, 1 + 4 + 1);
+});
+
+test('simpan dan muat ulang', () => {
+  const m = new Model();
+  m.pushPull(rect(m, 0, 0, 1, 1), 1);
+  const s = m.snapshot();
+  const m2 = new Model();
+  m2.restore(s);
+  assert.equal(m2.faces.size, 6);
+  assert.equal(m2.snapshot(), s);
+});
+
+test('garis berbelok di dalam bidang tetap membelah bidang', () => {
+  const m = new Model();
+  rect(m, 0, 0, 4, 4);
+  const bottom = [...m.edges.values()].find((e) => m.pos(e.a).y === 0 && m.pos(e.b).y === 0);
+  const left = [...m.edges.values()].find((e) => m.pos(e.a).x === 0 && m.pos(e.b).x === 0);
+  const a = m.splitEdge(bottom.id, new Vector3(2, 0, 0));
+  const c = m.addVertex(new Vector3(2, 2, 0));
+  m.addEdge(a, c);
+  assert.equal(m.afterEdgeAdded(a, c), null);
+  const b = m.splitEdge(left.id, new Vector3(0, 2, 0));
+  m.addEdge(c, b);
+  m.afterEdgeAdded(c, b);
+  assert.equal(m.faces.size, 2);
+  const areas = [...m.faces.values()].map((x) => m.faceArea(x)).sort((p, q) => p - q);
+  assert.deepEqual(areas, [4, 12]);
+});

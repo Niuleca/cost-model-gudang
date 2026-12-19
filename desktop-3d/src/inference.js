@@ -1,0 +1,109 @@
+// Inferensi: menentukan titik 3D dari posisi mouse dengan snap otomatis.
+import * as THREE from 'three';
+import { closestOnLineToRay, THEME } from './viewer.js';
+
+export const AXES = {
+  x: { dir: new THREE.Vector3(1, 0, 0), color: THEME.axisX, label: 'Sejajar sumbu X' },
+  y: { dir: new THREE.Vector3(0, 1, 0), color: THEME.axisY, label: 'Sejajar sumbu Y' },
+  z: { dir: new THREE.Vector3(0, 0, 1), color: THEME.axisZ, label: 'Sejajar sumbu Z' },
+};
+
+const LABELS = {
+  endpoint: 'Titik ujung',
+  midpoint: 'Titik tengah',
+  edge: 'Pada garis',
+  face: 'Pada bidang',
+  ground: 'Pada lantai',
+  origin: 'Titik asal',
+};
+
+/**
+ * opts:
+ *   start      : Vector3 titik awal (untuk inferensi sumbu)
+ *   lockAxis   : 'x' | 'y' | 'z' | null  (kunci sumbu)
+ *   plane      : THREE.Plane bidang gambar cadangan
+ *   exclude    : Set id titik yang diabaikan (mis. sedang dipindah)
+ */
+export function infer(viewer, model, sx, sy, opts = {}) {
+  const ray = viewer.ray(sx, sy);
+  const vtx = viewer.pickVertex(model, sx, sy, 12, opts.exclude);
+  const faceHit = viewer.pickFace(sx, sy);
+  const face = faceHit && !(opts.excludeFaces && opts.excludeFaces.has(faceHit.faceId)) ? faceHit : null;
+
+  // Sumbu terkunci: proyeksikan semua ke garis sumbu
+  if (opts.start && opts.lockAxis) {
+    const ax = AXES[opts.lockAxis];
+    let p;
+    if (vtx) p = projectOnLine(vtx.point, opts.start, ax.dir);
+    else p = closestOnLineToRay(opts.start, ax.dir, ray).point;
+    return { point: p, type: 'axis', axis: opts.lockAxis, label: ax.label + ' (terkunci)', color: ax.color, face };
+  }
+
+  if (vtx) return { point: vtx.point, type: 'endpoint', vertexId: vtx.id, label: LABELS.endpoint, face };
+
+  // titik tengah garis
+  let mid = null;
+  for (const e of model.edges.values()) {
+    if (opts.exclude && (opts.exclude.has(e.a) || opts.exclude.has(e.b))) continue;
+    const m = model.pos(e.a).clone().add(model.pos(e.b)).multiplyScalar(0.5);
+    const s = viewer.toScreen(m);
+    if (s.behind) continue;
+    const d = Math.hypot(s.x - sx, s.y - sy);
+    if (d < 10 && (!mid || d < mid.d) && !viewer.occluded(m)) mid = { d, point: m, edgeId: e.id };
+  }
+  if (mid) return { point: mid.point, type: 'midpoint', edgeId: mid.edgeId, label: LABELS.midpoint, face };
+
+  // titik asal
+  const so = viewer.toScreen(new THREE.Vector3());
+  if (!so.behind && Math.hypot(so.x - sx, so.y - sy) < 10) {
+    return { point: new THREE.Vector3(), type: 'origin', label: LABELS.origin, face };
+  }
+
+  // inferensi sumbu dari titik awal
+  if (opts.start) {
+    let best = null;
+    for (const [k, ax] of Object.entries(AXES)) {
+      const { point, t } = closestOnLineToRay(opts.start, ax.dir, ray);
+      if (Math.abs(t) < 1e-6) continue;
+      const s = viewer.toScreen(point);
+      if (s.behind) continue;
+      const d = Math.hypot(s.x - sx, s.y - sy);
+      if (d < 10 && (!best || d < best.d)) best = { d, point, axis: k };
+    }
+    if (best) {
+      const ax = AXES[best.axis];
+      return { point: best.point, type: 'axis', axis: best.axis, label: ax.label, color: ax.color, face };
+    }
+  }
+
+  const edge = viewer.pickEdge(model, sx, sy, 7, opts.exclude);
+  if (edge) return { point: edge.point, type: 'edge', edgeId: edge.id, label: LABELS.edge, face };
+
+  if (face) return { point: face.point, type: 'face', faceId: face.faceId, label: LABELS.face, face };
+
+  const plane = opts.plane || new THREE.Plane(new THREE.Vector3(0, 0, 1), opts.start ? -opts.start.z : 0);
+  const p = ray.intersectPlane(plane, new THREE.Vector3());
+  if (p && p.distanceTo(viewer.camera.position) < 3000) {
+    return { point: p, type: 'ground', label: opts.plane ? '' : LABELS.ground, face: null };
+  }
+  return null;
+}
+
+export function projectOnLine(p, origin, dir) {
+  const d = dir.clone().normalize();
+  return origin.clone().add(d.multiplyScalar(p.clone().sub(origin).dot(d)));
+}
+
+// Gambar penanda inferensi di lapisan HTML
+export function drawMarker(el, viewer, inf) {
+  if (!inf) {
+    el.style.display = 'none';
+    return;
+  }
+  const s = viewer.toScreen(inf.point);
+  el.style.display = 'block';
+  el.style.left = s.x + 'px';
+  el.style.top = s.y + 'px';
+  el.className = 'marker marker-' + inf.type + (inf.axis ? ' axis-' + inf.axis : '');
+  el.querySelector('.marker-label').textContent = inf.label || '';
+}

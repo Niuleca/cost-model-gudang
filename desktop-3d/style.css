@@ -1,0 +1,81 @@
+:root {
+  --ink: #1f2a44;
+  --ink-soft: #4a5570;
+  --paper: #eee8da;
+  --panel: #1d2436;
+  --panel-2: #262f45;
+  --panel-text: #e9e4d6;
+  --muted: #9aa3b8;
+  --accent: #ff7a1a;
+  --accent-soft: #ffb37a;
+  --line: #34405c;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--panel); color: var(--panel-text); font-size: 13px; user-select: none; }
+body { display: flex; flex-direction: column; }
+
+#topbar { height: 46px; display: flex; align-items: center; gap: 6px; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.brand { font-weight: 700; letter-spacing: 0.5px; font-size: 15px; display: flex; align-items: center; gap: 8px; margin-right: 10px; }
+.brand-mark { width: 18px; height: 18px; border: 2.5px solid var(--accent); transform: rotate(45deg); border-radius: 3px; }
+.group { display: flex; gap: 2px; }
+.sep { width: 1px; height: 24px; background: var(--line); margin: 0 6px; }
+.spacer { flex: 1; }
+#docname { color: var(--muted); }
+
+button.icon { width: 36px; height: 34px; border: 0; border-radius: 8px; background: transparent; color: var(--panel-text); display: grid; place-items: center; cursor: pointer; position: relative; }
+button.icon:hover { background: var(--panel-2); }
+button.icon.active { background: var(--accent); color: #1d2436; }
+button.icon .key { position: absolute; right: 3px; bottom: 1px; font-size: 9px; color: var(--muted); }
+button.icon.active .key { color: #1d2436; }
+
+main { flex: 1; display: flex; min-height: 0; }
+#toolbar { width: 52px; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; padding: 8px 0; gap: 3px; }
+#toolbar .tsep { width: 28px; height: 1px; background: var(--line); margin: 5px 0; }
+#toolbar button.icon { width: 40px; height: 38px; }
+
+#viewport { flex: 1; position: relative; min-width: 0; background: var(--paper); cursor: crosshair; }
+#viewport canvas { display: block; }
+#viewport.tool-select { cursor: default; }
+#viewport.tool-orbit, #viewport.tool-pan { cursor: grab; }
+
+#panel { width: 250px; background: var(--panel); border-left: 1px solid var(--line); padding: 4px 14px 14px; overflow-y: auto; }
+#panel h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--accent-soft); margin: 16px 0 8px; font-weight: 600; }
+.info { background: var(--panel-2); border-radius: 8px; padding: 8px 10px; line-height: 1.7; }
+.info .row { display: flex; justify-content: space-between; gap: 8px; }
+.info .row span:first-child { color: var(--muted); }
+.info .empty { color: var(--muted); font-style: italic; }
+.shortcuts { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; color: var(--muted); font-size: 12px; }
+.shortcuts kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: var(--panel-text); font-family: inherit; font-size: 11px; justify-self: start; }
+
+#statusbar { height: 34px; display: flex; align-items: center; background: var(--panel); border-top: 1px solid var(--line); padding: 0 10px; gap: 12px; }
+#hint { flex: 1; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#vcb { display: flex; align-items: center; gap: 8px; }
+#vcb-label { color: var(--accent-soft); font-weight: 600; }
+#vcb-value { min-width: 170px; height: 24px; background: #11172a; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; font-family: Consolas, monospace; display: flex; align-items: center; }
+#vcb-value.typing { border-color: var(--accent); color: #fff; }
+#vcb-value.typing::after { content: ''; width: 1px; height: 14px; background: var(--accent); margin-left: 1px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* penanda inferensi */
+.marker { position: absolute; pointer-events: none; display: none; z-index: 5; }
+.marker-dot { position: absolute; width: 12px; height: 12px; left: -6px; top: -6px; }
+.marker-label { position: absolute; left: 12px; top: 10px; background: var(--ink); color: #fff; padding: 2px 7px; border-radius: 10px; font-size: 11px; white-space: nowrap; }
+.marker-label:empty { display: none; }
+.marker-endpoint .marker-dot { background: var(--accent); border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px var(--ink); }
+.marker-midpoint .marker-dot { background: #12a3a3; border: 2px solid #fff; transform: rotate(45deg) scale(0.85); box-shadow: 0 0 0 1px var(--ink); }
+.marker-edge .marker-dot { border: 2px solid #b0368a; border-radius: 50%; background: #fff; }
+.marker-face .marker-dot { border: 2px solid #3566c8; background: rgba(53,102,200,0.15); transform: scale(0.8); }
+.marker-origin .marker-dot { background: var(--ink); border: 2px solid #fff; border-radius: 50%; }
+.marker-ground .marker-dot { width: 6px; height: 6px; left: -3px; top: -3px; background: var(--ink-soft); border-radius: 50%; }
+.marker-square .marker-dot { border: 2px solid var(--accent); background: transparent; }
+.marker-axis .marker-dot { width: 8px; height: 8px; left: -4px; top: -4px; border-radius: 50%; border: 2px solid #fff; }
+.marker.axis-x .marker-dot { background: #d9483b; } .marker.axis-x .marker-label { background: #d9483b; }
+.marker.axis-y .marker-dot { background: #2f9e6e; } .marker.axis-y .marker-label { background: #2f9e6e; }
+.marker.axis-z .marker-dot { background: #3566c8; } .marker.axis-z .marker-label { background: #3566c8; }
+
+#selbox { position: absolute; display: none; pointer-events: none; border: 1.5px solid var(--ink); background: rgba(31,42,68,0.06); z-index: 4; }
+#selbox.crossing { border-style: dashed; border-color: var(--accent); background: rgba(255,122,26,0.08); }
+
+#toast { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 7px 14px; border-radius: 18px; opacity: 0; transition: opacity 0.2s; pointer-events: none; z-index: 6; white-space: nowrap; }
+#toast.show { opacity: 0.95; }

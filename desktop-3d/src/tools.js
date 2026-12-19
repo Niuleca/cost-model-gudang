@@ -1,0 +1,688 @@
+// Alat-alat pemodelan.
+import * as THREE from 'three';
+import { infer, AXES } from './inference.js';
+import { closestOnLineToRay, THEME } from './viewer.js';
+import { parseLength, formatLength, formatArea } from './units.js';
+
+class Tool {
+  constructor(app) {
+    this.app = app;
+    this.lock = null;
+    this.lastInf = null;
+  }
+  get model() {
+    return this.app.model;
+  }
+  get viewer() {
+    return this.app.viewer;
+  }
+  activate() {
+    this.reset();
+    this.app.setHint(this.hint);
+  }
+  deactivate() {
+    this.cancel();
+  }
+  reset() {
+    this.lock = null;
+    this.viewer.clearOverlay();
+    this.app.showInference(null);
+    this.app.setVCB(this.vcbLabel || '', '');
+  }
+  cancel() {
+    this.reset();
+    this.app.setHint(this.hint);
+    this.viewer.render();
+  }
+  onMove() {}
+  onDown() {}
+  onUp() {}
+  onDblClick() {}
+  onVCB() {}
+  // panah kanan/kiri/atas = kunci sumbu X/Y/Z, panah bawah = lepas; Shift = kunci sumbu yang sedang terinferensi
+  onKey(e, down) {
+    if (!down && e.key === 'Shift') {
+      if (this.shiftLock) {
+        this.lock = null;
+        this.shiftLock = false;
+        return true;
+      }
+      return false;
+    }
+    if (!down) return false;
+    const map = { ArrowRight: 'x', ArrowLeft: 'y', ArrowUp: 'z' };
+    if (map[e.key]) {
+      this.lock = this.lock === map[e.key] ? null : map[e.key];
+      return true;
+    }
+    if (e.key === 'ArrowDown') {
+      this.lock = null;
+      return true;
+    }
+    if (e.key === 'Shift' && this.lastInf && this.lastInf.type === 'axis' && !this.lock) {
+      this.lock = this.lastInf.axis;
+      this.shiftLock = true;
+      return true;
+    }
+    return false;
+  }
+  // ubah hasil inferensi menjadi id titik nyata di model (memecah garis bila perlu)
+  resolveVertex(inf) {
+    const m = this.model;
+    if (inf.type === 'endpoint' && m.verts.has(inf.vertexId)) return inf.vertexId;
+    if ((inf.type === 'edge' || inf.type === 'midpoint') && m.edges.has(inf.edgeId)) return m.splitEdge(inf.edgeId, inf.point);
+    // titik mungkin berada di tengah garis lain
+    const ex = m.findVertex(inf.point);
+    if (ex) return ex.id;
+    for (const e of m.edges.values()) {
+      const a = m.pos(e.a);
+      const b = m.pos(e.b);
+      const ab = b.clone().sub(a);
+      const t = inf.point.clone().sub(a).dot(ab) / ab.lengthSq();
+      if (t > 1e-6 && t < 1 - 1e-6 && a.clone().add(ab.multiplyScalar(t)).distanceTo(inf.point) < 1e-5) {
+        return m.splitEdge(e.id, inf.point);
+      }
+    }
+    return m.addVertex(inf.point);
+  }
+  lineColor(inf) {
+    return inf && inf.type === 'axis' ? AXES[inf.axis].color : THEME.preview;
+  }
+}
+
+// ---------------- Pilih ----------------
+export class SelectTool extends Tool {
+  name = 'select';
+  hint = 'Klik untuk memilih. Shift = tambah/kurangi. Klik 2x = bidang + garisnya, 3x = semua yang terhubung. Seret = kotak pilih.';
+  onDown(e) {
+    this.down = { x: e.x, y: e.y };
+    this.dragging = false;
+  }
+  onMove(e) {
+    if (!this.down || !(e.buttons & 1)) return;
+    if (!this.dragging && Math.hypot(e.x - this.down.x, e.y - this.down.y) > 4) this.dragging = true;
+    if (this.dragging) this.app.showSelectBox(this.down, e);
+  }
+  onUp(e) {
+    if (!this.down) return;
+    const sel = this.app.sel;
+    if (this.dragging) {
+      this.app.showSelectBox(null);
+      const x0 = Math.min(this.down.x, e.x);
+      const x1 = Math.max(this.down.x, e.x);
+      const y0 = Math.min(this.down.y, e.y);
+      const y1 = Math.max(this.down.y, e.y);
+      const crossing = e.x < this.down.x; // kanan->kiri = memotong
+      const inside = (vid) => {
+        const s = this.viewer.toScreen(this.model.pos(vid));
+        return !s.behind && s.x >= x0 && s.x <= x1 && s.y >= y0 && s.y <= y1;
+      };
+      const test = (vs) => (crossing ? vs.some(inside) : vs.every(inside));
+      if (!e.shift && !e.ctrl) this.app.clearSelection(false);
+      for (const f of this.model.faces.values()) if (test(f.loop)) sel.faces.add(f.id);
+      for (const ed of this.model.edges.values()) if (test([ed.a, ed.b])) sel.edges.add(ed.id);
+    } else {
+      const edge = this.viewer.pickEdge(this.model, e.x, e.y, 6);
+      const face = edge ? null : this.viewer.pickFace(e.x, e.y);
+      const toggle = (set, id) => (e.shift && set.has(id) ? set.delete(id) : set.add(id));
+      if (!edge && !face) {
+        if (!e.shift && !e.ctrl) this.app.clearSelection(false);
+      } else if (e.detail >= 3) {
+        const c = this.model.connected(face ? [face.faceId] : [], edge ? [edge.id] : []);
+        if (!e.shift && !e.ctrl) this.app.clearSelection(false);
+        c.faces.forEach((id) => sel.faces.add(id));
+        c.edges.forEach((id) => sel.edges.add(id));
+      } else if (e.detail === 2) {
+        if (face) {
+          const f = this.model.faces.get(face.faceId);
+          sel.faces.add(f.id);
+          for (const l of [f.loop, ...f.holes]) {
+            for (let i = 0; i < l.length; i++) {
+              const ed = this.model.findEdge(l[i], l[(i + 1) % l.length]);
+              if (ed) sel.edges.add(ed.id);
+            }
+          }
+        } else {
+          sel.edges.add(edge.id);
+          for (const f of this.model.facesOfEdge(edge.id)) sel.faces.add(f.id);
+        }
+      } else {
+        if (!e.shift && !e.ctrl) this.app.clearSelection(false);
+        if (edge) toggle(sel.edges, edge.id);
+        else toggle(sel.faces, face.faceId);
+      }
+    }
+    this.down = null;
+    this.dragging = false;
+    this.app.refresh();
+  }
+}
+
+// ---------------- Garis ----------------
+export class LineTool extends Tool {
+  name = 'line';
+  hint = 'Klik titik awal, lalu klik titik berikutnya. Ketik panjang + Enter. Panah = kunci sumbu, Esc = selesai.';
+  vcbLabel = 'Panjang';
+  reset() {
+    super.reset();
+    this.start = null;
+    this.plane = null;
+  }
+  onMove(e) {
+    const inf = infer(this.viewer, this.model, e.x, e.y, {
+      start: this.start?.point,
+      lockAxis: this.lock,
+      plane: this.plane,
+    });
+    this.lastInf = inf;
+    this.app.showInference(inf);
+    this.viewer.clearOverlay();
+    if (this.start && inf) {
+      this.viewer.addLine([this.start.point, inf.point], this.lineColor(inf));
+      this.app.setVCB('Panjang', formatLength(this.start.point.distanceTo(inf.point)));
+    }
+    this.viewer.render();
+  }
+  onDown(e) {
+    if (e.button !== 0) return;
+    const inf = this.lastInf || infer(this.viewer, this.model, e.x, e.y, {});
+    if (!inf) return;
+    if (!this.start) {
+      this.start = { ...inf, point: inf.point.clone() };
+      if (inf.type === 'face') {
+        const pl = this.model.facePlane(inf.faceId);
+        this.plane = new THREE.Plane(pl.n, -pl.d);
+      }
+      this.app.setHint('Klik titik berikutnya, atau ketik panjang lalu Enter. Esc = selesai.');
+      return;
+    }
+    this.segment(inf);
+  }
+  segment(inf) {
+    if (inf.point.distanceTo(this.start.point) < 1e-4) return;
+    const before = this.model.snapshot();
+    const a = this.resolveVertex(this.start);
+    const b = this.resolveVertex(inf);
+    this.model.addEdge(a, b);
+    const fid = this.model.afterEdgeAdded(a, b);
+    this.app.commit(before);
+    if (fid) {
+      // bidang terbentuk -> selesai, seperti kebiasaan menggambar
+      this.reset();
+      this.app.setHint(this.hint);
+    } else {
+      this.start = { type: 'endpoint', vertexId: b, point: this.model.pos(b).clone() };
+    }
+    this.viewer.clearOverlay();
+    this.viewer.render();
+  }
+  onVCB(text) {
+    if (!this.start || !this.lastInf) return;
+    const len = parseLength(text);
+    if (!len) return this.app.flash('Panjang tidak dikenali: ' + text);
+    const dir = this.lastInf.point.clone().sub(this.start.point);
+    if (dir.length() < 1e-9) return;
+    const p = this.start.point.clone().add(dir.normalize().multiplyScalar(len));
+    this.segment({ type: 'typed', point: p });
+  }
+}
+
+// ---------------- Persegi panjang ----------------
+export class RectTool extends Tool {
+  name = 'rect';
+  hint = 'Klik sudut pertama, lalu sudut berlawanan. Ketik "panjang;lebar" + Enter (contoh 12;8).';
+  vcbLabel = 'Dimensi';
+  reset() {
+    super.reset();
+    this.p1 = null;
+  }
+  corners(q) {
+    const d = q.clone().sub(this.p1);
+    let du = d.dot(this.u);
+    let dv = d.dot(this.v);
+    let square = false;
+    if (Math.abs(du) > 1e-3 && Math.abs(Math.abs(du) - Math.abs(dv)) / Math.abs(du) < 0.03) {
+      dv = Math.sign(dv || 1) * Math.abs(du);
+      square = true;
+    }
+    return { du, dv, square };
+  }
+  pts(du, dv) {
+    const { p1, u, v } = this;
+    return [
+      p1.clone(),
+      p1.clone().add(u.clone().multiplyScalar(du)),
+      p1.clone().add(u.clone().multiplyScalar(du)).add(v.clone().multiplyScalar(dv)),
+      p1.clone().add(v.clone().multiplyScalar(dv)),
+    ];
+  }
+  onMove(e) {
+    this.viewer.clearOverlay();
+    if (!this.p1) {
+      const inf = infer(this.viewer, this.model, e.x, e.y, {});
+      this.lastInf = inf;
+      this.app.showInference(inf);
+      this.viewer.render();
+      return;
+    }
+    const inf = infer(this.viewer, this.model, e.x, e.y, { plane: this.plane, excludeFaces: null });
+    let q;
+    if (!inf || inf.type === 'face' || inf.type === 'ground') q = this.viewer.ray(e.x, e.y).intersectPlane(this.plane, new THREE.Vector3());
+    else q = this.plane.projectPoint(inf.point, new THREE.Vector3());
+    if (!q) return;
+    const c = this.corners(q);
+    this.cur = c;
+    this.app.showInference(c.square ? { point: q, type: 'square', label: 'Persegi' } : inf && inf.type !== 'face' && inf.type !== 'ground' ? inf : null);
+    const pts = this.pts(c.du, c.dv);
+    this.viewer.addPolygon(pts);
+    this.viewer.addLine([...pts, pts[0]]);
+    this.app.setVCB('Dimensi', `${formatLength(Math.abs(c.du), false)}; ${formatLength(Math.abs(c.dv), false)}`);
+    this.viewer.render();
+  }
+  onDown(e) {
+    if (e.button !== 0) return;
+    if (!this.p1) {
+      const inf = this.lastInf;
+      if (!inf) return;
+      this.p1 = inf.point.clone();
+      const faceId = inf.type === 'face' ? inf.faceId : inf.face ? inf.face.faceId : null;
+      if (faceId && this.model.faces.has(faceId) && this.model.pointOnPlaneOf(faceId, this.p1, 1e-3)) {
+        const b = this.model.faceBasis(faceId);
+        // sejajarkan dengan sumbu dunia bila memungkinkan
+        const pick = [AXES.x.dir, AXES.y.dir, AXES.z.dir].find((a) => Math.abs(a.dot(b.n)) < 1e-6);
+        this.n = b.n;
+        this.u = pick ? pick.clone() : b.u;
+        this.v = new THREE.Vector3().crossVectors(this.n, this.u).normalize();
+      } else {
+        this.n = new THREE.Vector3(0, 0, 1);
+        this.u = new THREE.Vector3(1, 0, 0);
+        this.v = new THREE.Vector3(0, 1, 0);
+      }
+      this.plane = new THREE.Plane().setFromNormalAndCoplanarPoint(this.n, this.p1);
+      this.app.setHint('Klik sudut berlawanan, atau ketik "panjang;lebar" lalu Enter.');
+      return;
+    }
+    if (this.cur) this.create(this.cur.du, this.cur.dv);
+  }
+  create(du, dv) {
+    if (Math.abs(du) < 1e-4 || Math.abs(dv) < 1e-4) return;
+    const before = this.model.snapshot();
+    const ids = this.pts(du, dv).map((p) => this.resolveVertex({ type: 'typed', point: p }));
+    const fid = this.model.addFace(ids);
+    if (fid) this.model.embedFace(fid);
+    this.app.commit(before);
+    this.lastRect = { before, p1: this.p1, u: this.u, v: this.v, n: this.n, du, dv };
+    this.reset();
+    this.app.setHint(this.hint);
+    this.viewer.render();
+  }
+  onVCB(text) {
+    const parts = text.split(/[;x×*]/i).map((s) => parseLength(s));
+    if (parts.length !== 2 || parts.some((v) => !v)) return this.app.flash('Format dimensi: panjang;lebar (contoh 12;8)');
+    const sgn = (v) => (v < 0 ? -1 : 1);
+    if (this.p1 && this.cur) return this.create(parts[0] * sgn(this.cur.du), parts[1] * sgn(this.cur.dv));
+    if (this.lastRect) {
+      // ubah persegi yang baru dibuat
+      const r = this.lastRect;
+      this.app.undoStack.pop();
+      this.model.restore(r.before);
+      Object.assign(this, { p1: r.p1, u: r.u, v: r.v, n: r.n });
+      this.create(parts[0] * sgn(r.du), parts[1] * sgn(r.dv));
+    }
+  }
+}
+
+// ---------------- Push/Pull ----------------
+export class PushPullTool extends Tool {
+  name = 'pushpull';
+  hint = 'Klik bidang lalu gerakkan mouse untuk menarik/mendorong. Ketik jarak + Enter. Klik 2x = ulangi jarak terakhir.';
+  vcbLabel = 'Jarak';
+  reset() {
+    super.reset();
+    this.active = false;
+    this.d = 0;
+    if (this.app.hoverFace) {
+      this.app.hoverFace = null;
+      this.app.refresh();
+    }
+  }
+  onMove(e) {
+    if (!this.active) {
+      const hit = this.viewer.pickFace(e.x, e.y);
+      const id = hit ? hit.faceId : null;
+      if (id !== this.app.hoverFace) {
+        this.app.hoverFace = id;
+        this.app.refresh();
+      }
+      return;
+    }
+    const ray = this.viewer.ray(e.x, e.y);
+    let d = closestOnLineToRay(this.p0, this.n, ray).t;
+    this.model.restore(this.before);
+    const v = this.viewer.pickVertex(this.model, e.x, e.y, 10, this.ownVerts);
+    let inf = null;
+    if (v) {
+      d = v.point.clone().sub(this.p0).dot(this.n);
+      inf = { point: v.point, type: 'endpoint', label: 'Setinggi titik ujung' };
+    }
+    this.apply(d);
+    this.app.showInference(inf);
+  }
+  apply(d) {
+    this.d = d;
+    this.model.restore(this.before);
+    this.model.pushPull(this.fid, d);
+    this.app.setVCB('Jarak', formatLength(d));
+    this.app.refresh();
+  }
+  onDown(e) {
+    if (e.button !== 0) return;
+    if (!this.active) {
+      const hit = this.viewer.pickFace(e.x, e.y);
+      if (!hit) return;
+      this.fid = hit.faceId;
+      this.p0 = hit.point;
+      this.n = this.model.faceNormal(hit.faceId);
+      this.before = this.model.snapshot();
+      this.ownVerts = this.model.verticesOf([hit.faceId], []);
+      this.active = true;
+      this.app.hoverFace = null;
+      this.app.setHint('Gerakkan mouse lalu klik, atau ketik jarak lalu Enter. Esc = batal.');
+      return;
+    }
+    this.finish();
+  }
+  finish() {
+    if (Math.abs(this.d) < 1e-5) {
+      this.model.restore(this.before);
+      this.reset();
+      this.app.refresh();
+      return;
+    }
+    this.app.commit(this.before);
+    this.last = { before: this.before, fid: this.fid, d: this.d };
+    this.lastDistance = this.d;
+    this.reset();
+    this.app.setHint(this.hint);
+  }
+  onDblClick(e) {
+    if (this.active || !this.lastDistance) return;
+    const hit = this.viewer.pickFace(e.x, e.y);
+    if (!hit) return;
+    const before = this.model.snapshot();
+    this.model.pushPull(hit.faceId, this.lastDistance);
+    this.app.commit(before);
+    this.app.refresh();
+  }
+  cancel() {
+    if (this.active) this.model.restore(this.before);
+    super.cancel();
+    this.app.refresh();
+  }
+  onVCB(text) {
+    const v = parseLength(text);
+    if (v === null) return this.app.flash('Jarak tidak dikenali: ' + text);
+    if (this.active) {
+      this.apply((this.d < 0 ? -1 : 1) * v);
+      this.finish();
+    } else if (this.last) {
+      this.app.undoStack.pop();
+      this.model.restore(this.last.before);
+      this.before = this.last.before;
+      this.fid = this.last.fid;
+      this.apply((this.last.d < 0 ? -1 : 1) * v);
+      this.finish();
+    }
+  }
+}
+
+// ---------------- Pindah / Salin ----------------
+export class MoveTool extends Tool {
+  name = 'move';
+  hint = 'Klik titik pegangan, lalu klik tujuan. Ctrl = salin. Setelah menyalin, ketik x5 untuk larik 5 buah atau /5 untuk membagi.';
+  vcbLabel = 'Jarak';
+  reset() {
+    super.reset();
+    this.active = false;
+  }
+  activate() {
+    this.copy = false;
+    super.activate();
+  }
+  onKey(e, down) {
+    if (down && e.key === 'Control') {
+      this.copy = !this.copy;
+      this.app.flash(this.copy ? 'Mode salin aktif' : 'Mode pindah');
+      if (this.active) this.onMove(this.lastE);
+      return true;
+    }
+    return super.onKey(e, down);
+  }
+  onMove(e) {
+    if (!e) return;
+    this.lastE = e;
+    const opts = this.active ? { start: this.base, lockAxis: this.lock, exclude: this.copy ? null : this.verts } : {};
+    const inf = infer(this.viewer, this.model, e.x, e.y, opts);
+    this.lastInf = inf;
+    this.app.showInference(inf);
+    if (!this.active || !inf) return;
+    this.delta = inf.point.clone().sub(this.base);
+    this.apply(this.delta);
+    this.viewer.clearOverlay();
+    this.viewer.addLine([this.base, inf.point], this.lineColor(inf), true);
+    this.viewer.render();
+  }
+  apply(delta, count = 1, divide = false) {
+    this.model.restore(this.before);
+    const sel = this.app.sel;
+    if (this.copy) {
+      sel.faces.clear();
+      sel.edges.clear();
+      for (let k = 1; k <= count; k++) {
+        const step = delta.clone().multiplyScalar(divide ? k / count : k);
+        const r = this.model.copyEntities(this.ents.faces, this.ents.edges, step);
+        r.faces.forEach((id) => sel.faces.add(id));
+        r.edges.forEach((id) => sel.edges.add(id));
+      }
+    } else {
+      this.model.moveVerts(this.verts, delta);
+    }
+    this.app.setVCB('Jarak', formatLength(delta.length()));
+    this.app.refresh();
+  }
+  onDown(e) {
+    if (e.button !== 0) return;
+    if (!this.active) {
+      const sel = this.app.sel;
+      if (!sel.faces.size && !sel.edges.size) {
+        const edge = this.viewer.pickEdge(this.model, e.x, e.y, 6);
+        const face = edge ? null : this.viewer.pickFace(e.x, e.y);
+        if (edge) sel.edges.add(edge.id);
+        else if (face) {
+          // pilih seluruh benda yang terhubung agar mudah dipindah
+          const c = this.model.connected([face.faceId], []);
+          c.faces.forEach((id) => sel.faces.add(id));
+          c.edges.forEach((id) => sel.edges.add(id));
+        } else return;
+      }
+      if (!this.lastInf) return;
+      this.ents = { faces: [...sel.faces], edges: [...sel.edges] };
+      this.verts = this.model.verticesOf(this.ents.faces, this.ents.edges);
+      this.base = this.lastInf.point.clone();
+      this.before = this.model.snapshot();
+      this.active = true;
+      this.delta = new THREE.Vector3();
+      this.app.setHint('Klik titik tujuan, atau ketik jarak lalu Enter. Ctrl = salin, Esc = batal.');
+      this.app.refresh();
+      return;
+    }
+    this.finish();
+  }
+  finish() {
+    if (!this.delta || this.delta.length() < 1e-6) {
+      this.model.restore(this.before);
+      this.reset();
+      this.app.refresh();
+      return;
+    }
+    this.app.commit(this.before);
+    this.last = { before: this.before, ents: this.ents, verts: this.verts, delta: this.delta.clone(), copy: this.copy };
+    this.reset();
+    this.app.setHint(this.hint);
+    this.app.refresh();
+  }
+  cancel() {
+    if (this.active) this.model.restore(this.before);
+    super.cancel();
+    this.app.refresh();
+  }
+  onVCB(text) {
+    const t = text.trim().toLowerCase();
+    const arr = t.match(/^[x*](\d+)$/) || t.match(/^(\d+)[x*]$/);
+    const div = t.match(/^\/(\d+)$/);
+    if ((arr || div) && this.last && this.last.copy) {
+      const n = parseInt((arr || div)[1], 10);
+      if (n < 1 || n > 500) return this.app.flash('Jumlah larik 1–500');
+      this.app.undoStack.pop();
+      Object.assign(this, { before: this.last.before, ents: this.last.ents, verts: this.last.verts, copy: true });
+      this.apply(this.last.delta, n, !!div);
+      this.app.commit(this.before);
+      this.app.flash(`${n} salinan dibuat`);
+      this.copy = false;
+      return;
+    }
+    const v = parseLength(text);
+    if (v === null) return this.app.flash('Jarak tidak dikenali: ' + text);
+    if (this.active && this.delta && this.delta.length() > 1e-9) {
+      this.delta = this.delta.clone().normalize().multiplyScalar(v);
+      this.apply(this.delta);
+      this.finish();
+    } else if (this.last) {
+      this.app.undoStack.pop();
+      Object.assign(this, { before: this.last.before, ents: this.last.ents, verts: this.last.verts, copy: this.last.copy });
+      this.delta = this.last.delta.clone().normalize().multiplyScalar(v);
+      this.apply(this.delta);
+      this.finish();
+    }
+  }
+}
+
+// ---------------- Hapus ----------------
+export class EraseTool extends Tool {
+  name = 'erase';
+  hint = 'Klik garis/bidang untuk menghapus, atau tahan dan seret melewati beberapa garis.';
+  reset() {
+    super.reset();
+    this.marked = { faces: new Set(), edges: new Set() };
+    this.down = false;
+  }
+  mark(e) {
+    const edge = this.viewer.pickEdge(this.model, e.x, e.y, 6);
+    if (edge) this.marked.edges.add(edge.id);
+    else if (!this.down || this.marked.edges.size === 0) {
+      const f = this.viewer.pickFace(e.x, e.y);
+      if (f && !this.down) this.marked.faces.add(f.faceId);
+    }
+    this.app.refresh(this.marked);
+  }
+  onDown(e) {
+    if (e.button !== 0) return;
+    this.marked = { faces: new Set(), edges: new Set() };
+    this.mark(e);
+    this.down = true;
+  }
+  onMove(e) {
+    if (this.down && e.buttons & 1) this.mark(e);
+  }
+  onUp() {
+    if (!this.down) return;
+    this.down = false;
+    if (this.marked.faces.size || this.marked.edges.size) {
+      const before = this.model.snapshot();
+      for (const id of this.marked.faces) this.model.removeFace(id);
+      for (const id of this.marked.edges) this.model.removeEdge(id);
+      this.app.commit(before);
+    }
+    this.marked = { faces: new Set(), edges: new Set() };
+    this.app.clearSelection();
+  }
+}
+
+// ---------------- Meteran ----------------
+export class TapeTool extends Tool {
+  name = 'tape';
+  hint = 'Klik titik awal dan titik akhir untuk mengukur jarak.';
+  vcbLabel = 'Jarak';
+  reset() {
+    super.reset();
+    this.p1 = null;
+  }
+  onMove(e) {
+    const inf = infer(this.viewer, this.model, e.x, e.y, { start: this.p1, lockAxis: this.lock });
+    this.lastInf = inf;
+    this.app.showInference(inf);
+    this.viewer.clearOverlay();
+    if (this.p1 && inf) {
+      this.viewer.addLine([this.p1, inf.point], this.lineColor(inf), true);
+      this.app.setVCB('Jarak', formatLength(this.p1.distanceTo(inf.point)));
+    }
+    this.viewer.render();
+  }
+  onDown(e) {
+    if (e.button !== 0 || !this.lastInf) return;
+    if (!this.p1) {
+      this.p1 = this.lastInf.point.clone();
+      return;
+    }
+    const d = this.p1.distanceTo(this.lastInf.point);
+    const dv = this.lastInf.point.clone().sub(this.p1);
+    this.app.flash(`Jarak: ${formatLength(d)}  (ΔX ${formatLength(Math.abs(dv.x))}, ΔY ${formatLength(Math.abs(dv.y))}, ΔZ ${formatLength(Math.abs(dv.z))})`, 6000);
+    this.reset();
+  }
+}
+
+// ---------------- Kamera ----------------
+class DragTool extends Tool {
+  onDown(e) {
+    this.prev = { x: e.x, y: e.y };
+  }
+  onMove(e) {
+    if (!this.prev || !(e.buttons & 1)) return;
+    this.drag(e.x - this.prev.x, e.y - this.prev.y, e);
+    this.prev = { x: e.x, y: e.y };
+  }
+  onUp() {
+    this.prev = null;
+  }
+}
+
+export class OrbitTool extends DragTool {
+  name = 'orbit';
+  hint = 'Seret untuk memutar pandangan. (Tombol tengah mouse juga memutar di alat apa pun.)';
+  drag(dx, dy) {
+    this.viewer.orbit(dx, dy);
+    this.app.updateMarkerOnly();
+  }
+}
+
+export class PanTool extends DragTool {
+  name = 'pan';
+  hint = 'Seret untuk menggeser pandangan. (Shift + tombol tengah juga menggeser.)';
+  drag(dx, dy) {
+    this.viewer.pan(dx, dy);
+  }
+}
+
+export class ZoomTool extends DragTool {
+  name = 'zoom';
+  hint = 'Seret ke atas/bawah untuk zoom. (Roda mouse juga zoom ke arah kursor.)';
+  onDown(e) {
+    super.onDown(e);
+    this.anchor = { x: e.x, y: e.y };
+  }
+  drag(dx, dy) {
+    this.viewer.zoom(Math.pow(1.01, dy), this.anchor.x, this.anchor.y);
+  }
+}
+
+export { formatArea };

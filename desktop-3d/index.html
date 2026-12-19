@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+  <title>Rancang — Layout Gudang 3D</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand"><span class="brand-mark"></span>Rancang</div>
+    <div class="group" id="file-actions"></div>
+    <div class="sep"></div>
+    <div class="group" id="edit-actions"></div>
+    <div class="sep"></div>
+    <div class="group" id="view-actions"></div>
+    <div class="spacer"></div>
+    <div id="docname">Tanpa judul</div>
+  </header>
+  <main>
+    <nav id="toolbar"></nav>
+    <section id="viewport">
+      <div id="marker" class="marker"><span class="marker-dot"></span><span class="marker-label"></span></div>
+      <div id="selbox"></div>
+      <div id="toast"></div>
+    </section>
+    <aside id="panel">
+      <h3>Info Pilihan</h3>
+      <div id="info-sel" class="info"></div>
+      <h3>Ringkasan Model</h3>
+      <div id="info-model" class="info"></div>
+      <h3>Pintasan</h3>
+      <div class="shortcuts" id="shortcuts"></div>
+    </aside>
+  </main>
+  <footer id="statusbar">
+    <div id="hint"></div>
+    <div id="vcb"><label id="vcb-label">Ukuran</label><div id="vcb-value"></div></div>
+  </footer>
+  <input type="file" id="file-input" accept=".rancang,.json" hidden />
+  <script src="dist/app.js"></script>
+</body>
+</html>
