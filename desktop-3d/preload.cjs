@@ -5,5 +5,7 @@ contextBridge.exposeInMainWorld('esa', {
   save: (args) => ipcRenderer.invoke('file:save', args),
   open: () => ipcRenderer.invoke('file:open'),
   read: (path) => ipcRenderer.invoke('file:read', path),
+  openAsset: (args) => ipcRenderer.invoke('file:openAsset', args),
+  exportMany: (args) => ipcRenderer.invoke('file:exportMany', args),
   exportFile: (args) => ipcRenderer.invoke('file:export', args),
 });

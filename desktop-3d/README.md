@@ -21,7 +21,7 @@ npm test           # menguji mesin geometri
 npm run dist:win   # membuat release/Esa-win32-x64 (Esa.exe, dengan ikon Esa)
 ```
 
-## Alat (versi 0.6)
+## Alat (versi 0.7)
 
 | Tombol | Alat | Keterangan |
 |---|---|---|
@@ -90,6 +90,40 @@ Panel Ringkasan Model menampilkan **jumlah rak** dan **total posisi palet**.
 **Berkas:** format `.esa` (menyimpan material, ukuran, kamera, proyeksi, dan satuan) dan ekspor `.obj`.
 Berkas lama `.rancang` tetap bisa dibuka.
 
+## Orang, lampu & impor (baru di 0.7)
+
+**Gudang › Tambah Orang…** membuat komponen manusia low-poly bergaya Esa (tanpa wajah, tinggi nyata dalam meter):
+- **Pekerja gudang** (APD lengkap: helm, rompi high-vis dengan reflektor, sepatu safety), **supervisor/engineer**,
+  **safety officer**: pose berdiri, berjalan, clipboard, menunjuk, inspeksi, diskusi.
+- **Staf kantor** (kemeja rapi) dan **manajer/eksekutif** (jas/blazer, dasi): pose berdiri, duduk, mengetik
+  (dengan meja & laptop), tablet, bawa laptop, presentasi, berkas, menyambut.
+- Pria/wanita, jumlah, pose (atau acak), variasi warna seragam, gaya **3D** atau **siluet** (selalu menghadap kamera,
+  cocok untuk diagram). Banyak orang ditaruh berurutan: klik, klik, klik; Shift+Tab memutar 45°.
+- **Variasikan Orang Terpilih**: acak warna (atau warna & pose) agar orang yang berdampingan tidak terlihat kembar.
+- Tinggi mata tersimpan di info komponen; **Render › Kamera Setinggi Mata** memasang kamera 1,6 m mendatar.
+
+**Gudang › Tambah Lampu…**: high-bay, panel, atau lampu tabung pada tinggi pasang tertentu; menyala saat render.
+
+**Berkas › Impor Model 3D** (`.obj`, `.fbx`, `.glb`, `.gltf`): pilih satuan asal (otomatis ditebak) dan sumbu atas;
+hasilnya jadi komponen dengan alas di lantai. Warna material ikut, tekstur gambar belum. Maksimum 200.000 segitiga.
+
+**Garis halus**: garis lengkung pada orang/impor disembunyikan. Edit › Haluskan/Tegaskan Garis, Tampilan › Garis halus.
+**Edit › Balik Bidang** dan gaya **Orientasi bidang** (sisi belakang biru) untuk memeriksa arah bidang.
+
+## Render (baru di 0.7)
+
+Menu **Render › Studio Render** (F9) dengan lima bagian:
+1. **Persiapan scene**: jumlah bidang/objek/material, periksa orientasi bidang, hapus objek tersembunyi, bersihkan komponen tak terpakai.
+2. **Cahaya & kamera**: langit + matahari (azimut, elevasi, kekuatan, bayangan), **HDRI** (`.hdr`/`.exr`, putar & kekuatan),
+   lampu interior dari komponen lampu, eksposur, white balance (Kelvin), kamera layar atau **perspektif dua titik**, FOV.
+3. **Kualitas**: resolusi (HD/Full HD/4K/bebas), sampel anti-alias (supersampling), ambient occlusion + denoiser.
+4. **Render elements / pass**: pencahayaan, ambient occlusion, material ID, kedalaman (Z), normal.
+5. **Eksekusi & finalisasi**: **Render Uji** (cepat, kecil) lalu **Render Akhir**, bloom/glare, kecerahan, kontras,
+   saturasi, vinyet; simpan **PNG**, semua pass sebagai PNG terpisah, atau **EXR** (linear, tanpa grading).
+
+Batasan: render memakai GPU (WebGL), belum ada mode CPU/path tracing dan pass refleksi. Berkas HDRI tidak disimpan di `.esa`
+(hanya namanya), jadi perlu dipilih lagi setelah membuka berkas.
+
 ## Struktur kode
 
 - `src/model.js`: mesin geometri (titik, garis, bidang, push/pull, pembelahan bidang, penggabungan bidang sebidang)
@@ -103,6 +137,9 @@ Berkas lama `.rancang` tetap bisa dibuka.
 - `src/rack.js`: pembuat rak palet selektif
 - `src/excel.js`: ekspor jumlah rak & posisi palet ke .xlsx (ExcelJS, offline)
 - `src/menu.js`, `src/dialog.js`: baris menu dan kotak dialog
+- `src/people.js`: orang prosedural & lampu
+- `src/importer.js`: impor OBJ/FBX/glTF
+- `src/render.js`, `src/studio.js`: mesin render dan Studio Render
 - `main.cjs`, `preload.cjs`: jendela desktop Electron dan dialog berkas
 
 ## Rencana berikutnya

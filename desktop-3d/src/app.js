@@ -13,6 +13,10 @@ import { exportOBJ, exportSTL } from './export.js';
 import { buildRackWorkbook, rackReport } from './excel.js';
 import * as T from './tools.js';
 import * as T2 from './tools2.js';
+import { buildPerson, buildLamp, PERAN, POSE, LAMPU, rng, randomPose } from './people.js';
+import { parseAsset, inspectAsset, guessUnit, assetToModel, IMPORT_EXT, MAX_TRIANGLES } from './importer.js';
+import { RenderEngine } from './render.js';
+import { Studio, renderSettings } from './studio.js';
 
 const TOOLBAR = [
   ['select', 'Pilih', 'Spasi', T.SelectTool],
@@ -67,6 +71,9 @@ class App {
     this.markerEl = document.getElementById('marker');
     this.lastInf = null;
     this.currentMaterial = 'rak-biru';
+    this.renderSettings = renderSettings();
+    this.renderEngine = new RenderEngine(this);
+    this.studio = new Studio(this, this.renderEngine);
     setUnit((localStorage.getItem('esa.satuan') || localStorage.getItem('rancang.satuan')) || 'm');
     this.buildUI();
     this.bindEvents();
@@ -149,6 +156,7 @@ class App {
         { label: 'Simpan', key: 'Ctrl+S', action: () => this.saveFile() },
         { label: 'Simpan Sebagai…', key: 'Ctrl+Shift+S', action: () => this.saveFile(true) },
         { label: 'Kembalikan ke Versi Tersimpan', action: () => this.revertFile(), enabled: () => !!this.filePath && !!window.esa },
+        { label: 'Impor Model 3D…', action: () => this.importModel() },
         '-',
         { label: 'Ekspor', items: [
           { label: 'Model 3D (OBJ)…', action: () => this.exportFile() },
@@ -188,11 +196,16 @@ class App {
         { label: 'Putar 90° ke kanan', action: () => this.rotateSelection(-Math.PI / 2), enabled: instSel },
         '-',
         { label: 'Hapus Semua Garis Bantu', action: () => this.clearGuides(), enabled: () => this.model.guides.size > 0 },
+        '-',
+        { label: 'Balik Bidang', action: () => this.reverseSelectedFaces(), enabled: () => this.sel.faces.size > 0 },
+        { label: 'Haluskan Garis', action: () => this.softenSelected(true), enabled: () => this.sel.edges.size > 0 },
+        { label: 'Tegaskan Garis', action: () => this.softenSelected(false), enabled: () => this.sel.edges.size > 0 },
       ] },
       { label: 'Tampilan', items: [
         { label: 'Grid lantai', action: () => this.toggleGrid('grid'), checked: () => this.viewer.grid.children[0].visible },
         { label: 'Sumbu', action: () => this.toggleGrid('axes'), checked: () => this.viewer.grid.children[2].visible },
         { label: 'Garis bantu', action: () => this.toggleGuides(), checked: () => this.viewer.guidesVisible },
+        { label: 'Garis halus (tersembunyi)', action: () => this.toggleSoft(), checked: () => this.viewer.showSoft },
         { label: 'Panel kanan', action: () => this.togglePanel(), checked: () => !document.body.classList.contains('no-panel') },
         '-',
         { label: 'Gaya Bidang', items: [
@@ -203,6 +216,8 @@ class App {
           style('warna', 'Berwarna'),
           style('tekstur', 'Berwarna dengan tekstur'),
           style('monokrom', 'Monokrom'),
+          '-',
+          style('orientasi', 'Orientasi bidang (depan/belakang)'),
         ] },
         '-',
         { label: 'Satuan', items: [unit('m', 'Meter (m)'), unit('cm', 'Sentimeter (cm)'), unit('mm', 'Milimeter (mm)')] },
@@ -257,11 +272,35 @@ class App {
         { label: 'Buat Rak Palet…', action: () => this.createRack() },
         { label: 'Pilih Semua Rak', action: () => this.selectAllRacks() },
         '-',
+        { label: 'Tambah Orang…', action: () => this.createPeople() },
+        { label: 'Variasikan Orang Terpilih', items: [
+          { label: 'Ganti warna pakaian', action: () => this.varyPeople(false), enabled: () => this.selectedPeople().length > 0 },
+          { label: 'Ganti warna & pose', action: () => this.varyPeople(true), enabled: () => this.selectedPeople().length > 0 },
+        ] },
+        { label: 'Tambah Lampu…', action: () => this.createLamp() },
+        '-',
+        { label: 'Impor Model 3D (OBJ, FBX, GLB)…', action: () => this.importModel() },
+        '-',
         { label: 'Ekspor Rak & Palet ke Excel…', action: () => this.exportExcel() },
+      ] },
+      { label: 'Render', items: [
+        { label: 'Studio Render…', key: 'F9', action: () => this.studio.open() },
+        { label: 'Render Uji Cepat', action: () => this.quickRender() },
+        '-',
+        { label: 'Persiapan Scene…', action: () => this.studio.open('persiapan') },
+        { label: 'Pencahayaan & Kamera…', action: () => this.studio.open('cahaya') },
+        { label: 'Pengaturan Kualitas…', action: () => this.studio.open('kualitas') },
+        { label: 'Render Elements / Pass…', action: () => this.studio.open('pass') },
+        '-',
+        { label: 'Periksa Orientasi Bidang', action: () => this.setFaceStyle(this.viewer.faceStyle === 'orientasi' ? 'tekstur' : 'orientasi'), checked: () => this.viewer.faceStyle === 'orientasi' },
+        { label: 'Hapus Objek Tersembunyi', action: () => this.deleteHidden(), enabled: () => [...this.root.instances.values()].some((i) => i.hidden) },
+        { label: 'Bersihkan Komponen Tak Terpakai', action: () => this.purgeUnused() },
+        '-',
+        { label: 'Kamera Setinggi Mata (1,6 m)', action: () => this.eyeLevel() },
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => alert('Esa 0.6\nPemodelan 3D offline untuk layout gudang.') },
+        { label: 'Tentang Esa', action: () => alert('Esa 0.7\nPemodelan 3D offline untuk layout gudang.') },
       ] },
     ];
   }
@@ -381,13 +420,269 @@ class App {
     this.commit(before);
   }
 
-  startPlacing(defId, before = null) {
+  startPlacing(defId, before = null, next = null) {
     if (this.ctx) this.exitEdit();
     this.clearSelection(false);
     this.setTool('place');
-    this.tool.start(defId, before);
-    this.setHint(this.tool.hint);
+    this.tool.start(defId, before, next);
+    this.setHint(next ? 'Klik untuk menempatkan (berulang). Tab = putar 90°, Shift+Tab = 45°, Esc = selesai.' : this.tool.hint);
     this.flash('Arahkan ke posisi lalu klik. Tab = putar 90°.');
+  }
+
+  // ---------- orang ----------
+  async createPeople() {
+    const last = this.lastPeople || { peran: 'pekerja', gender: 'acak', pose: 'acak', tinggiPria: 1.7, tinggiWanita: 1.6, gaya: '3d', variasi: 'acak', beberapa: true };
+    const r = await showDialog({
+      title: 'Tambah Orang',
+      note: 'Orang dibuat sebagai komponen low-poly bergaya Esa (tinggi nyata, menghadap ke depan). Tab = putar 90°, Shift+Tab = 45°. Dengan "tempatkan beberapa", setiap klik memberi variasi baru; Esc untuk selesai.',
+      fields: [
+        { key: 'peran', label: 'Peran', type: 'select', value: last.peran, options: PERAN.map((p) => ({ value: p.id, label: p.nama })) },
+        { key: 'gender', label: 'Jenis kelamin', type: 'select', value: last.gender, options: [{ value: 'acak', label: 'Acak (pria & wanita)' }, { value: 'pria', label: 'Pria' }, { value: 'wanita', label: 'Wanita' }] },
+        { key: 'pose', label: 'Pose', type: 'select', value: last.pose, options: [{ value: 'acak', label: 'Acak sesuai peran' }, ...Object.entries(POSE).map(([v, l]) => ({ value: v, label: l }))] },
+        { key: 'tinggiPria', label: 'Tinggi badan pria', type: 'number', value: last.tinggiPria, satuan: 'm', min: 1.3, max: 2.1 },
+        { key: 'tinggiWanita', label: 'Tinggi badan wanita', type: 'number', value: last.tinggiWanita, satuan: 'm', min: 1.3, max: 2.1 },
+        { key: 'gaya', label: 'Gaya', type: 'select', value: last.gaya, options: [{ value: '3d', label: '3D low-poly' }, { value: 'siluet', label: 'Siluet 2D untuk diagram (selalu menghadap kamera)' }] },
+        { key: 'variasi', label: 'Warna seragam', type: 'select', value: last.variasi, options: [{ value: 'acak', label: 'Acak (tidak terlihat kembar)' }, { value: 'bawaan', label: 'Seragam bawaan' }] },
+        { key: 'beberapa', label: 'Tempatkan beberapa (klik berkali-kali)', type: 'checkbox', value: last.beberapa },
+      ],
+      ok: 'Buat & Tempatkan',
+    });
+    if (!r) return;
+    this.lastPeople = r;
+    if (this.ctx) this.exitEdit();
+    const before = this.root.snapshot();
+    const make = () => this.personDef(r);
+    this.startPlacing(make(), before, r.beberapa ? make : null);
+    this.flash(r.beberapa ? 'Klik untuk menempatkan, setiap klik variasi baru. Tab = putar, Esc = selesai.' : 'Arahkan lalu klik. Tab = putar 90°, Shift+Tab = 45°.', 5000);
+  }
+
+  // satu definisi orang sesuai pilihan; seragam bawaan dipakai ulang sebagai komponen yang sama
+  personDef(o, keep = null) {
+    const seed = keep?.seed ?? ((Math.random() * 2 ** 31) >>> 0) + 1;
+    const r = rng(seed);
+    const gender = keep?.gender || (o.gender === 'acak' ? (r() < 0.5 ? 'pria' : 'wanita') : o.gender);
+    const pose = keep?.pose || (o.pose === 'acak' ? randomPose(o.peran, r) : o.pose);
+    const tinggi = keep?.tinggi || (gender === 'wanita' ? o.tinggiWanita : o.tinggiPria);
+    const polos = o.variasi === 'bawaan';
+    if (polos) {
+      for (const d of this.root.defs.values()) {
+        const m = d.meta;
+        if (m?.jenis === 'orang' && m.polos && m.peran === o.peran && m.gender === gender && m.pose === pose && m.tinggi === +tinggi.toFixed(3) && m.gaya === o.gaya) return d.id;
+      }
+    }
+    const { model, meta, nama } = buildPerson({ peran: o.peran, gender, pose, tinggi, gaya: o.gaya, seed, polos });
+    return this.root.addDefinition(nama, 'component', model, meta);
+  }
+
+  selectedPeople() {
+    return [...this.sel.instances].filter((id) => this.root.defs.get(this.root.instances.get(id)?.defId)?.meta?.jenis === 'orang');
+  }
+
+  varyPeople(withPose) {
+    const ids = this.selectedPeople();
+    if (!ids.length) return this.flash('Pilih orang dulu (komponen orang).');
+    if (this.blockedByLock()) return;
+    const before = this.root.snapshot();
+    for (const id of ids) {
+      const inst = this.root.instances.get(id);
+      const m = this.root.defs.get(inst.defId).meta;
+      const seed = ((Math.random() * 2 ** 31) >>> 0) + 1;
+      const pose = withPose ? randomPose(m.peran, rng(seed + 7)) : m.pose;
+      inst.defId = this.personDef({ peran: m.peran, gaya: m.gaya, variasi: 'acak' }, { seed, gender: m.gender, pose, tinggi: m.tinggi });
+    }
+    for (const d of [...this.root.defs.values()]) if (d.meta?.jenis === 'orang' && this.root.instanceCount(d.id) === 0) this.root.defs.delete(d.id);
+    this.commit(before);
+    this.flash(`${ids.length} orang divariasikan`);
+  }
+
+  // ---------- lampu ----------
+  async createLamp() {
+    const last = this.lastLamp || { jenis: 'highbay', tinggi: 9, lumen: 20000, suhu: 5000, beberapa: true };
+    const r = await showDialog({
+      title: 'Tambah Lampu',
+      note: 'Lampu menyala saat render (Render › Studio Render). Klik lantai untuk menempatkan; lampu otomatis berada di tinggi pasang.',
+      fields: [
+        { key: 'jenis', label: 'Jenis', type: 'select', value: last.jenis, options: LAMPU.map((l) => ({ value: l.id, label: l.nama })) },
+        { key: 'tinggi', label: 'Tinggi pasang (dari lantai)', type: 'number', value: last.tinggi, satuan: 'm', min: 1.8, max: 40 },
+        { key: 'lumen', label: 'Lumen', type: 'number', value: last.lumen, satuan: 'lm', min: 100, max: 200000, integer: true },
+        { key: 'suhu', label: 'Suhu warna', type: 'number', value: last.suhu, satuan: 'K', min: 2200, max: 8000, integer: true },
+        { key: 'beberapa', label: 'Tempatkan beberapa (klik berkali-kali)', type: 'checkbox', value: last.beberapa },
+      ],
+      ok: 'Buat & Tempatkan',
+    });
+    if (!r) return;
+    this.lastLamp = r;
+    if (this.ctx) this.exitEdit();
+    const before = this.root.snapshot();
+    const { model, meta, nama } = buildLamp(r);
+    const defId = this.root.addDefinition(nama, 'component', model, meta);
+    this.startPlacing(defId, before, r.beberapa ? () => defId : null);
+  }
+
+  // ---------- impor model 3D luar ----------
+  async importModel() {
+    const f = await this.pickAsset(IMPORT_EXT, 'Model 3D');
+    if (!f) return;
+    let obj;
+    try {
+      this.flash('Membaca ' + f.name + '…');
+      obj = await parseAsset(f.name, f.data);
+    } catch (err) {
+      return alert('Berkas tidak bisa dibaca: ' + err.message);
+    }
+    const info = inspectAsset(obj);
+    if (!info.tris) return alert('Berkas ini tidak berisi bidang/mesh.');
+    if (info.tris > MAX_TRIANGLES) return alert(`Model terlalu berat (${info.tris.toLocaleString('id-ID')} segitiga). Batas ${MAX_TRIANGLES.toLocaleString('id-ID')}; sederhanakan dulu di aplikasi asalnya.`);
+    const yUpGuess = !/\.(obj)$/i.test(f.name) || info.size.y >= info.size.z;
+    const unit = guessUnit(info.size, yUpGuess);
+    const fmt = (v) => (Math.round(v * 100) / 100).toLocaleString('id-ID');
+    const r = await showDialog({
+      title: 'Impor Model 3D',
+      note: `${esc(f.name)} · ${info.tris.toLocaleString('id-ID')} segitiga · ukuran asli ${fmt(info.size.x)} × ${fmt(info.size.y)} × ${fmt(info.size.z)} (satuan berkas). Warna material ikut; tekstur gambar tidak dibawa.`,
+      fields: [
+        { key: 'nama', label: 'Nama komponen', value: f.name.replace(/\.[^.]+$/, '') },
+        { key: 'satuan', label: 'Satuan di berkas', type: 'select', value: unit, options: [{ value: 'm', label: 'Meter' }, { value: 'cm', label: 'Sentimeter' }, { value: 'mm', label: 'Milimeter' }, { value: 'inci', label: 'Inci' }] },
+        { key: 'atas', label: 'Sumbu atas di berkas', type: 'select', value: yUpGuess ? 'y' : 'z', options: [{ value: 'y', label: 'Y (umum: FBX, GLB, OBJ)' }, { value: 'z', label: 'Z' }] },
+      ],
+      ok: 'Impor & Tempatkan',
+    });
+    if (!r) return;
+    let res;
+    try {
+      res = assetToModel(obj, { satuan: r.satuan, yUp: r.atas === 'y' });
+    } catch (err) {
+      return alert('Impor gagal: ' + err.message);
+    }
+    if (this.ctx) this.exitEdit();
+    const before = this.root.snapshot();
+    const meta = { jenis: 'impor', berkas: f.name, segitiga: res.tris, pegangan: 'tengah', snap: 'kotak' };
+    const defId = this.root.addDefinition(r.nama || f.name, 'component', res.model, meta);
+    this.startPlacing(defId, before);
+    this.flash(`Ukuran: ${formatLength(res.size.x)} × ${formatLength(res.size.y)} × ${formatLength(res.size.z)}. Klik untuk menempatkan.`, 6000);
+  }
+
+  // berkas biner dari dialog (Electron) atau pemilih berkas (peramban)
+  pickAsset(exts, name) {
+    if (window.esa?.openAsset) return window.esa.openAsset({ name, extensions: exts });
+    return new Promise((resolve) => {
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = exts.map((e) => '.' + e).join(',');
+      inp.onchange = async () => {
+        const file = inp.files[0];
+        resolve(file ? { name: file.name, data: new Uint8Array(await file.arrayBuffer()) } : null);
+      };
+      inp.click();
+    });
+  }
+
+  async saveBinary(data, ext, defaultName, name) {
+    if (window.esa) {
+      const res = await window.esa.exportFile({ data, ext, name, defaultName });
+      if (res) this.flash('Tersimpan: ' + res.split(/[\\/]/).pop());
+    } else download(defaultName, data, 'application/octet-stream');
+  }
+
+  async saveMany(files, defaultName) {
+    if (window.esa?.exportMany) {
+      const res = await window.esa.exportMany({ files, defaultName });
+      if (res) this.flash(`${res.length} berkas pass tersimpan`);
+    } else for (const f of files) download(defaultName.replace(/\.png$/, `_${f.suffix}.png`), f.data, 'image/png');
+  }
+
+  // ---------- render ----------
+  prepareRender() {
+    if (this.ctx) this.exitEdit(false);
+    this.tool.cancel?.();
+    this.renderSaved = { sel: this.sel, style: this.viewer.faceStyle, xray: this.viewer.xray };
+    this.sel = { faces: new Set(), edges: new Set(), instances: new Set(), dims: new Set(), guides: new Set(), labels: new Set() };
+    this.viewer.faceStyle = 'tekstur';
+    this.viewer.xray = false;
+    this.refresh();
+  }
+
+  endRender() {
+    const s = this.renderSaved;
+    if (!s) return;
+    this.renderSaved = null;
+    this.sel = s.sel;
+    if (this.viewer.faceStyle === 'tekstur') this.viewer.faceStyle = s.style;
+    this.viewer.xray = s.xray;
+    this.refresh();
+  }
+
+  async quickRender() {
+    this.studio.open('akhir');
+    await this.studio.run(true);
+  }
+
+  eyeLevel() {
+    this.pushCamera();
+    const v = this.viewer;
+    const pos = v.persp.position;
+    const dir = v.target.clone().sub(pos);
+    dir.z = 0;
+    if (dir.length() < 1) dir.setLength(5);
+    pos.z = 1.6;
+    v.target.copy(pos).add(dir);
+    v.target.z = 1.6;
+    if (v.parallel) this.setParallel(false);
+    v.persp.up.set(0, 0, 1);
+    v.persp.lookAt(v.target);
+    v.render();
+    this.updateMarkerOnly();
+  }
+
+  setFov(fov) {
+    this.viewer.persp.fov = fov;
+    this.viewer.persp.updateProjectionMatrix();
+    this.viewer.render();
+  }
+
+  deleteHidden() {
+    const hid = [...this.root.instances.values()].filter((i) => i.hidden && !i.locked);
+    if (!hid.length) return this.flash('Tidak ada objek tersembunyi yang bisa dihapus');
+    if (this.ctx) this.exitEdit(false);
+    const before = this.root.snapshot();
+    hid.forEach((i) => this.root.instances.delete(i.id));
+    this.root.pruneDefs();
+    this.commit(before);
+    this.flash(`${hid.length} objek tersembunyi dihapus`);
+  }
+
+  purgeUnused() {
+    const used = new Set([...this.root.instances.values()].map((i) => i.defId));
+    const unused = [...this.root.defs.values()].filter((d) => !used.has(d.id));
+    if (!unused.length) return this.flash('Tidak ada komponen yang tak terpakai');
+    if (this.ctx) this.exitEdit(false);
+    const before = this.root.snapshot();
+    unused.forEach((d) => this.root.defs.delete(d.id));
+    this.commit(before);
+    this.flash(`${unused.length} komponen tak terpakai dibersihkan`);
+  }
+
+  reverseSelectedFaces() {
+    const n = this.sel.faces.size;
+    if (!n) return this.flash('Pilih bidang dulu');
+    const before = this.model.snapshot();
+    this.model.reverseFaces([...this.sel.faces]);
+    this.commit(before);
+    this.flash(`${n} bidang dibalik`);
+  }
+
+  softenSelected(soft) {
+    if (!this.sel.edges.size) return;
+    const before = this.model.snapshot();
+    const n = this.model.setSoft([...this.sel.edges], soft);
+    if (this.ctx) this.viewer.forgetDef(this.root.defs.get(this.ctx.defId)?.model);
+    this.commit(before);
+    this.flash(soft ? `${n} garis dihaluskan (Tampilan › Garis halus untuk melihatnya)` : `${n} garis ditegaskan`);
+  }
+
+  toggleSoft() {
+    this.viewer.showSoft = !this.viewer.showSoft;
+    this.viewer.defCache = new WeakMap();
+    this.refresh();
   }
 
   async createRack() {
@@ -607,7 +902,7 @@ class App {
   setFaceStyle(id) {
     this.viewer.faceStyle = id;
     this.refresh();
-    const names = { rangka: 'Rangka', garis: 'Garis tersembunyi', warna: 'Berwarna', tekstur: 'Berwarna dengan tekstur', monokrom: 'Monokrom' };
+    const names = { rangka: 'Rangka', garis: 'Garis tersembunyi', warna: 'Berwarna', tekstur: 'Berwarna dengan tekstur', monokrom: 'Monokrom', orientasi: 'Orientasi bidang (putih = depan, biru = belakang)' };
     this.flash('Gaya bidang: ' + names[id]);
   }
 
@@ -1113,6 +1408,9 @@ class App {
         if (b) html += row('Posisi', `${formatLength(b.min.x, false)}; ${formatLength(b.min.y, false)}; ${formatLength(b.min.z, false)}`) + row('Ukuran (X×Y×Z)', dims(b));
         if (inst.mat) html += row('Warna', materialName(inst.mat));
         if (d.meta && d.meta.jenis === 'rak') html += row('Posisi palet', d.meta.posisiPalet);
+        if (d.meta?.jenis === 'orang') html += row('Tinggi badan', formatLength(d.meta.tinggi)) + row('Tinggi mata', formatLength(d.meta.tinggiMata)) + row('Pose', POSE[d.meta.pose] || d.meta.pose);
+        if (d.meta?.jenis === 'lampu') html += row('Cahaya', `${d.meta.lumen.toLocaleString('id-ID')} lm · ${d.meta.suhu} K`) + row('Tinggi pasang', formatLength(d.meta.tinggi));
+        if (d.meta?.jenis === 'impor') html += row('Berkas asal', esc(d.meta.berkas)) + row('Segitiga', d.meta.segitiga.toLocaleString('id-ID'));
         if (inst.locked) html += row('Status', '🔒 Terkunci');
       } else {
         html += row('Grup/komponen', instances.size) + row('Jenis', defs.size);
@@ -1177,6 +1475,15 @@ class App {
       }
     }
     if (racks) mh += row('Jumlah rak', racks) + row('Total posisi palet', `<b>${pallets.toLocaleString('id-ID')}</b>`);
+    let orang = 0;
+    let lampu = 0;
+    for (const inst of this.root.instances.values()) {
+      const j = this.root.defs.get(inst.defId)?.meta?.jenis;
+      if (j === 'orang') orang++;
+      if (j === 'lampu') lampu++;
+    }
+    if (orang) mh += row('Orang', orang);
+    if (lampu) mh += row('Lampu', lampu);
     document.getElementById('info-model').innerHTML = mh;
   }
 
@@ -1279,7 +1586,7 @@ class App {
 
   async saveFile(saveAs = false) {
     if (this.ctx) this.exitEdit(false);
-    const data = JSON.stringify({ ...this.root.toJSON(), kamera: this.cameraState(), satuan: getUnit() });
+    const data = JSON.stringify({ ...this.root.toJSON(), kamera: this.cameraState(), satuan: getUnit(), render: this.renderSettings });
     if (window.esa) {
       const res = await window.esa.save({ data, path: saveAs ? null : this.filePath });
       if (!res) return;
@@ -1324,6 +1631,8 @@ class App {
       if (j.satuan) this.setUnitPref(j.satuan);
       if (j.kamera) this.setCameraState(j.kamera);
       else this.viewer.zoomExtents(this.model);
+      this.renderSettings = renderSettings(j.render);
+      this.studio.result = null;
     } catch (err) {
       alert('Gagal membuka berkas: ' + err.message);
     }
@@ -1481,6 +1790,11 @@ class App {
 
   onKeyDown(e) {
     const k = e.key;
+    // Studio Render terbuka: pintasan alat tidak berlaku di belakangnya
+    if (this.studio.el) {
+      if (k === 'Escape') this.studio.close();
+      return;
+    }
     if (document.querySelector('.modal-backdrop') || (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return;
     if (k === 'Tab') e.preventDefault();
     hideContextMenu();
@@ -1527,6 +1841,11 @@ class App {
     }
     if (k === 'Delete' || k === 'Backspace') {
       this.deleteSelection();
+      return;
+    }
+    if (k === 'F9') {
+      e.preventDefault();
+      this.studio.open();
       return;
     }
     if (k === 'Z' && e.shiftKey) {

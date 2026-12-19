@@ -27,6 +27,7 @@ export const LIBRARY = [
     { id: 'muatan', nama: 'Muatan (karton)', warna: '#d2b48c' },
     { id: 'dinding-panel', nama: 'Dinding panel sandwich', tekstur: 'gelombang', warna: '#dfe3e6', ukuran: 1 },
     { id: 'atap-spandek', nama: 'Atap spandek', tekstur: 'gelombang', warna: '#9fb0bf', ukuran: 1 },
+    { id: 'lampu-nyala', nama: 'Lampu (menyala saat render)', warna: '#fff4d6', nyala: true },
   ] },
   { grup: 'Material', items: [
     { id: 'beton', nama: 'Beton', tekstur: 'beton', warna: '#a7a49c', ukuran: 2 },
@@ -192,6 +193,8 @@ export function threeMaterial(id, fallback) {
   }
   mat.userData.ukuran = info.ukuran || 1; // ukuran tekstur nyata (meter)
   mat.userData.warna = info.warna; // warna rata-rata untuk gaya tampilan tanpa tekstur
+  mat.userData.id = id;
+  mat.userData.info = info;
   cache.set(id, mat);
   return mat;
 }

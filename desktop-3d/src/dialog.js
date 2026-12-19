@@ -1,11 +1,15 @@
 // Kotak dialog sederhana (pengganti prompt(), yang tidak tersedia di aplikasi desktop).
-// fields: [{ key, label, type: 'text'|'number'|'checkbox', value, satuan, min, max, step }]
+// fields: [{ key, label, type: 'text'|'number'|'checkbox'|'select', value, satuan, min, max, step, options: [{value, label}] }]
 export function showDialog({ title, fields, ok = 'OK', cancel = 'Batal', note = '' }) {
   return new Promise((resolve) => {
     const back = document.createElement('div');
     back.className = 'modal-backdrop';
     const rows = fields
       .map((f) => {
+        if (f.type === 'select') {
+          const opts = f.options.map((o) => `<option value="${escapeAttr(o.value)}" ${String(o.value) === String(f.value) ? 'selected' : ''}>${o.label}</option>`).join('');
+          return `<label class="modal-field"><span>${f.label}</span><span class="modal-input"><select data-key="${f.key}">${opts}</select></span></label>`;
+        }
         if (f.type === 'checkbox') {
           return `<label class="modal-check"><input type="checkbox" data-key="${f.key}" ${f.value ? 'checked' : ''}/> ${f.label}</label>`;
         }
@@ -31,6 +35,7 @@ export function showDialog({ title, fields, ok = 'OK', cancel = 'Batal', note = 
       for (const f of fields) {
         const el = form.querySelector(`[data-key="${f.key}"]`);
         if (f.type === 'checkbox') out[f.key] = el.checked;
+        else if (f.type === 'select') out[f.key] = el.value;
         else if (f.type === 'number') {
           const n = parseFloat(el.value.replace(',', '.'));
           if (!Number.isFinite(n) || (f.min !== undefined && n < f.min) || (f.max !== undefined && n > f.max)) {

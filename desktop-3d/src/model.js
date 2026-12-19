@@ -36,7 +36,7 @@ export class Model {
       format: 'esa-model',
       versi: 1,
       v: [...this.verts.values()].map((v) => [v.id, v.p.x, v.p.y, v.p.z]),
-      e: [...this.edges.values()].map((e) => [e.id, e.a, e.b]),
+      e: [...this.edges.values()].map((e) => (e.soft ? [e.id, e.a, e.b, 1] : [e.id, e.a, e.b])),
       f: [...this.faces.values()].map((f) => ({ id: f.id, loop: f.loop, holes: f.holes, ...(f.mat ? { mat: f.mat } : {}) })),
       n: this.nextId,
       ...(this.defs.size
@@ -56,8 +56,8 @@ export class Model {
   fromJSON(j) {
     this.clear();
     for (const [id, x, y, z] of j.v) this.verts.set(id, { id, p: new Vector3(x, y, z) });
-    for (const [id, a, b] of j.e) {
-      this.edges.set(id, { id, a, b });
+    for (const [id, a, b, soft] of j.e) {
+      this.edges.set(id, soft ? { id, a, b, soft: true } : { id, a, b });
       this.edgeIndex.set(edgeKey(a, b), id);
     }
     for (const f of j.f) {
@@ -923,6 +923,86 @@ export class Model {
     for (const d of [...this.defs.values()]) {
       if (d.type === 'group' && this.instanceCount(d.id) === 0) this.defs.delete(d.id);
     }
+  }
+
+  // Bangun banyak poligon sekaligus (untuk model baru: orang, impor OBJ/FBX). Titik dilas lewat tabel hash,
+  // bidang tidak dicek ganda. polys: [{pts: [Vector3], mat}].
+  // Garis di antara dua bidang bermaterial sama yang sudutnya < softAngle (derajat) dihaluskan (tidak digambar).
+  addPolysFast(polys, softAngle = 0) {
+    const weld = new Map();
+    const q = (x) => Math.round(x * 1e5);
+    const vid = (p) => {
+      const k = q(p.x) + ',' + q(p.y) + ',' + q(p.z);
+      let id = weld.get(k);
+      if (!id) {
+        id = this.newId();
+        this.verts.set(id, { id, p: p.clone() });
+        weld.set(k, id);
+      }
+      return id;
+    };
+    const edgeFaces = new Map();
+    const faceIds = [];
+    for (const poly of polys) {
+      const ids = [];
+      for (const p of poly.pts) {
+        const id = vid(p);
+        if (ids[ids.length - 1] !== id) ids.push(id);
+      }
+      if (ids.length > 1 && ids[0] === ids[ids.length - 1]) ids.pop();
+      if (new Set(ids).size < 3 || ids.length !== new Set(ids).size) continue;
+      const pts = ids.map((i) => this.pos(i));
+      if (newell(pts).lengthSq() < 1e-14) continue;
+      const fid = this.newId();
+      this.faces.set(fid, { id: fid, loop: ids, holes: [], mat: poly.mat || null });
+      faceIds.push(fid);
+      for (let i = 0; i < ids.length; i++) {
+        const eid = this.addEdge(ids[i], ids[(i + 1) % ids.length]);
+        if (!edgeFaces.has(eid)) edgeFaces.set(eid, []);
+        edgeFaces.get(eid).push(fid);
+      }
+    }
+    if (softAngle > 0) {
+      const cos = Math.cos((softAngle * Math.PI) / 180);
+      const nrm = new Map();
+      const n = (fid) => {
+        if (!nrm.has(fid)) nrm.set(fid, this.faceNormal(fid));
+        return nrm.get(fid);
+      };
+      for (const [eid, fs] of edgeFaces) {
+        if (fs.length !== 2) continue;
+        const [a, b] = fs.map((id) => this.faces.get(id));
+        if ((a.mat || null) !== (b.mat || null)) continue;
+        if (n(a.id).dot(n(b.id)) >= cos) this.edges.get(eid).soft = true;
+      }
+    }
+    return faceIds;
+  }
+
+  // Balik arah bidang (sisi depan ↔ belakang)
+  reverseFaces(fids) {
+    let n = 0;
+    for (const id of fids) {
+      const f = this.faces.get(id);
+      if (!f) continue;
+      f.loop.reverse();
+      f.holes.forEach((h) => h.reverse());
+      n++;
+    }
+    return n;
+  }
+
+  // Haluskan (sembunyikan) atau tegaskan garis
+  setSoft(eids, soft) {
+    let n = 0;
+    for (const id of eids) {
+      const e = this.edges.get(id);
+      if (!e) continue;
+      if (soft) e.soft = true;
+      else delete e.soft;
+      n++;
+    }
+    return n;
   }
 
   // Kotak padat (6 bidang) dari pojok min ke max

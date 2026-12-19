@@ -65,6 +65,30 @@ ipcMain.handle('file:open', async () => {
   return { path: p, data: fs.readFileSync(p, 'utf8') };
 });
 
+// berkas aset (model 3D luar, HDRI) dibaca sebagai biner
+ipcMain.handle('file:openAsset', async (_e, { name, extensions }) => {
+  const r = await dialog.showOpenDialog(win, { title: 'Pilih berkas', filters: [{ name: String(name || 'Berkas'), extensions: (extensions || []).map(String) }], properties: ['openFile'] });
+  if (r.canceled || !r.filePaths.length) return null;
+  const p = r.filePaths[0];
+  return { name: path.basename(p), data: new Uint8Array(fs.readFileSync(p)) };
+});
+
+// simpan beberapa berkas sekaligus: satu dialog, akhiran per berkas (mis. model_render.png, model_ao.png)
+ipcMain.handle('file:exportMany', async (_e, { files, defaultName }) => {
+  const safe = String(defaultName || 'render.png').replace(/[<>:"/\\|?*]/g, '_');
+  const r = await dialog.showSaveDialog(win, { title: 'Simpan semua pass', filters: [{ name: 'Gambar PNG', extensions: ['png'] }], defaultPath: safe });
+  if (r.canceled || !r.filePath) return null;
+  const base = r.filePath.replace(/\.png$/i, '');
+  const out = [];
+  for (const f of files) {
+    const suffix = String(f.suffix).replace(/[^a-zA-Z0-9_-]/g, '');
+    const target = `${base}_${suffix}.png`;
+    fs.writeFileSync(target, Buffer.from(f.data));
+    out.push(target);
+  }
+  return out;
+});
+
 ipcMain.handle('file:read', async (_e, p) => {
   if (!known.has(p) || !fs.existsSync(p)) return null;
   return { path: p, data: fs.readFileSync(p, 'utf8') };

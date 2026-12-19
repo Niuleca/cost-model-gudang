@@ -57,7 +57,9 @@ export class Viewer {
     this.frameInv = new THREE.Matrix4();
     this.instPoints = [];
     this.instMeshes = [];
+    this.faceMeGroups = [];
     this.defCache = new WeakMap();
+    this.showSoft = false; // tampilkan garis halus (putus-putus)
 
     this.buildGrid();
 
@@ -87,6 +89,7 @@ export class Viewer {
     this.matFaceSel = tint(0xff7a1a, 0.38);
     this.matFaceHover = tint(0xff9a4d, 0.22);
     this.matEdge = new THREE.LineBasicMaterial({ color: THEME.edge });
+    this.matEdgeSoft = new THREE.LineDashedMaterial({ color: 0x8c93a3, dashSize: 0.05, gapSize: 0.05 });
     this.matEdgeSel = new THREE.LineBasicMaterial({ color: THEME.edgeSelected, depthTest: false });
     this.matFaded = new THREE.MeshLambertMaterial({ color: 0xd8d2c4, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide });
     this.matEdgeFaded = new THREE.LineBasicMaterial({ color: 0x8c93a3, transparent: true, opacity: 0.35 });
@@ -230,10 +233,12 @@ export class Viewer {
     }
     const normal = [];
     const selected = [];
+    const soft = [];
     for (const e of model.edges.values()) {
       const a = model.pos(e.a);
       const b = model.pos(e.b);
-      (sel.edges.has(e.id) ? selected : normal).push(a.x, a.y, a.z, b.x, b.y, b.z);
+      const arr = sel.edges.has(e.id) ? selected : e.soft ? soft : normal;
+      arr.push(a.x, a.y, a.z, b.x, b.y, b.z);
     }
     const mk = (arr, mat, order) => {
       const geo = new THREE.BufferGeometry();
@@ -243,6 +248,11 @@ export class Viewer {
       return l;
     };
     if (normal.length) this.modelGroup.add(mk(normal, this.matEdge, 1));
+    if (soft.length && this.showSoft) {
+      const l = mk(soft, this.matEdgeSoft, 1);
+      l.computeLineDistances();
+      this.modelGroup.add(l);
+    }
     if (selected.length) this.modelGroup.add(mk(selected, this.matEdgeSel, 2));
     this.render();
   }
@@ -298,14 +308,21 @@ export class Viewer {
     geo.computeBoundingSphere();
     const ep = [];
     for (const e of m.edges.values()) {
+      if (e.soft && !this.showSoft) continue;
       const a = m.pos(e.a);
       const b = m.pos(e.b);
       ep.push(a.x, a.y, a.z, b.x, b.y, b.z);
     }
     const edgeGeo = new THREE.BufferGeometry();
     edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3));
-    const verts = [...m.verts.values()].map((x) => x.p.clone());
-    const out = { key: key || JSON.stringify(m.toJSON()), geo, edgeGeo, keys, verts, bounds: m.bounds() };
+    // komponen besar (orang, impor): titik snap cukup pojok kotak batas + tengah alas
+    const bb = m.bounds();
+    let verts;
+    if (def.meta?.snap === 'kotak' && bb) {
+      const { min: a, max: z } = bb;
+      verts = [[a.x, a.y, a.z], [z.x, a.y, a.z], [z.x, z.y, a.z], [a.x, z.y, a.z], [a.x, a.y, z.z], [z.x, a.y, z.z], [z.x, z.y, z.z], [a.x, z.y, z.z], [(a.x + z.x) / 2, (a.y + z.y) / 2, a.z]].map((q) => new THREE.Vector3(...q));
+    } else verts = [...m.verts.values()].map((x) => x.p.clone());
+    const out = { key: key || JSON.stringify(m.toJSON()), geo, edgeGeo, keys, verts, bounds: bb };
     this.defCache.set(def.model, out);
     return out;
   }
@@ -339,6 +356,7 @@ export class Viewer {
     this.instGroup.clear();
     this.instPoints = [];
     this.instMeshes = [];
+    this.faceMeGroups = [];
     const faded = !!ctx;
     // model induk dipudarkan ketika sedang mengedit di dalam komponen
     if (faded) {
@@ -370,6 +388,10 @@ export class Viewer {
       const g = new THREE.Group();
       g.matrixAutoUpdate = false;
       g.matrix.copy(M);
+      if (def.meta?.faceMe && !editing) {
+        g.userData.faceMe = M.clone();
+        this.faceMeGroups.push(g);
+      }
       if (editing) {
         // instance yang sedang diedit digambar oleh modelGroup (lokal); di sini hanya kotak putus-putus
         const b = def.model.bounds();
@@ -446,6 +468,14 @@ export class Viewer {
         if (mat.userData.warna) x.color = new THREE.Color(mat.userData.warna);
       } else if (st === 'garis') x = new THREE.MeshBasicMaterial({ ...base, color: 0xffffff });
       else if (st === 'monokrom') x = new THREE.MeshLambertMaterial({ ...base, color: 0xe4e1da });
+      else if (st === 'orientasi') {
+        // sisi depan putih, sisi belakang biru (seperti pemeriksaan "face orientation")
+        x = new THREE.MeshLambertMaterial({ ...base, color: 0xf7f5f0 });
+        x.onBeforeCompile = (sh) => {
+          sh.fragmentShader = sh.fragmentShader.replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( gl_FrontFacing ? diffuse : vec3( 0.36, 0.5, 0.78 ), opacity );');
+        };
+        x.customProgramCacheKey = () => 'esa-orientasi';
+      }
       else x = new THREE.MeshBasicMaterial({ ...base, visible: false }); // rangka (wireframe)
       x.userData = { ...mat.userData };
       this.styleCache.set(key, x);
@@ -498,6 +528,29 @@ export class Viewer {
     return best;
   }
 
+  // komponen "menghadap kamera" (siluet orang) diputar di sumbu Z-nya sendiri ke arah kamera
+  updateFaceMe(camera = this.camera) {
+    if (!this.faceMeGroups.length) return;
+    const camW = camera.position.clone().applyMatrix4(new THREE.Matrix4().copy(this.frameInv).invert());
+    const R = new THREE.Matrix4();
+    for (const g of this.faceMeGroups) {
+      const M = g.userData.faceMe;
+      const o = new THREE.Vector3().setFromMatrixPosition(M);
+      let want = this.parallel ? camera.getWorldDirection(new THREE.Vector3()).negate() : camW.clone().sub(o);
+      want.z = 0;
+      if (want.lengthSq() < 1e-9) continue;
+      want.normalize();
+      const fwd = new THREE.Vector3(0, -1, 0).transformDirection(M);
+      fwd.z = 0;
+      if (fwd.lengthSq() < 1e-9) continue;
+      fwd.normalize();
+      const ang = Math.atan2(fwd.x * want.y - fwd.y * want.x, fwd.dot(want));
+      g.matrix.copy(M).multiply(R.makeRotationZ(ang));
+      g.matrixWorldNeedsUpdate = true;
+    }
+    this.scene.updateMatrixWorld();
+  }
+
   // gambar pandangan saat ini ke kanvas baru (untuk ekspor gambar / cetak)
   renderToCanvas(pixelRatio = 2) {
     const w = this.width;
@@ -537,6 +590,7 @@ export class Viewer {
     this.pending = true;
     requestAnimationFrame(() => {
       this.pending = false;
+      this.updateFaceMe();
       this.renderer.render(this.scene, this.camera);
       this.onAfterRender?.();
     });
@@ -686,6 +740,7 @@ export class Viewer {
     let best = null;
     for (const e of model.edges.values()) {
       if (exclude && (exclude.has(e.a) || exclude.has(e.b))) continue;
+      if (e.soft && !this.showSoft) continue;
       const a = model.pos(e.a);
       const b = model.pos(e.b);
       const sa = this.toScreen(a);

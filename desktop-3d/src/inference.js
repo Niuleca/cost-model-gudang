@@ -57,6 +57,7 @@ export function infer(viewer, model, sx, sy, opts = {}) {
   let mid = null;
   for (const e of model.edges.values()) {
     if (opts.exclude && (opts.exclude.has(e.a) || opts.exclude.has(e.b))) continue;
+    if (e.soft && !viewer.showSoft) continue;
     const m = model.pos(e.a).clone().add(model.pos(e.b)).multiplyScalar(0.5);
     const s = viewer.toScreen(m);
     if (s.behind) continue;

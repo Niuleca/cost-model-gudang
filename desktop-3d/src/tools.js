@@ -768,15 +768,22 @@ export class PlaceTool extends Tool {
   name = 'place';
   hint = 'Gerakkan untuk memilih posisi lalu klik untuk menempatkan. Tab = putar 90°, Esc = batal.';
   // createdBefore: kondisi sebelum definisi baru dibuat (agar pembuatan rak tetap bisa diurungkan)
-  start(defId, createdBefore = null) {
+  // next(): dipanggil sesudah satu klik untuk menyiapkan definisi berikutnya (tempatkan beberapa sekaligus)
+  start(defId, createdBefore = null, next = null) {
     this.defId = defId;
-    this.angle = 0;
+    this.next = next;
+    this.placed = [];
+    this.angle = this.keepAngle ? this.angle || 0 : 0;
     this.iid = null;
     this.createdBefore = createdBefore;
     this.before = createdBefore || this.model.snapshot();
   }
   matrix(p) {
     const def = this.model.defs.get(this.defId);
+    if (def.meta?.pegangan === 'tengah') {
+      // titik pegangan = titik asal komponen (mis. tengah telapak kaki orang)
+      return new THREE.Matrix4().makeTranslation(p.x, p.y, p.z).multiply(new THREE.Matrix4().makeRotationZ(this.angle));
+    }
     const b = def.model.bounds();
     // putar di sekitar pusat alas komponen, titik pegangan = pojok asal
     const cx = b ? (b.max.x - b.min.x) / 2 : 0;
@@ -801,7 +808,7 @@ export class PlaceTool extends Tool {
   onKey(e, down) {
     if (down && e.key === 'Tab') {
       e.preventDefault?.();
-      this.angle += Math.PI / 2;
+      this.angle += e.shiftKey ? Math.PI / 4 : Math.PI / 2;
       if (this.lastE) this.onMove(this.lastE);
       return true;
     }
@@ -809,7 +816,18 @@ export class PlaceTool extends Tool {
   }
   onDown(e) {
     if (e.button !== 0 || !this.iid) return;
-    const id = this.iid;
+    if (this.next) {
+      // tempatkan beberapa: salinan tetap, siapkan definisi baru (variasi lain) di kursor
+      this.placed.push(this.iid);
+      const defId = this.next();
+      this.iid = null;
+      if (defId) {
+        this.defId = defId;
+        if (this.lastE) this.onMove(this.lastE);
+        return;
+      }
+    }
+    const id = this.iid || this.placed[this.placed.length - 1];
     const before = this.before;
     this.iid = null;
     this.defId = null;
@@ -818,12 +836,33 @@ export class PlaceTool extends Tool {
     this.app.commit(before);
     this.app.clearSelection(false);
     this.app.sel.instances.add(id);
+    this.placed = [];
+    this.next = null;
     this.app.setTool('select');
     this.app.refresh();
   }
   cancel() {
     // batal menempatkan: buang salinan sementara, tetapi definisi baru tetap ada di daftar komponen
     if (this.iid) this.model.instances.delete(this.iid);
+    if (this.placed && this.placed.length && this.before) {
+      // mode beberapa: yang sudah diklik tetap ada sebagai satu langkah urungkan
+      const before = this.before;
+      const ids = this.placed;
+      // variasi yang sedang di kursor belum dipakai: buang dari daftar komponen
+      if (this.defId && this.model.instanceCount(this.defId) === 0) this.model.defs.delete(this.defId);
+      this.iid = null;
+      this.placed = [];
+      this.next = null;
+      this.defId = null;
+      this.before = null;
+      this.createdBefore = null;
+      this.app.commit(before);
+      this.app.clearSelection(false);
+      ids.forEach((id) => this.app.sel.instances.add(id));
+      super.cancel();
+      this.app.refresh();
+      return;
+    }
     const created = this.createdBefore;
     this.iid = null;
     this.defId = null;
