@@ -1,7 +1,11 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 
 buildscript {
-    
+    // Sebagian plugin Capacitor (@capacitor/filesystem) ditulis dengan Kotlin dan
+    // memakai blok kotlin { } di build.gradle-nya sendiri, tapi tidak memasang
+    // plugin Kotlin-nya. Jadi proyek induk yang harus menyediakannya.
+    ext.kotlin_version = '2.1.20'
+
     repositories {
         google()
         mavenCentral()
@@ -9,6 +13,7 @@ buildscript {
     dependencies {
         classpath 'com.android.tools.build:gradle:8.13.0'
         classpath 'com.google.gms:google-services:4.4.4'
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
 
         // NOTE: Do not place your application dependencies here; they belong
         // in the individual module build.gradle files
@@ -21,6 +26,14 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+    }
+}
+
+// Memasang plugin Kotlin ke setiap modul pustaka Android tepat setelah plugin
+// Android-nya terpasang, sehingga blok kotlin { } di plugin Capacitor bisa dibaca.
+subprojects { subproject ->
+    subproject.plugins.withId('com.android.library') {
+        subproject.apply plugin: 'org.jetbrains.kotlin.android'
     }
 }
 
