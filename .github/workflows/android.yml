@@ -7,6 +7,8 @@ on:
   workflow_dispatch:
   push:
     tags: ['v*']
+    # Build langsung jalan begitu branch ini didorong, tanpa perlu menekan tombol apa pun.
+    branches: ['gudang3d']
 
 permissions:
   contents: write
