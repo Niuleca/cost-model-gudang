@@ -61,10 +61,13 @@ ipcMain.handle('file:open', async () => {
   return { path: p, data: fs.readFileSync(p, 'utf8') };
 });
 
-ipcMain.handle('file:export', async (_e, { data, ext, name }) => {
-  const r = await dialog.showSaveDialog(win, { title: 'Ekspor', filters: [{ name, extensions: [ext] }], defaultPath: 'model.' + ext });
+ipcMain.handle('file:export', async (_e, { data, ext, name, defaultName }) => {
+  const safe = String(defaultName || 'model.' + ext).replace(/[<>:"/\\|?*]/g, '_');
+  const r = await dialog.showSaveDialog(win, { title: 'Ekspor', filters: [{ name, extensions: [ext] }], defaultPath: safe });
   if (r.canceled || !r.filePath) return null;
-  fs.writeFileSync(r.filePath, data, 'utf8');
+  // teks (OBJ) atau biner (xlsx dari Uint8Array)
+  if (typeof data === 'string') fs.writeFileSync(r.filePath, data, 'utf8');
+  else fs.writeFileSync(r.filePath, Buffer.from(data));
   return r.filePath;
 });
 

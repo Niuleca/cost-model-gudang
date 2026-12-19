@@ -162,3 +162,5 @@ body.no-panel #panel { display: none; }
 #dims .sel .lbl { stroke: #e8743b; stroke-width: 1.2; }
 #dims .preview line { stroke: #e8743b; stroke-dasharray: 4 3; }
 #dims .preview .tick, #dims .preview .dl { stroke-dasharray: none; }
+.comp-top { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+.comp-top .mat-btn { margin: 0; }

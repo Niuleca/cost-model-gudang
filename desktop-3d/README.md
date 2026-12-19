@@ -21,7 +21,7 @@ npm test           # menguji mesin geometri
 npm run dist:win   # membuat release/Esa-win32-x64 (Esa.exe, dengan ikon Esa)
 ```
 
-## Alat (versi 0.4)
+## Alat (versi 0.5)
 
 | Tombol | Alat | Keterangan |
 |---|---|---|
@@ -65,6 +65,14 @@ balok, kedalaman, tinggi, level balok, palet per bay, dan apakah lantai dasar di
 komponen lengkap dengan tiang, balok, palet, dan muatan, lalu ditempatkan dengan klik (Tab = putar 90°).
 Panel Ringkasan Model menampilkan **jumlah rak** dan **total posisi palet**.
 
+**Ekspor rak & palet ke Excel** (menu Gudang / Berkas, atau tombol *Ekspor Excel* di panel Komponen & Rak):
+- **Ringkasan**: jumlah rak, total bay, **total posisi palet**, luas tapak rak, luas lantai (bidang di z = 0),
+  luas lantai per posisi palet, dan blok *Isian untuk cost model* (Depth, Width, palet per level per bay,
+  level of rack, kapasitas per bay) dengan nama yang sama seperti panel Space › SPR di web cost model.
+- **Daftar Rak**: satu baris per rak (ukuran, level, posisi palet, posisi X/Y, arah). Total memakai rumus Excel.
+- **Per Jenis**: jumlah rak per jenis dan total posisi palet (rumus COUNTIF/SUM ke Daftar Rak).
+- **Denah**: gambar tampak atas dengan nomor rak yang sama dengan kolom No.
+
 **Berkas:** format `.esa` (menyimpan material, ukuran, kamera, proyeksi, dan satuan) dan ekspor `.obj`.
 Berkas lama `.rancang` tetap bisa dibuka.
 
@@ -77,6 +85,7 @@ Berkas lama `.rancang` tetap bisa dibuka.
 - `src/app.js`: antarmuka, urungkan/ulangi, berkas, mode edit grup/komponen, gambar ukuran (SVG)
 - `build/icon.ico`, `assets/logo.png`: ikon dan logo Esa
 - `src/rack.js`: pembuat rak palet selektif
+- `src/excel.js`: ekspor jumlah rak & posisi palet ke .xlsx (ExcelJS, offline)
 - `src/menu.js`, `src/dialog.js`: baris menu dan kotak dialog
 - `main.cjs`, `preload.cjs`: jendela desktop Electron dan dialog berkas
 
@@ -85,4 +94,4 @@ Berkas lama `.rancang` tetap bisa dibuka.
 3. Busur/lingkaran, offset, putar, skala, garis bantu (guide)
 4. Layer (tag) dan material buatan sendiri dari foto
 5. Pustaka objek gudang: rak selektif, palet, dok, forklift
-6. Hitung otomatis kapasitas palet dan luas area, lalu ekspor ke Excel cost model
+6. Lebar gang otomatis dari jarak antar-rak, dan berkas yang bisa langsung di-upload ke web cost model

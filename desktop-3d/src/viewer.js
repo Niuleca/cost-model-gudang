@@ -445,6 +445,55 @@ export class Viewer {
     });
   }
 
+  // gambar denah (atas + paralel) sebagai PNG, lalu kamera dikembalikan seperti semula.
+  // labels: [{p: Vector3, text}] digambar sebagai nomor di atas gambar.
+  snapshotPlan(model, labels = [], pixelRatio = 2) {
+    const saved = { pos: this.persp.position.clone(), target: this.target.clone(), parallel: this.parallel, pr: this.renderer.getPixelRatio() };
+    this.parallel = true;
+    const top = new THREE.Vector3(0, -0.0005, 1).normalize();
+    const dist = this.persp.position.distanceTo(this.target);
+    this.persp.position.copy(this.target).addScaledVector(top, dist);
+    this.persp.lookAt(this.target);
+    this.zoomExtents(model);
+    this.syncOrtho();
+    const w = this.width;
+    const h = this.height;
+    this.renderer.setPixelRatio(pixelRatio);
+    this.renderer.setSize(w, h, false);
+    this.renderer.render(this.scene, this.ortho);
+    const out = document.createElement('canvas');
+    out.width = this.canvas.width;
+    out.height = this.canvas.height;
+    const g = out.getContext('2d');
+    g.drawImage(this.canvas, 0, 0);
+    const k = out.width / w;
+    g.font = `600 ${Math.round(12 * k)}px "Segoe UI", system-ui, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    for (const l of labels) {
+      const sc = this.toScreen(l.p);
+      const x = sc.x * k;
+      const y = sc.y * k;
+      const r = Math.max(10 * k, g.measureText(l.text).width / 2 + 5 * k);
+      g.fillStyle = 'rgba(29,36,54,0.88)';
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#ffffff';
+      g.fillText(l.text, x, y + k * 0.5);
+    }
+    const dataUrl = out.toDataURL('image/png');
+    // kembalikan kamera & ukuran
+    this.renderer.setPixelRatio(saved.pr);
+    this.renderer.setSize(w, h, false);
+    this.persp.position.copy(saved.pos);
+    this.target.copy(saved.target);
+    this.persp.lookAt(this.target);
+    this.parallel = saved.parallel;
+    this.render();
+    return { dataUrl, width: out.width / pixelRatio, height: out.height / pixelRatio };
+  }
+
   // ---------- pratinjau ----------
   clearOverlay() {
     for (const c of this.overlay.children) c.geometry?.dispose();

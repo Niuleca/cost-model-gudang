@@ -178,3 +178,64 @@ test('ukuran (dimensi) tersimpan dan mengikuti titik yang dipindah', () => {
   assert.equal(m2.dimPoints(d).len, 6);
   assert.deepEqual(d.off.toArray(), [0, -1, 0]);
 });
+
+test('ekspor Excel: jumlah rak, posisi palet, dan rumus total', async () => {
+  const { buildRack } = await import('../src/rack.js');
+  const { buildRackWorkbook, rackReport } = await import('../src/excel.js');
+  const { Matrix4 } = await import('three');
+  const ExcelJS = (await import('exceljs')).default;
+  const root = new Model();
+  const a = buildRack({ bay: 3, level: 4, paletPerBay: 2, lantaiDasar: true }); // 30 PP
+  const b = buildRack({ bay: 2, level: 3, paletPerBay: 2, lantaiDasar: false }); // 12 PP
+  const da = root.addDefinition(a.nama, 'component', a.model, a.meta);
+  const db = root.addDefinition(b.nama, 'component', b.model, b.meta);
+  root.addInstance(da, new Matrix4().makeTranslation(0, 4, 0));
+  root.addInstance(da, new Matrix4().makeTranslation(0, 0, 0));
+  root.addInstance(db, new Matrix4().makeTranslation(10, 0, 0).multiply(new Matrix4().makeRotationZ(Math.PI / 2)));
+  // lantai 20 x 10
+  const v = [[0, 0], [20, 0], [20, 10], [0, 10]].map(([x, y]) => root.addVertex(new Vector3(x, y, 0)));
+  for (let i = 0; i < 4; i++) root.addEdge(v[i], v[(i + 1) % 4]);
+  root.afterEdgeAdded(v[3], v[0]);
+
+  const rep = rackReport(root);
+  assert.equal(rep.totals.rak, 3);
+  assert.equal(rep.totals.posisiPalet, 72);
+  assert.equal(rep.types[0].jumlah, 2);
+  assert.ok(Math.abs(rep.racks[0].y) < 0.1 && rep.racks[0].x < 1); // nomor 1 = rak terdepan paling kiri
+  assert.equal(rep.racks.find((r) => r.defId === db).arah, 90);
+
+  const { data } = await buildRackWorkbook(root, { judul: 'uji' });
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(data);
+  assert.deepEqual(wb.worksheets.map((w) => w.name), ['Ringkasan', 'Daftar Rak', 'Per Jenis']);
+  const ws = wb.getWorksheet('Daftar Rak');
+  const total = ws.getRow(7); // header baris 3, 3 rak, total baris 7
+  assert.equal(total.getCell(2).value, 'TOTAL');
+  assert.match(total.getCell(13).value.formula, /^SUM\(M4:M6\)$/);
+  assert.equal(total.getCell(13).value.result, 72);
+  const ring = wb.getWorksheet('Ringkasan');
+  const vals = [];
+  ring.eachRow((row) => vals.push([row.getCell(2).value, row.getCell(3).value]));
+  const find = (label) => vals.find(([l]) => l === label)?.[1];
+  assert.equal(find('Total posisi palet').result, 72);
+  assert.equal(find('Luas lantai (bidang di z = 0)'), 200);
+  assert.equal(find('Depth'), 1.1);
+});
+
+test('ekspor Excel: rak kembar beda definisi tidak dihitung ganda', async () => {
+  const { buildRack } = await import('../src/rack.js');
+  const { rackReport } = await import('../src/excel.js');
+  const { Matrix4 } = await import('three');
+  const root = new Model();
+  for (let i = 0; i < 2; i++) {
+    const r = buildRack({ bay: 2 });
+    root.addInstance(root.addDefinition(r.nama, 'component', r.model, r.meta), new Matrix4().makeTranslation(0, i * 3, 0));
+  }
+  const r3 = buildRack({ bay: 2, level: 2 });
+  root.addInstance(root.addDefinition(root.defs.values().next().value.name, 'component', r3.model, r3.meta), new Matrix4().makeTranslation(0, 9, 0));
+  const rep = rackReport(root);
+  assert.equal(rep.types.length, 2);
+  assert.equal(rep.types[0].jumlah, 2);
+  assert.notEqual(rep.types[0].nama, rep.types[1].nama);
+  assert.equal(rep.types.reduce((s, t) => s + t.jumlah * t.posisiPalet, 0), rep.totals.posisiPalet);
+});

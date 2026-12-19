@@ -10,6 +10,7 @@ import { buildRack, RACK_DEFAULTS } from './rack.js';
 import { showDialog } from './dialog.js';
 import * as THREE from 'three';
 import { exportOBJ } from './export.js';
+import { buildRackWorkbook, rackReport } from './excel.js';
 import * as T from './tools.js';
 
 const TOOLBAR = [
@@ -125,6 +126,7 @@ class App {
         { label: 'Simpan Sebagai…', key: 'Ctrl+Shift+S', action: () => this.saveFile(true) },
         '-',
         { label: 'Ekspor Model 3D (OBJ)…', action: () => this.exportFile() },
+        { label: 'Ekspor Rak & Palet ke Excel…', action: () => this.exportExcel() },
         '-',
         { label: 'Keluar', action: () => window.close() },
       ] },
@@ -184,10 +186,12 @@ class App {
       { label: 'Gudang', items: [
         { label: 'Buat Rak Palet…', action: () => this.createRack() },
         { label: 'Pilih Semua Rak', action: () => this.selectAllRacks() },
+        '-',
+        { label: 'Ekspor Rak & Palet ke Excel…', action: () => this.exportExcel() },
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => alert('Esa 0.4\nPemodelan 3D offline untuk layout gudang.') },
+        { label: 'Tentang Esa', action: () => alert('Esa 0.5\nPemodelan 3D offline untuk layout gudang.') },
       ] },
     ];
   }
@@ -376,7 +380,7 @@ class App {
     const sig = JSON.stringify(defs.map((d) => [d.id, d.name, this.root.instanceCount(d.id)])) + (this.ctx?.defId || '');
     if (sig === this.compSig) return;
     this.compSig = sig;
-    let html = '<button class="mat-btn wide" data-act="rack">+ Buat Rak…</button>';
+    let html = '<div class="comp-top"><button class="mat-btn wide" data-act="rack">+ Buat Rak…</button><button class="mat-btn wide" data-act="excel" title="Ekspor jumlah rak & posisi palet ke Excel">Ekspor Excel</button></div>';
     if (!defs.length) html += '<div class="empty small">Belum ada komponen. Pilih geometri lalu tekan G, atau buat rak.</div>';
     for (const d of defs) {
       const n = this.root.instanceCount(d.id);
@@ -395,6 +399,7 @@ class App {
         const id = Number(b.dataset.id);
         ({
           rack: () => this.createRack(),
+          excel: () => this.exportExcel(),
           place: () => this.startPlacing(id),
           select: () => this.selectInstancesOf(id),
           rename: () => this.renameDefinition(id),
@@ -916,6 +921,38 @@ class App {
       const res = await window.esa.exportFile({ data: obj, ext: 'obj', name: 'OBJ 3D' });
       if (res) this.flash('Diekspor ke ' + res.split(/[\\/]/).pop());
     } else download('model.obj', obj, 'text/plain');
+  }
+
+  // jumlah rak & posisi palet -> .xlsx (Ringkasan, Daftar Rak, Per Jenis, Denah bernomor)
+  async exportExcel() {
+    if (this.ctx) this.exitEdit();
+    this.tool.cancel();
+    const rep = rackReport(this.root);
+    if (!rep.racks.length && !confirm('Belum ada rak di model. Tetap ekspor Excel kosong?')) return;
+    this.flash('Menyiapkan Excel…');
+    // gambar denah tanpa sorotan pilihan
+    const saved = { faces: [...this.sel.faces], edges: [...this.sel.edges], instances: [...this.sel.instances], dims: [...this.sel.dims] };
+    this.clearSelection(false);
+    this.refresh();
+    let planImage = null;
+    try {
+      const labels = rep.racks.map((r) => ({ p: new THREE.Vector3(r.cx, r.cy, r.top), text: String(r.no) }));
+      if (this.root.bounds()) planImage = this.viewer.snapshotPlan(this.root, labels);
+    } catch (err) {
+      console.warn('denah gagal dibuat', err);
+    }
+    for (const k of Object.keys(saved)) saved[k].forEach((id) => this.sel[k].add(id));
+    this.refresh();
+    const judul = this.filePath ? this.filePath.split(/[\\/]/).pop().replace(/\.[^.]+$/, '') : 'Tanpa judul';
+    const { data } = await buildRackWorkbook(this.root, { judul, planImage });
+    const name = `${judul} - rak & palet.xlsx`;
+    if (window.esa) {
+      const res = await window.esa.exportFile({ data, ext: 'xlsx', name: 'Excel', defaultName: name });
+      if (res) this.flash(`Excel tersimpan: ${res.split(/[\\/]/).pop()} (${rep.totals.rak} rak, ${rep.totals.posisiPalet.toLocaleString('id-ID')} posisi palet)`, 5000);
+    } else {
+      download(name, data, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      this.flash(`Excel diunduh (${rep.totals.rak} rak, ${rep.totals.posisiPalet.toLocaleString('id-ID')} posisi palet)`, 5000);
+    }
   }
 
   cameraState() {
