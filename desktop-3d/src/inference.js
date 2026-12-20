@@ -47,13 +47,9 @@ export function infer(viewer, model, sx, sy, opts = {}) {
     return { point: p, type: 'axis', axis: opts.lockAxis, label: ax.label + ' (terkunci)', color: ax.color, face };
   }
 
-  if (vtx) return { point: vtx.point, type: 'endpoint', vertexId: vtx.id, label: vtx.instance ? 'Titik ujung komponen' : LABELS.endpoint, face };
-
-  // titik bantu dan perpotongan garis bantu
-  const gp = guidePoints(viewer, model, sx, sy);
-  if (gp) return { point: gp.point, type: 'guidepoint', label: gp.label, face };
-
-  // titik tengah garis
+  // titik tengah garis (juga garis rak/grup/komponen). Yang terdekat ke kursor yang menang,
+  // sehingga titik tengah garis pendek (mis. tebal lantai) tetap bisa diambil walau dekat titik ujung.
+  const onEdge = viewer.pickEdge(model, sx, sy, 7, opts.exclude);
   let mid = null;
   for (const e of model.edges.values()) {
     if (opts.exclude && (opts.exclude.has(e.a) || opts.exclude.has(e.b))) continue;
@@ -62,9 +58,21 @@ export function infer(viewer, model, sx, sy, opts = {}) {
     const s = viewer.toScreen(m);
     if (s.behind) continue;
     const d = Math.hypot(s.x - sx, s.y - sy);
-    if (d < 10 && (!mid || d < mid.d) && !viewer.occluded(m)) mid = { d, point: m, edgeId: e.id };
+    // saat kursor menyusuri garis, titik tengahnya lebih mudah ditangkap
+    const r = onEdge && onEdge.id === e.id ? 22 : 14;
+    if (d < r && (!mid || d < mid.d) && !viewer.occluded(m)) mid = { d, point: m, edgeId: e.id };
   }
-  if (mid) return { point: mid.point, type: 'midpoint', edgeId: mid.edgeId, label: LABELS.midpoint, face };
+  const im = viewer.pickInstanceVertex(sx, sy, 14, opts.excludeInstances, viewer.instMids || []);
+  if (im && (!mid || im.d < mid.d)) mid = { d: im.d, point: im.point, instance: true };
+  // titik ujung didahulukan bila hampir sama dekat
+  if (mid && (!vtx || mid.d + 3 < vtx.d)) {
+    return { point: mid.point, type: 'midpoint', edgeId: mid.edgeId, label: mid.instance ? 'Titik tengah komponen' : LABELS.midpoint, face };
+  }
+  if (vtx) return { point: vtx.point, type: 'endpoint', vertexId: vtx.id, label: vtx.instance ? 'Titik ujung komponen' : LABELS.endpoint, face };
+
+  // titik bantu dan perpotongan garis bantu
+  const gp = guidePoints(viewer, model, sx, sy);
+  if (gp) return { point: gp.point, type: 'guidepoint', label: gp.label, face };
 
   // titik asal
   const so = viewer.toScreen(new THREE.Vector3());
@@ -89,7 +97,7 @@ export function infer(viewer, model, sx, sy, opts = {}) {
     }
   }
 
-  const edge = viewer.pickEdge(model, sx, sy, 7, opts.exclude);
+  const edge = onEdge;
   if (edge) return { point: edge.point, type: 'edge', edgeId: edge.id, label: LABELS.edge, face };
 
   const gl = viewer.pickGuide(model, sx, sy, 7);

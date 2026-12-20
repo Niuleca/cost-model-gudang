@@ -300,7 +300,7 @@ class App {
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => alert('Esa 0.7.1\nPemodelan 3D offline untuk layout gudang.') },
+        { label: 'Tentang Esa', action: () => alert('Esa 0.7.2\nPemodelan 3D offline untuk layout gudang.') },
       ] },
     ];
   }

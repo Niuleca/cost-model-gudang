@@ -46,7 +46,7 @@ npm run dist:win   # membuat release/Esa-win32-x64 (Esa.exe, dengan ikon Esa)
 | V | Paralel / perspektif | Proyeksi paralel: garis sejajar tetap sejajar, skala sama di seluruh layar |
 | Shift+T | Denah | Pandangan atas + proyeksi paralel, untuk layout gudang |
 
-**Inferensi otomatis:** titik ujung, titik tengah, pada garis, pada bidang, titik asal, dan sejajar
+**Inferensi otomatis:** titik ujung, titik tengah (juga garis pendek dan garis rak/grup/komponen; yang terdekat ke kursor menang), pada garis, pada bidang, titik asal, dan sejajar
 sumbu X/Y/Z. Panah → ← ↑ mengunci sumbu X/Y/Z, panah ↓ melepas kunci, tahan Shift untuk mengunci
 arah yang sedang terdeteksi.
 

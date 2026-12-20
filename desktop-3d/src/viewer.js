@@ -56,6 +56,8 @@ export class Viewer {
     this.worldGroup.add(this.instGroup);
     this.frameInv = new THREE.Matrix4();
     this.instPoints = [];
+    this.instMids = [];
+    this.instMids = [];
     this.instMeshes = [];
     this.faceMeGroups = [];
     this.defCache = new WeakMap();
@@ -307,11 +309,14 @@ export class Viewer {
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
     const ep = [];
+    const mids = [];
+    const kotak = def.meta?.snap === 'kotak';
     for (const e of m.edges.values()) {
       if (e.soft && !this.showSoft) continue;
       const a = m.pos(e.a);
       const b = m.pos(e.b);
       ep.push(a.x, a.y, a.z, b.x, b.y, b.z);
+      if (!kotak) mids.push(a.clone().add(b).multiplyScalar(0.5));
     }
     const edgeGeo = new THREE.BufferGeometry();
     edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3));
@@ -322,7 +327,7 @@ export class Viewer {
       const { min: a, max: z } = bb;
       verts = [[a.x, a.y, a.z], [z.x, a.y, a.z], [z.x, z.y, a.z], [a.x, z.y, a.z], [a.x, a.y, z.z], [z.x, a.y, z.z], [z.x, z.y, z.z], [a.x, z.y, z.z], [(a.x + z.x) / 2, (a.y + z.y) / 2, a.z]].map((q) => new THREE.Vector3(...q));
     } else verts = [...m.verts.values()].map((x) => x.p.clone());
-    const out = { key: key || JSON.stringify(m.toJSON()), geo, edgeGeo, keys, verts, bounds: bb };
+    const out = { key: key || JSON.stringify(m.toJSON()), geo, edgeGeo, keys, verts, mids, bounds: bb };
     this.defCache.set(def.model, out);
     return out;
   }
@@ -355,6 +360,7 @@ export class Viewer {
     for (const c of this.instGroup.children) if (c.userData.own) c.geometry?.dispose();
     this.instGroup.clear();
     this.instPoints = [];
+    this.instMids = [];
     this.instMeshes = [];
     this.faceMeGroups = [];
     const faded = !!ctx;
@@ -423,6 +429,7 @@ export class Viewer {
       // titik-titik untuk snap (dalam bingkai kerja aktif)
       const F = new THREE.Matrix4().multiplyMatrices(this.frameInv, M);
       for (const p of dg.verts) this.instPoints.push({ p: p.clone().applyMatrix4(F), instanceId: inst.id });
+      for (const p of dg.mids || []) this.instMids.push({ p: p.clone().applyMatrix4(F), instanceId: inst.id });
       this.instGroup.add(g);
     }
     this.scene.updateMatrixWorld(true);
@@ -442,9 +449,9 @@ export class Viewer {
     return { instanceId: h.object.userData.instanceId, point: h.point.clone(), distance: h.distance, matKey };
   }
 
-  pickInstanceVertex(sx, sy, px = 12, exclude = null) {
+  pickInstanceVertex(sx, sy, px = 12, exclude = null, list = this.instPoints) {
     let best = null;
-    for (const q of this.instPoints) {
+    for (const q of list) {
       if (exclude && exclude.has(q.instanceId)) continue;
       const s = this.toScreen(q.p);
       if (s.behind) continue;
