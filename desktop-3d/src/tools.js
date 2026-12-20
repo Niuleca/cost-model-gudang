@@ -429,7 +429,11 @@ export class PushPullTool extends Tool {
     return { keep: this.keep, stretch: this.stretch };
   }
   onKey(e, down) {
-    if (down && (e.key === 'Control' || e.key === 'Alt')) {
+    if (e.key === 'Control' || e.key === 'Alt') {
+      // ganti mode saat tombol dilepas, hanya bila ditekan sendirian (Ctrl+Z tidak ikut mengubah mode)
+      if (down) return true;
+      if (this.app.modTap !== e.key) return false;
+      this.app.modTap = null;
       if (e.key === 'Control') {
         this.keep = !this.keep;
         if (this.keep) this.stretch = false;

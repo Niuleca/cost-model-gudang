@@ -1955,6 +1955,8 @@ class App {
     if (k === 'Alt') e.preventDefault();
     // tombol yang ditahan tidak mengulang toggle (Ctrl salin / Alt stretch)
     if (e.repeat && (k === 'Control' || k === 'Alt')) return;
+    // Ctrl/Alt yang ditekan sendirian (tanpa tombol lain, mis. bukan Ctrl+Z) = "ketukan" untuk alat
+    this.modTap = k === 'Control' || k === 'Alt' ? k : null;
     if (k === 'Tab') e.preventDefault();
     hideContextMenu();
     if (e.ctrlKey || e.metaKey) {
