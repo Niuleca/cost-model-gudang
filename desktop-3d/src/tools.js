@@ -272,8 +272,7 @@ export class LineTool extends Tool {
     const before = this.model.snapshot();
     const a = this.resolveVertex(this.start);
     const b = this.resolveVertex(inf);
-    this.model.addEdge(a, b);
-    const fid = this.model.afterEdgeAdded(a, b);
+    const fid = this.model.addEdgeSplit(a, b).faces.length > 0;
     this.app.commit(before);
     if (fid) {
       // bidang terbentuk -> selesai, seperti kebiasaan menggambar
@@ -377,8 +376,12 @@ export class RectTool extends Tool {
     if (Math.abs(du) < 1e-4 || Math.abs(dv) < 1e-4) return;
     const before = this.model.snapshot();
     const ids = this.pts(du, dv).map((p) => this.resolveVertex({ type: 'typed', point: p }));
-    const fid = this.model.addFace(ids);
-    if (fid) this.model.embedFace(fid);
+    const m = this.model;
+    if (m.rectNeedsSplit(ids)) m.addLoopSplit(ids); // menimpa garis lain: dipecah di titik potongnya seperti menggambar garis
+    else {
+      const fid = m.addFace(ids);
+      if (fid) m.embedFace(fid);
+    }
     this.app.commit(before);
     this.lastRect = { before, p1: this.p1, u: this.u, v: this.v, n: this.n, du, dv };
     this.reset();
@@ -709,7 +712,7 @@ export class EraseTool extends Tool {
     if (Object.values(this.marked).some((x) => x.size)) {
       const before = this.model.snapshot();
       for (const id of this.marked.faces) this.model.removeFace(id);
-      for (const id of this.marked.edges) this.model.removeEdge(id);
+      for (const id of this.marked.edges) this.model.eraseEdge(id);
       for (const id of this.marked.instances) this.model.instances.delete(id);
       for (const id of this.marked.dims) this.model.dims.delete(id);
       for (const id of this.marked.guides) this.model.guides.delete(id);

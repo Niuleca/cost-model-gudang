@@ -204,9 +204,16 @@ export class Model {
     const pb = this.pos(e.b);
     if (pa.distanceTo(p) < 1e-4) return e.a;
     if (pb.distanceTo(p) < 1e-4) return e.b;
-    const faces = this.facesOfEdge(eid);
     const m = this.newId();
     this.verts.set(m, { id: m, p: p.clone() });
+    return this.insertVertexOnEdge(eid, m);
+  }
+
+  // sisipkan titik yang sudah ada (terletak di tengah garis eid) ke garis itu dan bidang-bidangnya
+  insertVertexOnEdge(eid, m) {
+    const e = this.edges.get(eid);
+    if (!e || e.a === m || e.b === m) return m;
+    const faces = this.facesOfEdge(eid);
     for (const f of faces) {
       for (const l of faceLoops(f)) insertBetween(l, e.a, e.b, m);
     }
@@ -215,6 +222,102 @@ export class Model {
     this.addEdge(e.a, m);
     this.addEdge(m, e.b);
     return m;
+  }
+
+  // apakah ruas p-q memotong/menyentuh garis lain di tengahnya (bukan hanya di ujung)
+  segmentCrosses(p, q, ignore = new Set()) {
+    const ab = q.clone().sub(p);
+    const L2 = ab.lengthSq();
+    if (L2 < 1e-12) return false;
+    for (const v of this.verts.values()) {
+      if (ignore.has(v.id)) continue;
+      const t = v.p.clone().sub(p).dot(ab) / L2;
+      if (t > 1e-6 && t < 1 - 1e-6 && p.clone().addScaledVector(ab, t).distanceTo(v.p) < 1e-4 && this.edgesOfVertex(v.id).length) return true;
+    }
+    for (const e of this.edges.values()) {
+      if (ignore.has(e.a) || ignore.has(e.b)) continue;
+      const r = segSegClosest(p, q, this.pos(e.a), this.pos(e.b));
+      if (r && r.dist < 1e-4 && r.s > 1e-6 && r.s < 1 - 1e-6) return true;
+    }
+    return false;
+  }
+
+  // loop baru (titik sudah dibuat) perlu dibangun garis demi garis bila memotong garis lain
+  // atau menempel ke geometri yang ada (sudut di garis/bidang lain, sisi berimpit)
+  rectNeedsSplit(ids) {
+    const own = new Set(ids);
+    if (ids.some((id) => this.edgesOfVertex(id).length > 0)) return true;
+    return ids.some((id, i) => this.segmentCrosses(this.pos(id), this.pos(ids[(i + 1) % ids.length]), own));
+  }
+
+  // Bangun loop tertutup lewat addEdgeSplit (dipakai bila loop memotong garis yang sudah ada)
+  addLoopSplit(ids) {
+    const faces = [];
+    for (let i = 0; i < ids.length; i++) faces.push(...this.addEdgeSplit(ids[i], ids[(i + 1) % ids.length]).faces);
+    return faces;
+  }
+
+  // Tambah garis a-b seperti menggambar di SketchUp: garis lain yang dilintasi dipecah di titik potongnya,
+  // titik yang dilewati ikut tersambung, lalu tiap potongan boleh membelah/menutup bidang.
+  // Hasil: { faces: [id bidang baru], chain: [a, ..., b] }
+  addEdgeSplit(a, b) {
+    const pa = this.pos(a).clone();
+    const pb = this.pos(b).clone();
+    const ab = pb.clone().sub(pa);
+    const L2 = ab.lengthSq();
+    if (a === b || L2 < 1e-12) return { faces: [], chain: [a] };
+    const TOL = 1e-4;
+    // ujung garis baru yang jatuh di tengah garis lain (mis. di titik perpotongan) ikut memecah garis itu
+    for (const v of [a, b]) {
+      const p = this.pos(v);
+      for (const e of [...this.edges.values()]) {
+        if (e.a === v || e.b === v) continue;
+        const ea = this.pos(e.a);
+        const eb = this.pos(e.b);
+        const d = eb.clone().sub(ea);
+        const l2 = d.lengthSq();
+        if (l2 < 1e-12) continue;
+        const t = p.clone().sub(ea).dot(d) / l2;
+        if (t <= 1e-6 || t >= 1 - 1e-6) continue;
+        if (ea.clone().addScaledVector(d, t).distanceTo(p) < TOL) this.insertVertexOnEdge(e.id, v);
+      }
+    }
+    const hits = [];
+    for (const v of this.verts.values()) {
+      if (v.id === a || v.id === b) continue;
+      const t = v.p.clone().sub(pa).dot(ab) / L2;
+      if (t <= 1e-6 || t >= 1 - 1e-6) continue;
+      if (pa.clone().addScaledVector(ab, t).distanceTo(v.p) < TOL && this.edgesOfVertex(v.id).length) hits.push({ t, vid: v.id, p: v.p.clone() });
+    }
+    for (const e of [...this.edges.values()]) {
+      if (e.a === a || e.a === b || e.b === a || e.b === b) continue;
+      const q = segSegClosest(pa, pb, this.pos(e.a), this.pos(e.b));
+      if (!q || q.dist > TOL) continue;
+      if (q.s <= 1e-6 || q.s >= 1 - 1e-6 || q.u <= 1e-6 || q.u >= 1 - 1e-6) continue;
+      hits.push({ t: q.s, eid: e.id, p: q.p });
+    }
+    hits.sort((x, y) => x.t - y.t || (x.vid ? -1 : 1));
+    const chain = [a];
+    let lastP = pa;
+    for (const h of hits) {
+      if (h.p.distanceTo(lastP) < TOL) continue;
+      const vid = h.vid || this.splitEdge(h.eid, h.p);
+      if (vid === chain[chain.length - 1]) continue;
+      chain.push(vid);
+      lastP = this.pos(vid);
+    }
+    if (pb.distanceTo(lastP) < TOL && chain.length > 1) chain[chain.length - 1] = b;
+    else chain.push(b);
+    const faces = [];
+    for (let i = 0; i < chain.length - 1; i++) {
+      if (chain[i] === chain[i + 1]) continue;
+      const existed = !!this.findEdge(chain[i], chain[i + 1]);
+      this.addEdge(chain[i], chain[i + 1]);
+      if (existed) continue;
+      const f = this.afterEdgeAdded(chain[i], chain[i + 1]);
+      if (f) faces.push(f);
+    }
+    return { faces, chain };
   }
 
   // ---------- Bidang ----------
@@ -530,6 +633,72 @@ export class Model {
       for (const v of touched) this.healVertex(v);
     }
     return capId;
+  }
+
+  // Hapus garis seperti penghapus SketchUp: garis di antara dua bidang sebidang menyatukan keduanya,
+  // garis tepi luar menghapus bidangnya.
+  eraseEdge(eid) {
+    const e = this.edges.get(eid);
+    if (!e) return;
+    const fs = this.facesOfEdge(eid);
+    if (fs.length === 2 && this.coplanar(fs[0], fs[1]) && this.mergeAcross(fs[0].id, fs[1].id, e.a, e.b)) {
+      this.edges.delete(eid);
+      this.edgeIndex.delete(edgeKey(e.a, e.b));
+      this.healVertex(e.a);
+      this.healVertex(e.b);
+      return;
+    }
+    this.removeEdge(eid);
+  }
+
+  // Satukan dua bidang yang berbagi rangkaian garis (berisi u-v). Garis rangkaian lain tetap ada sebagai garis lepas.
+  mergeAcross(id1, id2, u, v) {
+    const A = this.faces.get(id1);
+    const B = this.faces.get(id2);
+    if (!A || !B || A === B) return false;
+    const la = A.loop;
+    const n = la.length;
+    const shared = (x, y) => loopHasEdge(B.loop, x, y);
+    let i = -1;
+    for (let k = 0; k < n; k++) {
+      if (la[k] === u && la[(k + 1) % n] === v) i = k;
+      else if (la[k] === v && la[(k + 1) % n] === u) i = k;
+    }
+    if (i < 0) return false; // garis ada di lubang
+    let s = i;
+    let t = (i + 1) % n;
+    let guard = 0;
+    while (shared(la[(s - 1 + n) % n], la[s]) && guard++ < n) s = (s - 1 + n) % n;
+    while (shared(la[t], la[(t + 1) % n]) && guard++ < 2 * n) t = (t + 1) % n;
+    if (guard >= n - 1) return false;
+    const cs = la[s];
+    const ce = la[t];
+    const aRest = [];
+    for (let k = t; ; k = (k + 1) % n) {
+      aRest.push(la[k]);
+      if (k === s) break;
+    }
+    // B berjalan berlawanan arah: ambil jalur B dari cs ke ce yang tidak lewat rangkaian bersama
+    let lb = B.loop;
+    const m = lb.length;
+    const ib = lb.indexOf(cs);
+    if (ib < 0 || lb.indexOf(ce) < 0) return false;
+    const next = lb[(ib + 1) % m];
+    if (shared(cs, next) && loopHasEdge(la, cs, next)) lb = [...lb].reverse();
+    const jb = lb.indexOf(cs);
+    const bRest = [];
+    for (let k = jb; ; k = (k + 1) % m) {
+      bRest.push(lb[k]);
+      if (lb[k] === ce) break;
+      if (bRest.length > m) return false;
+    }
+    const merged = [...aRest, ...bRest.slice(1, -1)];
+    if (new Set(merged).size !== merged.length || merged.length < 3) return false;
+    this.faces.delete(id2);
+    A.loop = merged;
+    A.holes = [...A.holes, ...B.holes];
+    if (!A.mat && B.mat) A.mat = B.mat;
+    return true;
   }
 
   // Gabungkan dua bidang sebidang yang berbagi garis u-v
@@ -1155,4 +1324,28 @@ export function pointInPoly(q, poly) {
     if (a.y > q.y !== b.y > q.y && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
   }
   return inside;
+}
+
+// titik terdekat antar dua ruas 3D (null bila sejajar). s = posisi pada p1-p2, u = posisi pada q1-q2 (0..1)
+export function segSegClosest(p1, p2, q1, q2) {
+  const d1 = p2.clone().sub(p1);
+  const d2 = q2.clone().sub(q1);
+  const r = p1.clone().sub(q1);
+  const a = d1.dot(d1);
+  const e = d2.dot(d2);
+  const f = d2.dot(r);
+  const c = d1.dot(r);
+  const b = d1.dot(d2);
+  const den = a * e - b * b;
+  if (a < 1e-12 || e < 1e-12 || den < 1e-12 * a * e) return null;
+  let s = (b * f - c * e) / den;
+  s = Math.min(1, Math.max(0, s));
+  let u = (b * s + f) / e;
+  if (u < 0 || u > 1) {
+    u = Math.min(1, Math.max(0, u));
+    s = Math.min(1, Math.max(0, (b * u - c) / a));
+  }
+  const x = p1.clone().addScaledVector(d1, s);
+  const y = q1.clone().addScaledVector(d2, u);
+  return { s, u, p: x.clone().add(y).multiplyScalar(0.5), dist: x.distanceTo(y) };
 }

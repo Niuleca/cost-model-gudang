@@ -300,7 +300,7 @@ class App {
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => alert('Esa 0.7.2\nPemodelan 3D offline untuk layout gudang.') },
+        { label: 'Tentang Esa', action: () => alert('Esa 0.7.3\nPemodelan 3D offline untuk layout gudang.') },
       ] },
     ];
   }
@@ -1641,7 +1641,7 @@ class App {
     for (const id of guides) this.model.guides.delete(id);
     for (const id of labels) this.model.labels.delete(id);
     for (const id of faces) this.model.removeFace(id);
-    for (const id of edges) this.model.removeEdge(id);
+    for (const id of edges) this.model.eraseEdge(id);
     for (const id of instances) this.model.instances.delete(id);
     this.model.pruneDefs();
     this.model.removeOrphanVerts();

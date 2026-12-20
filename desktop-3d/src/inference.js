@@ -1,6 +1,7 @@
 // Inferensi: menentukan titik 3D dari posisi mouse dengan snap otomatis.
 import * as THREE from 'three';
 import { closestOnLineToRay, THEME } from './viewer.js';
+import { segSegClosest } from './model.js';
 
 export const AXES = {
   x: { dir: new THREE.Vector3(1, 0, 0), color: THEME.axisX, label: 'Sejajar sumbu X' },
@@ -13,6 +14,7 @@ const LABELS = {
   midpoint: 'Titik tengah',
   edge: 'Pada garis',
   face: 'Pada bidang',
+  intersection: 'Perpotongan',
   ground: 'Pada lantai',
   origin: 'Titik asal',
 };
@@ -43,7 +45,11 @@ export function infer(viewer, model, sx, sy, opts = {}) {
     const ax = AXES[opts.lockAxis];
     let p;
     if (vtx) p = projectOnLine(vtx.point, opts.start, ax.dir);
-    else p = closestOnLineToRay(opts.start, ax.dir, ray).point;
+    else {
+      const x = axisOnEdges(viewer, model, opts, sx, sy, [opts.lockAxis], 16);
+      if (x) return { point: x.point, type: 'edge', edgeId: x.edgeId, axis: opts.lockAxis, label: 'Pada garis · ' + ax.label.toLowerCase() + ' (terkunci)', color: ax.color, face };
+      p = closestOnLineToRay(opts.start, ax.dir, ray).point;
+    }
     return { point: p, type: 'axis', axis: opts.lockAxis, label: ax.label + ' (terkunci)', color: ax.color, face };
   }
 
@@ -64,7 +70,10 @@ export function infer(viewer, model, sx, sy, opts = {}) {
   }
   const im = viewer.pickInstanceVertex(sx, sy, 14, opts.excludeInstances, viewer.instMids || []);
   if (im && (!mid || im.d < mid.d)) mid = { d: im.d, point: im.point, instance: true };
-  // titik ujung didahulukan bila hampir sama dekat
+  // perpotongan dua garis di dekat kursor
+  const xs = edgeIntersection(viewer, model, opts, sx, sy);
+  // titik ujung didahulukan bila hampir sama dekat; di antara titik tengah & perpotongan, yang terdekat
+  if (xs && (!vtx || xs.d + 3 < vtx.d) && (!mid || xs.d < mid.d)) return { point: xs.point, type: 'edge', edgeId: xs.edgeId, label: LABELS.intersection, face };
   if (mid && (!vtx || mid.d + 3 < vtx.d)) {
     return { point: mid.point, type: 'midpoint', edgeId: mid.edgeId, label: mid.instance ? 'Titik tengah komponen' : LABELS.midpoint, face };
   }
@@ -73,6 +82,15 @@ export function infer(viewer, model, sx, sy, opts = {}) {
   // titik bantu dan perpotongan garis bantu
   const gp = guidePoints(viewer, model, sx, sy);
   if (gp) return { point: gp.point, type: 'guidepoint', label: gp.label, face };
+
+  // arah sumbu dari titik awal yang bertemu garis di dekat kursor (mis. tarik lurus sampai menyentuh garis)
+  if (opts.start && onEdge) {
+    const x = axisOnEdges(viewer, model, opts, sx, sy, ['x', 'y', 'z'], 14);
+    if (x) {
+      const ax = AXES[x.axis];
+      return { point: x.point, type: 'edge', edgeId: x.edgeId, axis: x.axis, label: 'Pada garis · ' + ax.label.toLowerCase(), color: ax.color, face };
+    }
+  }
 
   // titik asal
   const so = viewer.toScreen(new THREE.Vector3());
@@ -112,6 +130,67 @@ export function infer(viewer, model, sx, sy, opts = {}) {
     return { point: p, type: 'ground', label: opts.plane ? '' : LABELS.ground, face: null };
   }
   return null;
+}
+
+// garis yang dekat kursor di layar (paling banyak 24)
+function edgesNear(viewer, model, opts, sx, sy, px) {
+  const out = [];
+  for (const e of model.edges.values()) {
+    if (opts.exclude && (opts.exclude.has(e.a) || opts.exclude.has(e.b))) continue;
+    if (e.soft && !viewer.showSoft) continue;
+    const a = viewer.toScreen(model.pos(e.a));
+    const b = viewer.toScreen(model.pos(e.b));
+    if (a.behind || b.behind) continue;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy;
+    const t = l2 < 1e-9 ? 0 : Math.min(1, Math.max(0, ((sx - a.x) * dx + (sy - a.y) * dy) / l2));
+    const d = Math.hypot(a.x + dx * t - sx, a.y + dy * t - sy);
+    if (d < px) out.push({ e, d });
+  }
+  out.sort((p, q) => p.d - q.d);
+  return out.slice(0, 24).map((x) => x.e);
+}
+
+function edgeIntersection(viewer, model, opts, sx, sy) {
+  const near = edgesNear(viewer, model, opts, sx, sy, 10);
+  let best = null;
+  for (let i = 0; i < near.length; i++) {
+    for (let j = i + 1; j < near.length; j++) {
+      const e = near[i];
+      const f = near[j];
+      if (e.a === f.a || e.a === f.b || e.b === f.a || e.b === f.b) continue;
+      const q = segSegClosest(model.pos(e.a), model.pos(e.b), model.pos(f.a), model.pos(f.b));
+      if (!q || q.dist > 1e-4) continue;
+      const s = viewer.toScreen(q.p);
+      if (s.behind) continue;
+      const d = Math.hypot(s.x - sx, s.y - sy);
+      if (d < 12 && (!best || d < best.d) && !viewer.occluded(q.p)) best = { d, point: q.p, edgeId: q.s > 1e-6 && q.s < 1 - 1e-6 ? e.id : f.id };
+    }
+  }
+  return best;
+}
+
+// garis sumbu dari titik awal yang memotong garis model di dekat kursor
+function axisOnEdges(viewer, model, opts, sx, sy, axes, px) {
+  const near = edgesNear(viewer, model, opts, sx, sy, 10);
+  let best = null;
+  for (const e of near) {
+    const a = model.pos(e.a);
+    const b = model.pos(e.b);
+    for (const k of axes) {
+      const dir = AXES[k].dir;
+      const far = 1e5;
+      const q = segSegClosest(opts.start.clone().addScaledVector(dir, -far), opts.start.clone().addScaledVector(dir, far), a, b);
+      if (!q || q.dist > 1e-4 || q.u < -1e-9 || q.u > 1 + 1e-9) continue;
+      if (q.p.distanceTo(opts.start) < 1e-4) continue;
+      const s = viewer.toScreen(q.p);
+      if (s.behind) continue;
+      const d = Math.hypot(s.x - sx, s.y - sy);
+      if (d < px && (!best || d < best.d)) best = { d, point: q.p, edgeId: e.id, axis: k };
+    }
+  }
+  return best;
 }
 
 // titik bantu & perpotongan antar garis bantu (atau garis bantu dengan garis model) dekat kursor

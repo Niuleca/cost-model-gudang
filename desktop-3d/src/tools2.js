@@ -266,10 +266,7 @@ export class ArcTool extends Tool {
     const ids = [this.resolveVertex(this.a)];
     for (let i = 1; i < pts.length - 1; i++) ids.push(this.model.addVertex(pts[i]));
     ids.push(this.resolveVertex(this.b));
-    for (let i = 0; i < ids.length - 1; i++) {
-      this.model.addEdge(ids[i], ids[i + 1]);
-      this.model.afterEdgeAdded(ids[i], ids[i + 1]);
-    }
+    for (let i = 0; i < ids.length - 1; i++) this.model.addEdgeSplit(ids[i], ids[i + 1]);
     this.app.commit(before);
     this.reset();
     this.app.setHint(this.hint);
