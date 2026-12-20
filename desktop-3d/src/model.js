@@ -565,18 +565,25 @@ export class Model {
       // arah lubang berlawanan dengan loop luar
       const ng = this.faceNormal(g);
       const nf = this.faceNormal(f);
-      const hole = nf.dot(ng) > 0 ? [...f.loop].reverse() : [...f.loop];
-      g.holes.push(hole);
+      // bidang baru ikut arah bidang induknya (agar Push/Pull ke dalam = melubangi, bukan menempel di luar)
+      if (nf.dot(ng) < 0) f.loop.reverse();
+      g.holes.push([...f.loop].reverse());
       return;
     }
   }
 
   // Push/Pull bidang sejauh d (meter) searah normalnya.
-  pushPull(fid, d) {
+  // Push/Pull. opts.keep (Ctrl) = bidang asal tetap ada; opts.stretch (Alt) = geser bidang, bidang sekitar ikut melar.
+  // Mendorong ke dalam sampai bidang seberang = membuat lubang tembus.
+  pushPull(fid, d, opts = {}) {
     const F = this.faces.get(fid);
     if (!F || Math.abs(d) < 1e-6) return fid;
     const n = this.faceNormal(F);
     const off = n.clone().multiplyScalar(d);
+    if (opts.stretch) {
+      this.moveVerts([...this.verticesOf([fid], [])], off);
+      return fid;
+    }
     const loops = faceLoops(F);
     // apakah bidang terhubung dengan bidang lain (bagian dari benda padat)?
     let attached = false;
@@ -586,38 +593,73 @@ export class Model {
         if (e && this.facesOfEdge(e.id).some((g) => g.id !== fid)) attached = true;
       }
     }
+    this._gone = [];
+    const loopEdges = (l) => l.map((v, i) => [v, l[(i + 1) % l.length]]);
+    // tembus: didorong ke dalam benda sampai menyentuh bidang seberang yang sejajar
+    const through = attached && !opts.keep && d < 0 && !F.holes.length ? this.throughTarget(F, n, off) : null;
+    if (through) {
+      const capPts = F.loop.map((v) => this.pos(v).clone().add(off));
+      const capIds = capPts.map((p) => this.resolvePoint(p));
+      this.addLoopSplit(capIds);
+      this.deleteFacesInside(capPts, n, new Set([fid]));
+    }
+    // didorong ke dalam benda: titik baru yang jatuh di garis lama memecah garis itu
+    const inward = attached && d < 0 && !opts.keep;
     const map = new Map();
     const moved = (v) => {
-      if (!map.has(v)) map.set(v, this.addVertex(this.pos(v).clone().add(off)));
+      if (!map.has(v)) {
+        const p = this.pos(v).clone().add(off);
+        map.set(v, inward ? this.resolvePoint(p) : this.addVertex(p));
+      }
       return map.get(v);
     };
+    // tetangga tiap garis tepi sebelum diubah
+    const nbOf = new Map();
+    for (const l of loops) {
+      for (let i = 0; i < l.length; i++) {
+        const e0 = this.findEdge(l[i], l[(i + 1) % l.length]);
+        nbOf.set(l[i] + ':' + l[(i + 1) % l.length], e0 ? this.facesOfEdge(e0.id).find((g) => g.id !== fid) || null : null);
+      }
+    }
     const sides = [];
     for (const l of loops) {
       for (let i = 0; i < l.length; i++) {
         const a = l[i];
         const b = l[(i + 1) % l.length];
         let q = [a, b, moved(b), moved(a)];
-        if (d < 0) q = q.reverse();
+        // benda baru dari bidang lepas yang didorong ke bawah: sisi menghadap keluar setelah dibalik.
+        // Bidang benda yang didorong ke dalam (ceruk/lubang): urutan asli sudah menghadap ke rongga.
+        if (d < 0 && !attached) q = q.reverse();
         // sisi baru mewarisi material bidang tetangga
-        const e0 = this.findEdge(a, b);
-        const nb = e0 ? this.facesOfEdge(e0.id).find((g) => g.id !== fid) : null;
+        const nb = nbOf.get(a + ':' + b);
+        const nbLive = nb && this.faces.get(nb.id);
+        if (inward && nbLive && this.isParallel(this.faceNormal(nbLive), off)) {
+          // tetangga sebidang dengan sisi baru (lubang di tepi/pojok): bidang tetangga dipotong, bukan ditumpuk
+          const pts = q.map((v) => this.pos(v).clone());
+          this.addLoopSplit(q);
+          this.deleteFacesInside(pts, this.faceNormal(nbLive), new Set([fid]));
+          continue;
+        }
         const sid = this.addFace(q);
         if (sid && nb && nb.mat) this.faces.get(sid).mat = nb.mat;
         if (sid) sides.push({ sid, a, b });
       }
     }
-    let cap = { loop: F.loop.map(moved), holes: F.holes.map((h) => h.map(moved)) };
-    if (!attached && d < 0) cap = { loop: [...cap.loop].reverse(), holes: cap.holes.map((h) => [...h].reverse()) };
     this.faces.delete(fid);
-    const capId = this.addFace(cap.loop, cap.holes);
-    if (capId && F.mat) this.faces.get(capId).mat = F.mat;
-    if (!attached) {
-      // bidang awal tetap sebagai alas
-      const base = d > 0 ? { loop: [...F.loop].reverse(), holes: F.holes.map((h) => [...h].reverse()) } : F;
+    let capId = null;
+    if (!through) {
+      let cap = { loop: F.loop.map(moved), holes: F.holes.map((h) => h.map(moved)) };
+      if (!attached && d < 0) cap = { loop: [...cap.loop].reverse(), holes: cap.holes.map((h) => [...h].reverse()) };
+      capId = this.addFace(cap.loop, cap.holes);
+      if (capId && F.mat) this.faces.get(capId).mat = F.mat;
+    }
+    if (!attached || opts.keep) {
+      // bidang awal tetap ada (alas benda baru, atau Ctrl = ekstrusi baru tanpa menghapus bidang asal)
+      const base = !attached && d > 0 ? { loop: [...F.loop].reverse(), holes: F.holes.map((h) => [...h].reverse()) } : F;
       this.faces.set(F.id, { id: F.id, loop: base.loop, holes: base.holes, mat: F.mat || null });
     }
     // rapikan: gabungkan bidang sisi dengan tetangga yang sebidang
-    if (attached) {
+    if (attached && !opts.keep) {
       const touched = new Set();
       for (const s of sides) {
         const e = this.findEdge(s.a, s.b);
@@ -632,7 +674,185 @@ export class Model {
       }
       for (const v of touched) this.healVertex(v);
     }
-    return capId;
+    if (attached && d < 0 && !opts.keep) {
+      const cands = [...loops.flatMap(loopEdges)];
+      for (const g of this._gone) for (const l of faceLoops(g)) cands.push(...loopEdges(l));
+      this.dropBareEdges(cands);
+    }
+    this._gone = null;
+    return capId || (through ? -1 : null);
+  }
+
+  // apakah bidang dengan normal nf memuat arah dir (dir sejajar bidang)
+  isParallel(nf, dir) {
+    return Math.abs(nf.dot(dir.clone().normalize())) < 1e-6;
+  }
+
+  // hapus bidang yang sebidang dengan poligon pts dan berada di dalamnya
+  deleteFacesInside(pts, n, keep = new Set()) {
+    const nn = n.clone().normalize();
+    const p0 = pts[0];
+    const u = pts.find((p) => p.distanceTo(p0) > 1e-9).clone().sub(p0);
+    u.sub(nn.clone().multiplyScalar(u.dot(nn))).normalize();
+    const basis = { n: nn, u, v: new Vector3().crossVectors(nn, u).normalize(), p0 };
+    const poly = pts.map((p) => this.to2D(basis, p));
+    const dPlane = nn.dot(p0);
+    for (const g of [...this.faces.values()]) {
+      if (keep.has(g.id)) continue;
+      const ng = this.faceNormal(g);
+      if (Math.abs(Math.abs(ng.dot(nn)) - 1) > 1e-6 || Math.abs(nn.dot(this.pos(g.loop[0])) - dPlane) > 1e-4) continue;
+      const t = this.triangulate(g)[0];
+      if (!t) continue;
+      const c = t[0].clone().add(t[1]).add(t[2]).divideScalar(3);
+      if (pointInPoly(this.to2D(basis, c), poly)) {
+        this.faces.delete(g.id);
+        if (this._gone) this._gone.push(g);
+      }
+    }
+  }
+
+  // hapus garis tanpa bidang di antara garis-garis kandidat (sisa potongan push/pull)
+  dropBareEdges(cands) {
+    for (const [a, b] of cands) {
+      const e = this.findEdge(a, b);
+      if (e && !this.facesOfEdge(e.id).length) {
+        this.edges.delete(e.id);
+        this.edgeIndex.delete(edgeKey(a, b));
+      }
+    }
+    this.removeOrphanVerts();
+  }
+
+  // bidang seberang (sejajar, menghadap berlawanan) yang tepat disentuh bila bidang F didorong sejauh off
+  throughTarget(F, n, off) {
+    const pts = F.loop.map((v) => this.pos(v).clone().add(off));
+    const c = pts.reduce((s, p) => s.add(p), new Vector3()).divideScalar(pts.length);
+    const dPlane = n.dot(pts[0]);
+    const onPlane = (g) => {
+      const ng = this.faceNormal(g);
+      if (Math.abs(Math.abs(ng.dot(n)) - 1) > 1e-6) return false;
+      return Math.abs(n.dot(this.pos(g.loop[0])) - dPlane) < 1e-4;
+    };
+    const hit = [...this.faces.values()].find((g) => g.id !== F.id && onPlane(g) && this.faceNormal(g).dot(n) < 0 && (this.pointInFace(g, c) || pts.some((p) => this.pointInFace(g, p))));
+    if (!hit) return null;
+    const b = this.faceBasis(F);
+    return { face: hit, plane: onPlane, basis: { n, u: b.u, v: b.v, p0: pts[0] } };
+  }
+
+  loop2D(pts, basis) {
+    return pts.map((p) => this.to2D(basis, p));
+  }
+
+  // titik p jadi id titik: pakai titik yang ada, pecah garis bila p di tengahnya, atau titik baru
+  resolvePoint(p) {
+    const ex = this.findVertex(p);
+    if (ex) return ex.id;
+    for (const e of this.edges.values()) {
+      const a = this.pos(e.a);
+      const b = this.pos(e.b);
+      const ab = b.clone().sub(a);
+      const l2 = ab.lengthSq();
+      if (l2 < 1e-12) continue;
+      const t = p.clone().sub(a).dot(ab) / l2;
+      if (t > 1e-6 && t < 1 - 1e-6 && a.clone().addScaledVector(ab, t).distanceTo(p) < 1e-4) return this.splitEdge(e.id, p);
+    }
+    return this.addVertex(p);
+  }
+
+  // Intersect Faces: garis potong antara bidang-bidang yang saling menembus ditambahkan ke model,
+  // sehingga bidang terbelah dan potongannya bisa di-push/pull atau dihapus.
+  // idsA vs idsB (bila idsB kosong: idsA vs semua bidang). Hasil: jumlah garis baru.
+  intersectFaces(idsA, idsB = null) {
+    const A = idsA.map((id) => this.faces.get(id)).filter(Boolean);
+    const B = (idsB || [...this.faces.keys()]).map((id) => this.faces.get(id)).filter(Boolean);
+    const segs = [];
+    const seen = new Set();
+    for (const f of A) {
+      for (const g of B) {
+        if (f.id === g.id) continue;
+        const key = f.id < g.id ? f.id + ':' + g.id : g.id + ':' + f.id;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const s = this.faceFaceSegments(f, g);
+        segs.push(...s);
+      }
+    }
+    const before = this.edges.size;
+    for (const [p, q] of segs) {
+      const a = this.resolvePoint(p);
+      const b = this.resolvePoint(q);
+      if (a !== b) this.addEdgeSplit(a, b);
+    }
+    return this.edges.size - before;
+  }
+
+  faceFaceSegments(f, g) {
+    const nf = this.faceNormal(f);
+    const ng = this.faceNormal(g);
+    const dir = new Vector3().crossVectors(nf, ng);
+    if (dir.lengthSq() < 1e-10) return [];
+    dir.normalize();
+    const df = nf.dot(this.pos(f.loop[0]));
+    const dg = ng.dot(this.pos(g.loop[0]));
+    const k = nf.dot(ng);
+    const den = 1 - k * k;
+    const p0 = nf.clone().multiplyScalar((df - dg * k) / den).add(ng.clone().multiplyScalar((dg - df * k) / den));
+    const If = this.lineIntervals(f, p0, dir);
+    const Ig = this.lineIntervals(g, p0, dir);
+    const out = [];
+    for (const [a0, a1] of If) {
+      for (const [b0, b1] of Ig) {
+        const t0 = Math.max(a0, b0);
+        const t1 = Math.min(a1, b1);
+        if (t1 - t0 > 1e-6) out.push([p0.clone().addScaledVector(dir, t0), p0.clone().addScaledVector(dir, t1)]);
+      }
+    }
+    return out;
+  }
+
+  // bagian garis p0 + t*dir (di bidang f) yang berada di dalam bidang f: [[t0, t1], ...]
+  lineIntervals(f, p0, dir) {
+    const ts = [];
+    for (const l of faceLoops(f)) {
+      for (let i = 0; i < l.length; i++) {
+        const a = this.pos(l[i]);
+        const b = this.pos(l[(i + 1) % l.length]);
+        const q = segSegClosest(p0.clone().addScaledVector(dir, -1e5), p0.clone().addScaledVector(dir, 1e5), a, b);
+        if (q && q.dist < 1e-5) ts.push(q.p.clone().sub(p0).dot(dir));
+        else if (!q) {
+          // ruas sejajar garis: bila segaris, kedua ujungnya ikut
+          const off = a.clone().sub(p0);
+          if (off.clone().sub(dir.clone().multiplyScalar(off.dot(dir))).length() < 1e-5) ts.push(off.dot(dir), b.clone().sub(p0).dot(dir));
+        }
+      }
+    }
+    ts.sort((x, y) => x - y);
+    const u = ts.filter((t, i) => i === 0 || t - ts[i - 1] > 1e-7);
+    const out = [];
+    for (let i = 0; i < u.length - 1; i++) {
+      const m = p0.clone().addScaledVector(dir, (u[i] + u[i + 1]) / 2);
+      if (this.pointInFace(f, m) || this.pointOnBoundary(f, m)) out.push([u[i], u[i + 1]]);
+    }
+    // gabungkan interval yang bersambung
+    const merged = [];
+    for (const iv of out) {
+      if (merged.length && Math.abs(merged[merged.length - 1][1] - iv[0]) < 1e-7) merged[merged.length - 1][1] = iv[1];
+      else merged.push([...iv]);
+    }
+    return merged;
+  }
+
+  pointOnBoundary(f, p) {
+    for (const l of faceLoops(f)) {
+      for (let i = 0; i < l.length; i++) {
+        const a = this.pos(l[i]);
+        const b = this.pos(l[(i + 1) % l.length]);
+        const ab = b.clone().sub(a);
+        const t = Math.min(1, Math.max(0, p.clone().sub(a).dot(ab) / ab.lengthSq()));
+        if (a.clone().addScaledVector(ab, t).distanceTo(p) < 1e-5) return true;
+      }
+    }
+    return false;
   }
 
   // Hapus garis seperti penghapus SketchUp: garis di antara dua bidang sebidang menyatukan keduanya,
@@ -712,6 +932,11 @@ export class Model {
       if (loopHasEdge(B.loop, A.loop[i], A.loop[(i + 1) % A.loop.length])) shared++;
     }
     if (shared !== 1) return false;
+    // ikuti arah A sendiri agar sisi depan bidang gabungan tidak terbalik
+    {
+      const ia = A.loop.indexOf(u);
+      if (A.loop[(ia + 1) % A.loop.length] !== v) [u, v] = [v, u];
+    }
     let la = rotateToEdge(A.loop, u, v); // [v, ..., u] di mana A berjalan u->v
     if (!la) return false;
     let lb = B.loop;

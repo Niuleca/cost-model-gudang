@@ -75,6 +75,8 @@ class App {
     this.renderEngine = new RenderEngine(this);
     this.studio = new Studio(this, this.renderEngine);
     setUnit((localStorage.getItem('esa.satuan') || localStorage.getItem('rancang.satuan')) || 'm');
+    this.viewer.balikOrbit = localStorage.getItem('esa.balikOrbit') === '1';
+    this.viewer.setBackdrop(localStorage.getItem('esa.latar') || 'langit-putih');
     this.buildUI();
     this.bindEvents();
     this.setTool('select');
@@ -130,7 +132,7 @@ class App {
       (this.parallelBtn = this.iconButton('parallel', 'Proyeksi paralel / perspektif (V)', () => this.setParallel(!this.viewer.parallel)))
     );
     const sc = [
-      ['Spasi', 'Pilih'], ['L', 'Garis'], ['R', 'Persegi'], ['P', 'Push/Pull'], ['M', 'Pindah'], ['Ctrl', 'Salin (saat pindah)'],
+      ['Spasi', 'Pilih'], ['L', 'Garis'], ['R', 'Persegi'], ['P', 'Push/Pull'], ['Ctrl / Alt (Push/Pull)', 'Bidang asal tetap / Stretch'], ['Klik 2x (Push/Pull)', 'Ulangi jarak'], ['M', 'Pindah'], ['Ctrl', 'Salin (saat pindah)'],
       ['E', 'Hapus'], ['T', 'Meteran'], ['D', 'Ukuran (dimensi)'], ['B', 'Cat (Alt = ambil)'], ['O / H / Z', 'Orbit / Geser / Zoom'], ['Tengah / kanan + seret', 'Orbit (di titik kursor)'],
       ['Shift + tengah/kanan', 'Geser'], ['Roda', 'Zoom'], ['Shift+Z', 'Zoom semua'], ['V', 'Paralel / perspektif'], ['Shift+T', 'Denah'], ['→ ← ↑', 'Kunci sumbu X/Y/Z'],
       ['Shift', 'Kunci arah'], ['Ketik + Enter', 'Ukuran tepat'], ['x5', 'Larik 5 salinan'], ['Del', 'Hapus pilihan'], ['Esc', 'Batal'], ['Esc 2x', 'Kembali ke Pilih'], ['Ctrl+G', 'Grup (juga rak)'],
@@ -197,6 +199,10 @@ class App {
         '-',
         { label: 'Hapus Semua Garis Bantu', action: () => this.clearGuides(), enabled: () => this.model.guides.size > 0 },
         '-',
+        { label: 'Potong Bidang (Intersect Faces)', items: [
+          { label: 'Dengan model', action: () => this.intersectSelection(false) },
+          { label: 'Dengan pilihan', action: () => this.intersectSelection(true), enabled: () => this.sel.faces.size > 1 },
+        ] },
         { label: 'Balik Bidang', action: () => this.reverseSelectedFaces(), enabled: () => this.sel.faces.size > 0 },
         { label: 'Haluskan Garis', action: () => this.softenSelected(true), enabled: () => this.sel.edges.size > 0 },
         { label: 'Tegaskan Garis', action: () => this.softenSelected(false), enabled: () => this.sel.edges.size > 0 },
@@ -206,6 +212,10 @@ class App {
         { label: 'Sumbu', action: () => this.toggleGrid('axes'), checked: () => this.viewer.grid.children[2].visible },
         { label: 'Garis bantu', action: () => this.toggleGuides(), checked: () => this.viewer.guidesVisible },
         { label: 'Garis halus (tersembunyi)', action: () => this.toggleSoft(), checked: () => this.viewer.showSoft },
+        { label: 'Latar', items: [
+          ...[['langit-putih', 'Langit + lantai putih'], ['langit-hitam', 'Langit + lantai hitam'], ['putih', 'Putih polos'], ['hitam', 'Hitam polos'], ['krem', 'Krem (lama)']].map(([id, label]) => ({ label, action: () => this.setBackdrop(id), checked: () => this.viewer.latar === id })),
+        ] },
+        { label: 'Balik arah orbit atas/bawah', action: () => this.toggleOrbitFlip(), checked: () => !!this.viewer.balikOrbit },
         { label: 'Panel kanan', action: () => this.togglePanel(), checked: () => !document.body.classList.contains('no-panel') },
         '-',
         { label: 'Gaya Bidang', items: [
@@ -300,9 +310,21 @@ class App {
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => alert('Esa 0.7.3\nPemodelan 3D offline untuk layout gudang.') },
+        { label: 'Tentang Esa', action: () => alert('Esa 0.7.4\nPemodelan 3D offline untuk layout gudang.') },
       ] },
     ];
+  }
+
+  setBackdrop(id) {
+    this.viewer.setBackdrop(id);
+    try { localStorage.setItem('esa.latar', id); } catch {}
+    this.refresh();
+  }
+
+  toggleOrbitFlip() {
+    this.viewer.balikOrbit = !this.viewer.balikOrbit;
+    try { localStorage.setItem('esa.balikOrbit', this.viewer.balikOrbit ? '1' : ''); } catch {}
+    this.flash(this.viewer.balikOrbit ? 'Arah orbit atas/bawah dibalik' : 'Arah orbit atas/bawah normal');
   }
 
   // ---------- grup & komponen ----------
@@ -730,6 +752,24 @@ class App {
     this.flash(`${unused.length} komponen tak terpakai dibersihkan`);
   }
 
+  // Potong Bidang (Intersect Faces): buat garis di tempat bidang saling menembus,
+  // sehingga potongan bidangnya bisa dipilih / di-Push/Pull sendiri-sendiri
+  intersectSelection(denganPilihan) {
+    const fs = [...this.sel.faces];
+    if (denganPilihan && fs.length < 2) return this.flash('Pilih minimal 2 bidang untuk "Dengan pilihan"');
+    const before = this.model.snapshot();
+    const A = fs.length ? fs : [...this.model.faces.keys()];
+    const n = this.model.intersectFaces(A, denganPilihan ? fs : null);
+    if (!n) {
+      this.flash('Tidak ada perpotongan bidang');
+      return;
+    }
+    if (this.ctx) this.viewer.forgetDef(this.root.defs.get(this.ctx.defId)?.model);
+    this.clearSelection(false);
+    this.commit(before);
+    this.flash(`Potong Bidang: ${n} garis potong baru — potongannya sekarang bisa di-Push/Pull`);
+  }
+
   reverseSelectedFaces() {
     const n = this.sel.faces.size;
     if (!n) return this.flash('Pilih bidang dulu');
@@ -895,6 +935,12 @@ class App {
       if (items.length) items.push('-');
       items.push({ label: one.locked ? 'Buka kunci' : 'Kunci', action: () => this.setLocked(!one.locked) });
       items.push({ label: 'Sembunyikan', action: () => this.setHidden(true) });
+    }
+    if (sel.faces.size) {
+      if (items.length) items.push('-');
+      items.push({ label: 'Potong Bidang: dengan model', action: () => this.intersectSelection(false) });
+      if (sel.faces.size > 1) items.push({ label: 'Potong Bidang: dengan pilihan', action: () => this.intersectSelection(true) });
+      items.push({ label: 'Balik Bidang', action: () => this.reverseSelectedFaces() });
     }
     if (sel.labels.size === 1) items.push({ label: 'Ubah teks…', action: () => this.editLabel([...sel.labels][0]) });
     if (hasGeo || nInst) {
@@ -1906,6 +1952,9 @@ class App {
       return;
     }
     if (document.querySelector('.modal-backdrop') || (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return;
+    if (k === 'Alt') e.preventDefault();
+    // tombol yang ditahan tidak mengulang toggle (Ctrl salin / Alt stretch)
+    if (e.repeat && (k === 'Control' || k === 'Alt')) return;
     if (k === 'Tab') e.preventDefault();
     hideContextMenu();
     if (e.ctrlKey || e.metaKey) {

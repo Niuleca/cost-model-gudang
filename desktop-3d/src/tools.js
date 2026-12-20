@@ -407,8 +407,10 @@ export class RectTool extends Tool {
 // ---------------- Push/Pull ----------------
 export class PushPullTool extends Tool {
   name = 'pushpull';
-  hint = 'Klik bidang lalu gerakkan mouse untuk menarik/mendorong. Ketik jarak + Enter. Klik 2x = ulangi jarak terakhir.';
+  hint = 'Klik bidang lalu gerakkan, klik lagi. Ketik jarak + Enter. Klik 2x = ulangi jarak terakhir. Ctrl = bidang asal tetap, Alt = stretch.';
   vcbLabel = 'Jarak';
+  keep = false;
+  stretch = false;
   reset() {
     super.reset();
     this.active = false;
@@ -417,6 +419,30 @@ export class PushPullTool extends Tool {
       this.app.hoverFace = null;
       this.app.refresh();
     }
+  }
+  activate() {
+    this.keep = false;
+    this.stretch = false;
+    super.activate();
+  }
+  opts() {
+    return { keep: this.keep, stretch: this.stretch };
+  }
+  onKey(e, down) {
+    if (down && (e.key === 'Control' || e.key === 'Alt')) {
+      if (e.key === 'Control') {
+        this.keep = !this.keep;
+        if (this.keep) this.stretch = false;
+        this.app.flash(this.keep ? 'Ctrl: ekstrusi baru, bidang asal tetap ada' : 'Push/Pull biasa');
+      } else {
+        this.stretch = !this.stretch;
+        if (this.stretch) this.keep = false;
+        this.app.flash(this.stretch ? 'Alt: mode Stretch (bidang sekitar ikut melar)' : 'Push/Pull biasa');
+      }
+      if (this.active) this.apply(this.d);
+      return true;
+    }
+    return super.onKey(e, down);
   }
   onMove(e) {
     if (!this.active) {
@@ -430,12 +456,21 @@ export class PushPullTool extends Tool {
     }
     const ray = this.viewer.ray(e.x, e.y);
     let d = closestOnLineToRay(this.p0, this.n, ray).t;
-    this.model.restore(this.before);
-    const v = this.viewer.pickVertex(this.model, e.x, e.y, 10, this.ownVerts);
     let inf = null;
+    const v = this.viewer.pickVertex(this.model, e.x, e.y, 10, this.ownVerts) || this.viewer.pickInstanceVertex(e.x, e.y, 10);
     if (v) {
       d = v.point.clone().sub(this.p0).dot(this.n);
       inf = { point: v.point, type: 'endpoint', label: 'Setinggi titik ujung' };
+    } else {
+      // setinggi bidang lain yang sejajar (mis. sisi seberang untuk membuat lubang tembus)
+      const hit = this.viewer.pickFace(e.x, e.y);
+      if (hit && this.oldFaces.has(hit.faceId) && hit.faceId !== this.fid) {
+        const f = this.model.faces.get(hit.faceId);
+        if (f && Math.abs(Math.abs(this.model.faceNormal(f).dot(this.n)) - 1) < 1e-6) {
+          d = hit.point.clone().sub(this.p0).dot(this.n);
+          inf = { point: hit.point, type: 'face', label: 'Setinggi bidang ini' };
+        }
+      }
     }
     this.apply(d);
     this.app.showInference(inf);
@@ -443,8 +478,10 @@ export class PushPullTool extends Tool {
   apply(d) {
     this.d = d;
     this.model.restore(this.before);
-    this.model.pushPull(this.fid, d);
+    this.model.pushPull(this.fid, d, this.opts());
+    const mode = this.keep ? ' (Ctrl: bidang asal tetap)' : this.stretch ? ' (Alt: stretch)' : '';
     this.app.setVCB('Jarak', formatLength(d));
+    this.app.setHint('Gerakkan lalu klik, atau ketik jarak + Enter. Esc = batal.' + mode);
     this.app.refresh();
   }
   onDown(e) {
@@ -456,10 +493,19 @@ export class PushPullTool extends Tool {
       this.p0 = hit.point;
       this.n = this.model.faceNormal(hit.faceId);
       this.before = this.model.snapshot();
+      this.oldFaces = new Set(this.model.faces.keys());
       this.ownVerts = this.model.verticesOf([hit.faceId], []);
       this.active = true;
+      this.downAt = performance.now();
       this.app.hoverFace = null;
-      this.app.setHint('Gerakkan mouse lalu klik, atau ketik jarak lalu Enter. Esc = batal.');
+      this.app.setHint('Gerakkan mouse lalu klik, atau ketik jarak lalu Enter. Ctrl = bidang asal tetap, Alt = stretch, Esc = batal.');
+      return;
+    }
+    // klik kedua yang sangat cepat = bagian dari klik ganda (ulangi jarak), bukan selesai
+    if (performance.now() - this.downAt < 350 && this.lastDistance) {
+      this.model.restore(this.before);
+      this.reset();
+      this.app.refresh();
       return;
     }
     this.finish();
@@ -472,18 +518,26 @@ export class PushPullTool extends Tool {
       return;
     }
     this.app.commit(this.before);
-    this.last = { before: this.before, fid: this.fid, d: this.d };
+    this.last = { before: this.before, fid: this.fid, d: this.d, opts: this.opts() };
     this.lastDistance = this.d;
     this.reset();
     this.app.setHint(this.hint);
   }
+  // klik 2x pada bidang = tarik sejauh jarak terakhir
   onDblClick(e) {
-    if (this.active || !this.lastDistance) return;
+    if (!this.lastDistance) return;
+    if (this.active) {
+      // klik pertama dari klik ganda sudah memulai; batalkan dulu
+      this.model.restore(this.before);
+      this.reset();
+    }
     const hit = this.viewer.pickFace(e.x, e.y);
     if (!hit) return;
     const before = this.model.snapshot();
-    this.model.pushPull(hit.faceId, this.lastDistance);
+    this.model.pushPull(hit.faceId, this.lastDistance, this.opts());
     this.app.commit(before);
+    this.last = null;
+    this.app.flash('Push/Pull diulang: ' + formatLength(this.lastDistance));
     this.app.refresh();
   }
   cancel() {
@@ -498,10 +552,13 @@ export class PushPullTool extends Tool {
       this.apply((this.d < 0 ? -1 : 1) * v);
       this.finish();
     } else if (this.last) {
+      // ubah jarak push/pull yang baru saja selesai
       this.app.undoStack.pop();
       this.model.restore(this.last.before);
       this.before = this.last.before;
       this.fid = this.last.fid;
+      this.keep = this.last.opts.keep;
+      this.stretch = this.last.opts.stretch;
       this.apply((this.last.d < 0 ? -1 : 1) * v);
       this.finish();
     }

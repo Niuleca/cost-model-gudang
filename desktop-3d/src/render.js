@@ -261,6 +261,7 @@ export class RenderEngine {
       }
     };
     hide(v.grid);
+    hide(v.bgDome);
     hide(v.overlay);
     hide(v.guideGroup);
     for (const c of scene.children) if (c.isLight) hide(c);

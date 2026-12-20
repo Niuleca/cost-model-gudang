@@ -28,7 +28,7 @@ npm run dist:win   # membuat release/Esa-win32-x64 (Esa.exe, dengan ikon Esa)
 | Spasi | Pilih | Klik, Shift untuk tambah/kurangi, klik 2x = bidang + garisnya, 3x = semua yang terhubung, seret = kotak pilih (kiri→kanan: harus di dalam, kanan→kiri: tersentuh) |
 | L | Garis | Klik titik demi titik. Garis yang menutup akan membentuk bidang, garis di atas bidang akan membelah bidang |
 | R | Persegi panjang | Di lantai atau di permukaan bidang mana pun. Ketik `12;8` lalu Enter |
-| P | Tarik/Dorong | Klik bidang, gerakkan, klik. Ketik jarak lalu Enter. Klik 2x = ulangi jarak terakhir |
+| P | Tarik/Dorong | Klik bidang, gerakkan, klik. Ketik jarak lalu Enter. Klik 2x = ulangi jarak terakhir. Ctrl = bidang asal tetap, Alt = stretch (lihat bagian Push/Pull) |
 | M | Pindah/Salin | Ctrl = salin. Setelah menyalin, ketik `x5` (larik 5 buah) atau `/5` (bagi rata) |
 | E | Hapus | Klik atau seret melewati garis |
 | A | Busur 2 titik | Klik awal, akhir, lalu tarik lengkungannya. Ketik `16s` untuk jumlah segmen |
@@ -42,7 +42,7 @@ npm run dist:win   # membuat release/Esa-win32-x64 (Esa.exe, dengan ikon Esa)
 | — | Zoom jendela | Seret kotak area yang ingin diperbesar |
 | D | Ukuran (dimensi) | Klik titik awal, titik akhir, lalu geser untuk menaruh garis ukur dan klik. Klik di tengah garis = langsung ukur garis itu. Ukuran ikut berubah bila titiknya dipindah |
 | B | Cat | Warnai bidang. Ctrl = semua yang terhubung, Shift = semua bermaterial sama, Alt = ambil material |
-| O / H / Z | Orbit / Geser / Zoom | Orbit berporos di titik bawah kursor. Tombol tengah **atau klik kanan + seret** = orbit, tambah Shift = geser, roda = zoom ke arah kursor. Klik kanan tanpa seret = menu |
+| O / H / Z | Orbit / Geser / Zoom | Orbit berporos di titik bawah kursor; seret ke atas = model ikut naik (bisa dibalik: Tampilan › Balik arah orbit). Tombol tengah **atau klik kanan + seret** = orbit, tambah Shift = geser, roda = zoom ke arah kursor. Klik kanan tanpa seret = menu |
 | V | Paralel / perspektif | Proyeksi paralel: garis sejajar tetap sejajar, skala sama di seluruh layar |
 | Shift+T | Denah | Pandangan atas + proyeksi paralel, untuk layout gudang |
 
@@ -89,6 +89,31 @@ Panel Ringkasan Model menampilkan **jumlah rak** dan **total posisi palet**.
 
 **Berkas:** format `.esa` (menyimpan material, ukuran, kamera, proyeksi, dan satuan) dan ekspor `.obj`.
 Berkas lama `.rancang` tetap bisa dibuka.
+
+## Push/Pull (0.7.4)
+
+1. **Bidang 2D jadi 3D:** klik bidang, gerakkan, klik lagi.
+2. **Tambah tinggi/tebal:** Push/Pull lagi pada atap atau sisi; sisi yang sebidang otomatis menyatu.
+3. **Dinding dari denah:** gambar denah, Offset (F) ke dalam selebar tebal dinding, lalu tarik cincinnya ke atas.
+4. **Lubang:** gambar bentuk di permukaan, dorong ke dalam. Didorong sampai sisi seberang (snap ke
+   titik/bidang belakang, tulisan *Setinggi bidang ini*) = **lubang tembus**; kurang dari itu = ceruk.
+5. **Rak, meja, struktur:** tarik daun meja, lalu kaki-kaki (gambar persegi di bawah daun, tarik ke bawah), dst.
+6. **Ukuran presisi:** ketik jarak + Enter kapan saja. Sesudah selesai, ketik lagi untuk mengubah jarak terakhir.
+7. **Klik 2x** pada bidang = ulangi jarak Push/Pull terakhir.
+8. **Ctrl** (tekan sekali saat memakai alat) = ekstrusi baru, bidang asal tetap ada (mis. untuk lantai bertingkat).
+9. **Alt** = mode Stretch: bidang digeser, bidang di sekitarnya ikut melar (tidak ada bidang samping baru).
+10. **Setelah Potong Bidang:** Edit › *Potong Bidang (Intersect Faces)* › Dengan model / Dengan pilihan
+    (juga di klik kanan saat bidang dipilih) membuat garis di tempat bidang saling menembus. Potongannya
+    menjadi bidang tersendiri yang bisa di-Push/Pull.
+
+Catatan: Potong Bidang bekerja pada geometri di konteks yang sedang dibuka (di luar grup, atau di dalam
+grup yang sedang diedit).
+
+## Latar & orbit (0.7.4)
+
+Tampilan › **Latar**: *Langit + lantai putih* (bawaan), *Langit + lantai hitam*, *Putih polos*, *Hitam polos*,
+*Krem (lama)*. Pilihan tersimpan otomatis. Orbit: seret ke atas = model ikut naik seperti diputar dengan
+tangan; bila terasa terbalik, centang Tampilan › *Balik arah orbit atas/bawah*.
 
 ## Menggambar seperti biasa (0.7.3)
 

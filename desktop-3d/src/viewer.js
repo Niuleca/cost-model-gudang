@@ -31,6 +31,7 @@ export class Viewer {
     this.canvas = this.renderer.domElement;
 
     this.scene = new THREE.Scene();
+    this.buildBackdrop();
     // persp = kamera utama (posisi & arah). ortho mengikuti persp untuk proyeksi paralel.
     this.persp = new THREE.PerspectiveCamera(35, 1, 0.05, 5000);
     this.ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2 * ORTHO_BACK);
@@ -107,6 +108,64 @@ export class Viewer {
     this.resize();
   }
 
+  // latar: kubah langit di atas cakrawala, lantai putih/hitam di bawahnya (mengikuti arah pandang kamera)
+  buildBackdrop() {
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        zenith: { value: new THREE.Color(0x6fa3d8) },
+        horizon: { value: new THREE.Color(0xdbe8f3) },
+        ground: { value: new THREE.Color(0xf4f4f2) },
+      },
+      vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform vec3 zenith; uniform vec3 horizon; uniform vec3 ground; varying vec3 vDir;
+        void main() {
+          float h = normalize(vDir).z;
+          vec3 sky = mix(horizon, zenith, pow(clamp(h, 0.0, 1.0), 0.55));
+          vec3 c = h >= 0.0 ? sky : mix(ground, horizon, clamp(1.0 + h * 60.0, 0.0, 1.0) * 0.35);
+          gl_FragColor = vec4(c, 1.0);
+          #include <colorspace_fragment>
+        }`,
+      side: THREE.BackSide,
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.bgDome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat);
+    this.bgDome.renderOrder = -1000;
+    this.bgDome.frustumCulled = false;
+    this.bgDome.onBeforeRender = (_r, _s, cam) => {
+      this.bgDome.position.copy(cam.position);
+      this.bgDome.scale.setScalar(cam.isOrthographicCamera ? ORTHO_BACK * 1.5 : 1000);
+      this.bgDome.updateMatrixWorld();
+    };
+    this.scene.add(this.bgDome);
+    this.latar = 'langit-putih';
+  }
+
+  // jenis latar: 'langit-putih' | 'langit-hitam' | 'putih' | 'hitam' | 'krem'
+  setBackdrop(jenis) {
+    const L = {
+      'langit-putih': { langit: true, lantai: 0xf4f4f2, minor: 0xe1e1de, major: 0xc8c8c4, edge: 0x1f2a44 },
+      'langit-hitam': { langit: true, lantai: 0x16181c, minor: 0x2b2f36, major: 0x424852, edge: 0xc9d1db },
+      putih: { langit: false, lantai: 0xffffff, minor: 0xe6e6e6, major: 0xcccccc, edge: 0x1f2a44 },
+      hitam: { langit: false, lantai: 0x16181c, minor: 0x2b2f36, major: 0x424852, edge: 0xc9d1db },
+      krem: { langit: false, lantai: 0xeee8da, minor: 0xdcd4c2, major: 0xc9bfa8, edge: 0x1f2a44 },
+    };
+    const t = L[jenis] || L['langit-putih'];
+    this.latar = L[jenis] ? jenis : 'langit-putih';
+    this.bgDome.visible = t.langit;
+    this.bgDome.material.uniforms.ground.value.setHex(t.lantai);
+    this.renderer.setClearColor(t.lantai);
+    if (this.grid) {
+      this.grid.children[0].material.color.setHex(t.minor);
+      this.grid.children[1].material.color.setHex(t.major);
+    }
+    THEME.edge = t.edge;
+    THEME.preview = t.edge;
+    this.matEdge?.color.setHex(t.edge);
+    this.gelap = t.lantai < 0x808080;
+    this.render();
+  }
+
   buildGrid() {
     const g = new THREE.Group();
     const size = 100;
@@ -125,6 +184,8 @@ export class Viewer {
     };
     g.add(mk(minor, THEME.gridMinor));
     g.add(mk(major, THEME.gridMajor));
+    // sedikit di bawah lantai agar tidak berkedip/menembus garis tepi bawah benda
+    g.children[0].position.z = g.children[1].position.z = -0.004;
     const axis = (dir, from, color) => {
       const arr = [];
       for (let s = from; s < size; s += 5) arr.push(...dir.map((d) => d * s), ...dir.map((d) => d * (s + 5)));
@@ -622,7 +683,14 @@ export class Viewer {
     const h = this.height;
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(w, h, false);
+    // denah untuk Excel selalu berlatar terang
+    const domeVis = this.bgDome.visible;
+    const clear = this.renderer.getClearColor(new THREE.Color());
+    this.bgDome.visible = false;
+    this.renderer.setClearColor(0xffffff);
     this.renderer.render(this.scene, this.ortho);
+    this.bgDome.visible = domeVis;
+    this.renderer.setClearColor(clear);
     const out = document.createElement('canvas');
     out.width = this.canvas.width;
     out.height = this.canvas.height;
@@ -783,7 +851,8 @@ export class Viewer {
     if (right.lengthSq() > 1e-12 && dy) {
       right.normalize();
       // tidak boleh melewati titik tepat di atas/bawah: sudut dikecilkan sampai pas
-      let a = dy * 0.006;
+      // seret ke atas = pandangan ikut naik (kamera turun), seperti memutar benda dengan tangan
+      let a = -dy * 0.006 * (this.balikOrbit ? -1 : 1);
       for (let k = 0; k < 8; k++) {
         const p2 = dir.clone().applyAxisAngle(right, a).angleTo(Z);
         if (p2 > 0.02 && p2 < Math.PI - 0.02) break;
