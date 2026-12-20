@@ -78,3 +78,21 @@ test('impor OBJ: satuan cm → m, Y-up → Z-up, alas di nol', async () => {
   assert.ok(Math.abs(b.max.x - b.min.x - 1) < 1e-6);
   assert.ok(Math.abs((b.max.x + b.min.x) / 2) < 1e-6, 'pusat alas di nol');
 });
+
+test('kelompok (grup berisi komponen): tersimpan, salinan membentuk kelompok baru', () => {
+  const m = new Model();
+  const d = m.addDefinition('Rak', 'component', new Model(), { jenis: 'rak' });
+  const a = m.addInstance(d, new Array(16).fill(0).map((_, i) => (i % 5 === 0 ? 1 : 0)));
+  const b = m.addInstance(d, new Array(16).fill(0).map((_, i) => (i % 5 === 0 ? 1 : 0)));
+  m.instances.get(a).kel = 99;
+  m.instances.get(b).kel = 99;
+  assert.deepEqual(m.kelompok(99).sort(), [a, b].sort());
+  const m2 = new Model();
+  m2.fromJSON(JSON.parse(JSON.stringify(m.toJSON())));
+  assert.equal(m2.kelompok(99).length, 2);
+  const c = m.addInstance(d, m.instances.get(a).m);
+  const e = m.addInstance(d, m.instances.get(b).m);
+  m.copyKelompok([[a, c], [b, e]]);
+  const k = m.instances.get(c).kel;
+  assert.ok(k && k !== 99 && m.instances.get(e).kel === k);
+});

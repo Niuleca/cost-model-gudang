@@ -408,6 +408,7 @@ export class Viewer {
       }
       const mesh = new THREE.Mesh(dg.geo, mats);
       mesh.userData.instanceId = inst.id;
+      mesh.userData.matKeys = dg.keys;
       g.add(mesh);
       g.add(new THREE.LineSegments(dg.edgeGeo, faded ? this.matEdgeFaded : this.matEdge));
       if (!faded) {
@@ -435,7 +436,10 @@ export class Viewer {
     this.raycaster.setFromCamera(this.ndc(sx, sy), this.camera);
     const hits = this.raycaster.intersectObjects(this.instMeshes, false);
     if (!hits.length) return null;
-    return { instanceId: hits[0].object.userData.instanceId, point: hits[0].point.clone(), distance: hits[0].distance };
+    const h = hits[0];
+    const keys = h.object.userData.matKeys;
+    const matKey = keys && h.face ? keys[h.face.materialIndex] ?? '' : '';
+    return { instanceId: h.object.userData.instanceId, point: h.point.clone(), distance: h.distance, matKey };
   }
 
   pickInstanceVertex(sx, sy, px = 12, exclude = null) {
@@ -761,18 +765,43 @@ export class Viewer {
   }
 
   // ---------- kamera ----------
-  orbit(dx, dy) {
-    const offset = this.persp.position.clone().sub(this.target);
-    const rotZ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -dx * 0.006);
-    offset.applyQuaternion(rotZ);
-    const right = new THREE.Vector3().crossVectors(offset, new THREE.Vector3(0, 0, 1)).normalize();
-    const tilt = new THREE.Quaternion().setFromAxisAngle(right, -dy * 0.006);
-    const tilted = offset.clone().applyQuaternion(tilt);
-    const ang = tilted.angleTo(new THREE.Vector3(0, 0, 1));
-    if (ang > 0.01 && ang < Math.PI - 0.01) offset.copy(tilted);
-    this.persp.position.copy(this.target).add(offset);
+  // putar pandangan mengelilingi titik poros (titik di bawah kursor saat mulai menyeret); tanpa poros = target
+  orbit(dx, dy, pivot = null) {
+    const piv = pivot || this.target;
+    const Z = new THREE.Vector3(0, 0, 1);
+    const pos = this.persp.position.clone().sub(piv).applyAxisAngle(Z, -dx * 0.006);
+    const tgt = this.target.clone().sub(piv).applyAxisAngle(Z, -dx * 0.006);
+    const dir = tgt.clone().sub(pos);
+    const right = new THREE.Vector3().crossVectors(dir, Z);
+    if (right.lengthSq() > 1e-12 && dy) {
+      right.normalize();
+      // tidak boleh melewati titik tepat di atas/bawah: sudut dikecilkan sampai pas
+      let a = dy * 0.006;
+      for (let k = 0; k < 8; k++) {
+        const p2 = dir.clone().applyAxisAngle(right, a).angleTo(Z);
+        if (p2 > 0.02 && p2 < Math.PI - 0.02) break;
+        a = k === 7 ? 0 : a / 2;
+      }
+      pos.applyAxisAngle(right, a);
+      tgt.applyAxisAngle(right, a);
+    }
+    this.persp.position.copy(piv).add(pos);
+    this.target.copy(piv).add(tgt);
+    this.persp.up.set(0, 0, 1);
     this.persp.lookAt(this.target);
     this.render();
+  }
+
+  // titik poros orbit: benda di bawah kursor, lalu lantai, lalu target
+  orbitPivot(sx, sy) {
+    this.scene.updateMatrixWorld();
+    this.raycaster.setFromCamera(this.ndc(sx, sy), this.camera);
+    const hits = this.raycaster.intersectObjects([...this.faceMeshes.values(), ...this.instMeshes], false);
+    if (hits.length) return hits[0].point.clone();
+    const g = this.ray(sx, sy).intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3());
+    const d = this.persp.position.distanceTo(this.target);
+    if (g && g.distanceTo(this.persp.position) < Math.max(200, d * 4)) return g;
+    return this.target.clone();
   }
 
   pan(dx, dy) {

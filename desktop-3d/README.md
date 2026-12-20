@@ -42,7 +42,7 @@ npm run dist:win   # membuat release/Esa-win32-x64 (Esa.exe, dengan ikon Esa)
 | — | Zoom jendela | Seret kotak area yang ingin diperbesar |
 | D | Ukuran (dimensi) | Klik titik awal, titik akhir, lalu geser untuk menaruh garis ukur dan klik. Klik di tengah garis = langsung ukur garis itu. Ukuran ikut berubah bila titiknya dipindah |
 | B | Cat | Warnai bidang. Ctrl = semua yang terhubung, Shift = semua bermaterial sama, Alt = ambil material |
-| O / H / Z | Orbit / Geser / Zoom | Tombol tengah mouse = orbit, Shift + tengah = geser, roda = zoom ke arah kursor |
+| O / H / Z | Orbit / Geser / Zoom | Orbit berporos di titik bawah kursor. Tombol tengah **atau klik kanan + seret** = orbit, tambah Shift = geser, roda = zoom ke arah kursor. Klik kanan tanpa seret = menu |
 | V | Paralel / perspektif | Proyeksi paralel: garis sejajar tetap sejajar, skala sama di seluruh layar |
 | Shift+T | Denah | Pandangan atas + proyeksi paralel, untuk layout gudang |
 
@@ -89,6 +89,16 @@ Panel Ringkasan Model menampilkan **jumlah rak** dan **total posisi palet**.
 
 **Berkas:** format `.esa` (menyimpan material, ukuran, kamera, proyeksi, dan satuan) dan ekspor `.obj`.
 Berkas lama `.rancang` tetap bisa dibuka.
+
+## Grup berisi rak/komponen (0.7.1)
+
+Blok beberapa rak/komponen (boleh bersama garis & bidang), lalu klik kanan › **Buat Grup** atau Ctrl+G.
+Isinya tetap rak/komponen asli (jumlah rak & palet di Excel tetap benar), tetapi dipilih, dipindah, diputar, dan disalin bersama.
+Klik 2x = masuk grup untuk memilih satu objek (klik 2x lagi = edit objek itu); Esc atau klik di luar = keluar.
+**Pecah** pada grup ini hanya melepas grupnya. Klik kanan tidak lagi membatalkan pilihan yang sudah diblok.
+
+**Ember cat** pada rak, orang, atau model impor mengganti warna bagian yang diklik (mis. balok rak, muatan);
+semua salinan komponen itu ikut berubah. Bagian bawaan tanpa material diwarnai per salinan.
 
 ## Orang, lampu & impor (baru di 0.7)
 

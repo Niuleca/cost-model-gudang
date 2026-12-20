@@ -313,7 +313,7 @@ class TransformTool extends Tool {
       const hit = this.pickEntity(e);
       if (!hit || hit.type === 'dim') return false;
       if (hit.type === 'edge') sel.edges.add(hit.id);
-      else if (hit.type === 'instance') sel.instances.add(hit.id);
+      else if (hit.type === 'instance') this.app.kelOf(hit.id).forEach((id) => sel.instances.add(id));
       else if (hit.type === 'face') {
         const c = this.model.connected([hit.id], []);
         c.faces.forEach((id) => sel.faces.add(id));
@@ -342,10 +342,15 @@ class TransformTool extends Tool {
         const r = this.model.copyTransformed(this.ents.faces, this.ents.edges, M);
         r.faces.forEach((id) => sel.faces.add(id));
         r.edges.forEach((id) => sel.edges.add(id));
+        const pairs = [];
         for (const iid of this.ents.instances) {
           const src = this.model.instances.get(iid);
-          if (src) sel.instances.add(this.model.addInstance(src.defId, M.clone().multiply(new THREE.Matrix4().fromArray(src.m)), src.mat));
+          if (!src) continue;
+          const nid = this.model.addInstance(src.defId, M.clone().multiply(new THREE.Matrix4().fromArray(src.m)), src.mat);
+          pairs.push([iid, nid]);
+          sel.instances.add(nid);
         }
+        this.model.copyKelompok(pairs);
       }
     } else {
       const M = this.matrixAt(t);

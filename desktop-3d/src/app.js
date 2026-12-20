@@ -131,9 +131,9 @@ class App {
     );
     const sc = [
       ['Spasi', 'Pilih'], ['L', 'Garis'], ['R', 'Persegi'], ['P', 'Push/Pull'], ['M', 'Pindah'], ['Ctrl', 'Salin (saat pindah)'],
-      ['E', 'Hapus'], ['T', 'Meteran'], ['D', 'Ukuran (dimensi)'], ['B', 'Cat (Alt = ambil)'], ['O / H / Z', 'Orbit / Geser / Zoom'], ['Tengah mouse', 'Orbit'],
-      ['Shift+tengah', 'Geser'], ['Roda', 'Zoom'], ['Shift+Z', 'Zoom semua'], ['V', 'Paralel / perspektif'], ['Shift+T', 'Denah'], ['→ ← ↑', 'Kunci sumbu X/Y/Z'],
-      ['Shift', 'Kunci arah'], ['Ketik + Enter', 'Ukuran tepat'], ['x5', 'Larik 5 salinan'], ['Del', 'Hapus pilihan'], ['Esc', 'Batal'],
+      ['E', 'Hapus'], ['T', 'Meteran'], ['D', 'Ukuran (dimensi)'], ['B', 'Cat (Alt = ambil)'], ['O / H / Z', 'Orbit / Geser / Zoom'], ['Tengah / kanan + seret', 'Orbit (di titik kursor)'],
+      ['Shift + tengah/kanan', 'Geser'], ['Roda', 'Zoom'], ['Shift+Z', 'Zoom semua'], ['V', 'Paralel / perspektif'], ['Shift+T', 'Denah'], ['→ ← ↑', 'Kunci sumbu X/Y/Z'],
+      ['Shift', 'Kunci arah'], ['Ketik + Enter', 'Ukuran tepat'], ['x5', 'Larik 5 salinan'], ['Del', 'Hapus pilihan'], ['Esc', 'Batal'], ['Esc 2x', 'Kembali ke Pilih'], ['Ctrl+G', 'Grup (juga rak)'],
     ];
     document.getElementById('shortcuts').innerHTML = sc.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('');
     this.buildMaterialPanel();
@@ -300,7 +300,7 @@ class App {
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => alert('Esa 0.7\nPemodelan 3D offline untuk layout gudang.') },
+        { label: 'Tentang Esa', action: () => alert('Esa 0.7.1\nPemodelan 3D offline untuk layout gudang.') },
       ] },
     ];
   }
@@ -361,7 +361,8 @@ class App {
   async makeDefinition(type) {
     if (this.ctx) return this.flash('Grup/komponen di dalam komponen belum didukung. Keluar dulu (Esc).');
     const { faces, edges, instances } = this.sel;
-    if (instances.size) return this.flash('Pilihan berisi grup/komponen. Komponen di dalam komponen belum didukung — pilih geometri biasa saja.', 4000);
+    if (instances.size && type === 'group') return this.makeKelompok();
+    if (instances.size) return this.flash('Pilihan berisi rak/komponen. Untuk menyatukannya pakai Buat Grup (Ctrl+G).', 4000);
     if (!faces.size && !edges.size) return this.flash('Pilih geometri dulu, lalu buat grup/komponen');
     const count = [...this.root.defs.values()].filter((d) => d.type === type).length + 1;
     let name = `Grup ${count}`;
@@ -385,10 +386,78 @@ class App {
     this.flash(type === 'group' ? 'Grup dibuat' : `Komponen "${name}" dibuat`);
   }
 
+  // Grup dari pilihan yang berisi rak/komponen/grup: semuanya jadi satu kelompok.
+  // Garis & bidang biasa di dalam pilihan dijadikan grup dulu lalu ikut masuk kelompok.
+  makeKelompok() {
+    this.tool.cancel();
+    const root = this.root;
+    const before = root.snapshot();
+    const ids = [...this.sel.instances];
+    if (this.sel.faces.size || this.sel.edges.size) {
+      const n = [...root.defs.values()].filter((d) => d.type === 'group').length + 1;
+      const gid = root.makeDefinition([...this.sel.faces], [...this.sel.edges], [], 'group', `Grup ${n}`);
+      if (gid) ids.push(gid);
+    }
+    const kel = root.newId();
+    for (const id of ids) {
+      const i = root.instances.get(id);
+      if (i) i.kel = kel;
+    }
+    this.openKel = null;
+    this.clearSelection(false);
+    ids.forEach((id) => this.sel.instances.add(id));
+    this.commit(before);
+    this.flash(`Grup dibuat (${ids.length} objek). Klik satu = pilih semua; klik 2x = masuk grup untuk memilih satu objek.`, 4000);
+  }
+
+  // id semua anggota kelompok dari instance iid (atau [iid] bila tidak berkelompok / kelompok sedang dibuka)
+  kelOf(iid) {
+    const i = this.root.instances.get(iid);
+    if (!i || !i.kel || this.ctx || this.openKel === i.kel) return [iid];
+    return this.root.kelompok(i.kel);
+  }
+
+  // lengkapi pilihan: anggota kelompok selalu terpilih bersama
+  expandKelompok() {
+    if (this.ctx) return;
+    for (const id of [...this.sel.instances]) for (const k of this.kelOf(id)) this.sel.instances.add(k);
+  }
+
+  openKelompok(iid) {
+    const i = this.root.instances.get(iid);
+    if (!i || !i.kel) return false;
+    this.openKel = i.kel;
+    this.kelOpenedAt = performance.now();
+    this.clearSelection(false);
+    this.sel.instances.add(iid);
+    this.refresh();
+    this.flash('Di dalam grup: klik untuk memilih satu objek, klik 2x untuk mengeditnya. Esc atau klik di luar = keluar.', 4000);
+    return true;
+  }
+
+  closeKelompok() {
+    if (!this.openKel) return false;
+    const kel = this.openKel;
+    this.openKel = null;
+    this.clearSelection(false);
+    this.root.kelompok(kel).forEach((id) => this.sel.instances.add(id));
+    this.refresh();
+    return true;
+  }
+
   explodeSelection() {
     if (this.blockedByLock()) return;
     const ids = [...this.sel.instances];
     if (!ids.length) return this.flash('Pilih grup/komponen yang akan dipecah');
+    // grup berisi rak/komponen: lepas kelompoknya saja, isinya tetap utuh
+    const berkel = ids.filter((id) => this.root.instances.get(id)?.kel);
+    if (berkel.length) {
+      const before = this.root.snapshot();
+      for (const id of berkel) delete this.root.instances.get(id).kel;
+      this.openKel = null;
+      this.commit(before);
+      return this.flash(`Grup dipecah: ${berkel.length} objek kembali berdiri sendiri`);
+    }
     const before = this.root.snapshot();
     this.clearSelection(false);
     for (const id of ids) {
@@ -779,13 +848,16 @@ class App {
 
   // ---------- menu klik kanan ----------
   showContextMenu(p, clientX, clientY) {
-    const hit = this.tools.select.pickEntity(p);
     const sel = this.sel;
+    const nSel = sel.faces.size + sel.edges.size + sel.instances.size + sel.dims.size + sel.guides.size + sel.labels.size;
+    // pilihan yang sudah ada (mis. hasil blok) tetap dipakai; benda di bawah kursor hanya dipilih bila belum ada pilihan
+    const hit = nSel ? null : this.tools.select.pickEntity(p);
     if (hit) {
       const set = { dim: sel.dims, guide: sel.guides, label: sel.labels, instance: sel.instances, edge: sel.edges }[hit.type] || sel.faces;
       if (!set.has(hit.id)) {
         this.clearSelection(false);
         set.add(hit.id);
+        if (hit.type === 'instance') this.expandKelompok();
         this.refresh();
       }
     }
@@ -793,6 +865,13 @@ class App {
     const nInst = sel.instances.size;
     const one = nInst === 1 ? this.root.instances.get([...sel.instances][0]) : null;
     const items = [];
+    const kels = new Set([...sel.instances].map((id) => this.root.instances.get(id)?.kel || 0));
+    const satuKel = !this.ctx && nInst > 1 && kels.size === 1 && !kels.has(0) ? [...kels][0] : null;
+    if (satuKel) {
+      items.push({ label: 'Masuk grup (pilih satu objek)', action: () => this.openKelompok([...sel.instances][0]) });
+      items.push({ label: 'Pecah grup', action: () => this.explodeSelection() });
+      items.push('-');
+    }
     if (one) {
       const d = this.root.defs.get(one.defId);
       items.push({ label: `Edit ${d.type === 'group' ? 'grup' : 'komponen'}`, action: () => this.enterEdit(one.id) });
@@ -800,7 +879,7 @@ class App {
     if (nInst) {
       items.push({ label: 'Putar 90° ke kiri', action: () => this.rotateSelection(Math.PI / 2) });
       items.push({ label: 'Putar 90° ke kanan', action: () => this.rotateSelection(-Math.PI / 2) });
-      items.push({ label: 'Pecah (Explode)', action: () => this.explodeSelection() });
+      if (!satuKel) items.push({ label: 'Pecah (Explode)', action: () => this.explodeSelection() });
     }
     if (one && this.root.defs.get(one.defId).type === 'component') {
       items.push('-');
@@ -980,7 +1059,7 @@ class App {
       for (const id of sel.instances) {
         const i = this.root.instances.get(id);
         const d = this.root.defs.get(i.defId);
-        instances.push({ defId: i.defId, m: [...i.m], mat: i.mat || null, def: { name: d.name, type: d.type, meta: d.meta, geo: d.model.toJSON() } });
+        instances.push({ defId: i.defId, m: [...i.m], mat: i.mat || null, kel: i.kel || null, def: { name: d.name, type: d.type, meta: d.meta, geo: d.model.toJSON() } });
       }
     }
     const b = new THREE.Box3();
@@ -1023,6 +1102,7 @@ class App {
     r.edges.forEach((id) => id && this.sel.edges.add(id));
     if (clip.instances.length && this.ctx) this.flash('Grup/komponen tidak ditempel di dalam komponen (hanya garis & bidang).', 4000);
     if (!this.ctx) {
+      const kelBaru = new Map();
       for (const ci of clip.instances) {
         let defId = ci.defId;
         if (!this.root.defs.has(defId)) {
@@ -1032,7 +1112,12 @@ class App {
           ci.defId = defId;
         }
         const M = new THREE.Matrix4().makeTranslation(delta.x, delta.y, delta.z).multiply(new THREE.Matrix4().fromArray(ci.m));
-        this.sel.instances.add(this.root.addInstance(defId, M, ci.mat));
+        const nid = this.root.addInstance(defId, M, ci.mat);
+        if (ci.kel) {
+          if (!kelBaru.has(ci.kel)) kelBaru.set(ci.kel, this.root.newId());
+          this.root.instances.get(nid).kel = kelBaru.get(ci.kel);
+        }
+        this.sel.instances.add(nid);
       }
     }
     if (!this.sel.faces.size && !this.sel.edges.size && !this.sel.instances.size) {
@@ -1413,6 +1498,8 @@ class App {
         if (d.meta?.jenis === 'impor') html += row('Berkas asal', esc(d.meta.berkas)) + row('Segitiga', d.meta.segitiga.toLocaleString('id-ID'));
         if (inst.locked) html += row('Status', '🔒 Terkunci');
       } else {
+        const kels = new Set([...instances].map((id) => this.root.instances.get(id).kel || 0));
+        if (kels.size === 1 && !kels.has(0)) html += row('Grup', `berisi ${this.root.kelompok([...kels][0]).length} objek`);
         html += row('Grup/komponen', instances.size) + row('Jenis', defs.size);
         let pp = 0;
         for (const id of instances) pp += this.root.defs.get(this.root.instances.get(id).defId).meta?.posisiPalet || 0;
@@ -1701,14 +1788,16 @@ class App {
     // hitung klik ganda/tiga kali sendiri: event pointer selalu memberi detail = 0
     const clicks = { n: 1, t: 0, x: 0, y: 0 };
     let nav = null;
-    canvas.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      if (this.tool.name !== 'select' && this.tool.name !== 'move' && this.tool.name !== 'paint') this.setTool('select');
-      this.showContextMenu(pt(e), e.clientX, e.clientY);
-    });
+    // klik kanan: menu konteks saat dilepas tanpa digeser; klik kanan + seret = orbit (Shift = geser)
+    let rdown = null;
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('mousedown', (e) => {
       if (!e.target.closest('.ctxmenu')) hideContextMenu();
     });
+    const startNav = (p, shift) => {
+      nav = { mode: shift ? 'pan' : 'orbit', x: p.x, y: p.y, pivot: shift ? null : this.viewer.orbitPivot(p.x, p.y) };
+      this.pushCamera();
+    };
     canvas.addEventListener('pointerdown', (e) => {
       canvas.setPointerCapture(e.pointerId);
       const now = performance.now();
@@ -1716,24 +1805,34 @@ class App {
       clicks.n = now - clicks.t < 450 && near && e.button === 0 ? clicks.n + 1 : 1;
       Object.assign(clicks, { t: now, x: e.clientX, y: e.clientY });
       const p = pt(e);
+      this.escArmed = false;
       if (e.button === 1) {
         e.preventDefault();
-        nav = { mode: e.shiftKey ? 'pan' : 'orbit', x: p.x, y: p.y };
-        this.pushCamera();
+        startNav(p, e.shiftKey);
         return;
       }
-      if (e.button === 0 && ['orbit', 'pan', 'zoom'].includes(this.tool.name)) this.pushCamera();
+      if (e.button === 2) {
+        rdown = { x: p.x, y: p.y, shift: e.shiftKey };
+        return;
+      }
+      // tombol selain kiri tidak diteruskan ke alat (agar pilihan tidak batal)
+      if (e.button !== 0 || nav) return;
+      if (['orbit', 'pan', 'zoom'].includes(this.tool.name)) this.pushCamera();
       this.tool.onDown(p);
     });
     canvas.addEventListener('pointermove', (e) => {
       const p = pt(e);
+      if (rdown && !nav && e.buttons & 2 && Math.hypot(p.x - rdown.x, p.y - rdown.y) > 4) {
+        startNav(rdown, rdown.shift || e.shiftKey);
+        rdown.dragged = true;
+      }
       if (nav) {
         const dx = p.x - nav.x;
         const dy = p.y - nav.y;
         nav.x = p.x;
         nav.y = p.y;
         if (nav.mode === 'pan') this.viewer.pan(dx, dy);
-        else this.viewer.orbit(dx, dy);
+        else this.viewer.orbit(dx, dy, nav.pivot);
         this.updateMarkerOnly();
         return;
       }
@@ -1741,10 +1840,21 @@ class App {
       this.tool.onMove(p);
     });
     canvas.addEventListener('pointerup', (e) => {
-      if (e.button === 1) {
+      if (e.button === 1 || (e.button === 2 && nav)) {
         nav = null;
+        rdown = null;
         return;
       }
+      if (e.button === 2) {
+        const r = rdown;
+        rdown = null;
+        if (r && !r.dragged) {
+          if (this.tool.name !== 'select' && this.tool.name !== 'move' && this.tool.name !== 'paint') this.setTool('select');
+          this.showContextMenu(pt(e), e.clientX, e.clientY);
+        }
+        return;
+      }
+      if (e.button !== 0) return;
       this.tool.onUp(pt(e));
     });
     canvas.addEventListener('dblclick', (e) => this.tool.onDblClick(pt(e)));
@@ -1836,7 +1946,11 @@ class App {
       const wasSelect = this.tool.name === 'select';
       this.tool.cancel();
       if (this.tool.name === 'place') this.setTool('select');
-      if (this.ctx && wasSelect) this.exitEdit();
+      // Esc kedua (tanpa klik di antaranya) = kembali ke alat Pilih
+      else if (!wasSelect && this.escArmed) this.setTool('select');
+      this.escArmed = !wasSelect && this.tool.name !== 'select';
+      if (wasSelect && this.openKel) this.closeKelompok();
+      else if (this.ctx && wasSelect) this.exitEdit();
       return;
     }
     if (k === 'Delete' || k === 'Backspace') {

@@ -158,9 +158,12 @@ export class SelectTool extends Tool {
           const ins = (s) => !s.behind && s.x >= x0 && s.x <= x1 && s.y >= y0 && s.y <= y1;
           if (crossing ? pts.some(ins) : pts.every(ins)) sel.instances.add(iid);
         }
+        this.app.expandKelompok();
       }
     } else {
       const hit = this.pickEntity(e);
+      // klik di luar grup yang sedang dibuka = keluar dari grup itu
+      if (this.app.openKel && !e.shift && !e.ctrl && !(hit && hit.type === 'instance' && this.app.root.instances.get(hit.id)?.kel === this.app.openKel)) this.app.openKel = null;
       const edge = hit && hit.type === 'edge' ? { id: hit.id } : null;
       const face = hit && hit.type === 'face' ? { faceId: hit.id } : null;
       const toggle = (set, id) => (e.shift && set.has(id) ? set.delete(id) : set.add(id));
@@ -173,13 +176,18 @@ export class SelectTool extends Tool {
         if (!e.shift && !e.ctrl) this.app.clearSelection(false);
         toggle(hit.type === 'dim' ? sel.dims : hit.type === 'guide' ? sel.guides : sel.labels, hit.id);
       } else if (hit && hit.type === 'instance') {
+        const kel = this.app.ctx ? null : this.app.root.instances.get(hit.id)?.kel;
         if (e.detail >= 2) {
           this.down = null;
-          this.app.enterEdit(hit.id);
+          if (kel && this.app.openKel !== kel) this.app.openKelompok(hit.id);
+          // klik beruntun yang baru saja membuka grup tidak langsung masuk edit
+          else if (!kel || performance.now() - (this.app.kelOpenedAt || 0) > 600) this.app.enterEdit(hit.id);
           return;
         }
         if (!e.shift && !e.ctrl) this.app.clearSelection(false);
-        toggle(sel.instances, hit.id);
+        const ids = this.app.kelOf(hit.id);
+        if (e.shift && sel.instances.has(hit.id)) ids.forEach((id) => sel.instances.delete(id));
+        else ids.forEach((id) => sel.instances.add(id));
       } else if (!edge && !face) {
         if (!e.shift && !e.ctrl) this.app.clearSelection(false);
         // klik di ruang kosong saat mengedit komponen = keluar dari komponen
@@ -562,12 +570,16 @@ export class MoveTool extends Tool {
         const r = this.model.copyEntities(this.ents.faces, this.ents.edges, step);
         r.faces.forEach((id) => sel.faces.add(id));
         r.edges.forEach((id) => sel.edges.add(id));
+        const pairs = [];
         for (const iid of insts) {
           const src = this.model.instances.get(iid);
           if (!src) continue;
           const M = new THREE.Matrix4().makeTranslation(step.x, step.y, step.z).multiply(new THREE.Matrix4().fromArray(src.m));
-          sel.instances.add(this.model.addInstance(src.defId, M, src.mat));
+          const nid = this.model.addInstance(src.defId, M, src.mat);
+          pairs.push([iid, nid]);
+          sel.instances.add(nid);
         }
+        this.model.copyKelompok(pairs);
       }
     } else {
       this.model.moveVerts(this.verts, delta);
@@ -584,7 +596,7 @@ export class MoveTool extends Tool {
         const hit = this.pickEntity(e);
         if (!hit || !['edge', 'face', 'instance'].includes(hit.type)) return;
         if (hit.type === 'edge') sel.edges.add(hit.id);
-        else if (hit.type === 'instance') sel.instances.add(hit.id);
+        else if (hit.type === 'instance') this.app.kelOf(hit.id).forEach((id) => sel.instances.add(id));
         else {
           // pilih seluruh benda yang terhubung agar mudah dipindah
           const c = this.model.connected([hit.id], []);
@@ -678,7 +690,7 @@ export class EraseTool extends Tool {
     else if (hit && hit.type === 'label') this.marked.labels.add(hit.id);
     else if (hit && hit.type === 'instance' && this.model.instances.get(hit.id)?.locked) this.app.flash('Grup/komponen terkunci');
     else if (hit && hit.type === 'edge') this.marked.edges.add(hit.id);
-    else if (hit && hit.type === 'instance' && !this.model.instances.get(hit.id)?.locked) this.marked.instances.add(hit.id);
+    else if (hit && hit.type === 'instance' && !this.model.instances.get(hit.id)?.locked) this.app.kelOf(hit.id).forEach((id) => this.marked.instances.add(id));
     else if (hit && hit.type === 'face' && !this.down) this.marked.faces.add(hit.id);
     this.app.refresh(this.marked);
   }
@@ -713,7 +725,7 @@ export class EraseTool extends Tool {
 // ---------------- Cat (warna & material) ----------------
 export class PaintTool extends Tool {
   name = 'paint';
-  hint = 'Klik bidang untuk mewarnai. Ctrl = semua bidang terhubung, Shift = semua bidang bermaterial sama, Alt = ambil material dari bidang.';
+  hint = 'Klik bidang, grup, atau bagian komponen (rak, orang) untuk mewarnai. Ctrl = bidang terhubung, Shift = bidang bermaterial sama, Alt = ambil material.';
   onMove(e) {
     const hit = this.viewer.pickFace(e.x, e.y);
     const id = hit ? hit.faceId : null;
@@ -727,15 +739,44 @@ export class PaintTool extends Tool {
     const m = this.model;
     const hit = this.viewer.pickFace(e.x, e.y);
     if (!hit) {
-      // mewarnai grup/komponen: bidang bawaan di dalamnya ikut warna ini
+      // mewarnai grup/komponen. Bagian tanpa material: warna instance (seperti biasa).
+      // Bagian yang sudah bermaterial (rak, orang, model impor): bagian itu diganti warnanya di definisinya.
       const ih = this.viewer.pickInstance(e.x, e.y);
       if (!ih) return;
-      const inst = m.instances.get(ih.instanceId);
-      if (e.alt) return this.app.setMaterial(inst.mat || null);
+      const root = this.app.root;
+      const inst = root.instances.get(ih.instanceId);
+      if (!inst || this.app.ctx) return;
+      if (inst.locked) return this.app.flash('Grup/komponen terkunci. Klik kanan › Buka kunci untuk mewarnai.');
+      const key = ih.matKey || null;
+      if (e.alt) return this.app.setMaterial(key || inst.mat || null);
+      const mat = this.app.currentMaterial;
       const targets = this.app.sel.instances.has(inst.id) ? [...this.app.sel.instances] : [inst.id];
-      const before = m.snapshot();
-      for (const id of targets) m.instances.get(id).mat = this.app.currentMaterial;
+      const before = root.snapshot();
+      let n = 0;
+      if (!key) {
+        for (const id of targets) {
+          const it = root.instances.get(id);
+          if ((it.mat || null) !== mat) n++;
+          it.mat = mat;
+        }
+      } else {
+        const defs = new Set(targets.map((id) => root.instances.get(id).defId));
+        for (const did of defs) {
+          const d = root.defs.get(did);
+          if (!d) continue;
+          let changed = false;
+          for (const f of d.model.faces.values()) if (f.mat === key && key !== mat) {
+            f.mat = mat;
+            changed = true;
+            n++;
+          }
+          if (changed) this.viewer.forgetDef(d.model);
+        }
+      }
+      if (!n) return;
       this.app.commit(before);
+      const shared = !key ? 0 : [...root.instances.values()].filter((i) => !targets.includes(i.id) && targets.some((t) => root.instances.get(t).defId === i.defId)).length;
+      if (shared) this.app.flash(`Warna bagian komponen diganti (ikut ${shared} salinan lain)`);
       return;
     }
     const face = m.faces.get(hit.faceId);
@@ -1085,9 +1126,13 @@ class DragTool extends Tool {
 
 export class OrbitTool extends DragTool {
   name = 'orbit';
-  hint = 'Seret untuk memutar pandangan. (Tombol tengah mouse juga memutar di alat apa pun.)';
+  hint = 'Seret untuk memutar pandangan mengelilingi titik di bawah kursor. Di alat apa pun: tombol tengah atau klik kanan + seret = orbit, tambah Shift = geser.';
+  onDown(e) {
+    super.onDown(e);
+    this.pivot = this.viewer.orbitPivot(e.x, e.y);
+  }
   drag(dx, dy) {
-    this.viewer.orbit(dx, dy);
+    this.viewer.orbit(dx, dy, this.pivot);
     this.app.updateMarkerOnly();
   }
 }
