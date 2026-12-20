@@ -38,6 +38,8 @@ main { flex: 1; display: flex; min-height: 0; }
 #viewport canvas { display: block; }
 #viewport.tool-select { cursor: default; }
 #viewport.tool-orbit, #viewport.tool-pan { cursor: grab; }
+#viewport.grabbing { cursor: grabbing; }
+#viewport canvas { touch-action: none; }
 
 #panel { width: 250px; background: var(--panel); border-left: 1px solid var(--line); padding: 4px 14px 14px; overflow-y: auto; }
 #panel h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--accent-soft); margin: 16px 0 8px; font-weight: 600; }

@@ -5,6 +5,12 @@ const fs = require('fs');
 
 let win;
 
+// Pakai kartu grafis sungguhan walau driver-nya masuk daftar blokir Chromium, dan pilih GPU
+// yang kuat pada laptop dengan dua GPU. Tanpa ini sebagian laptop Windows menggambar 3D
+// dengan prosesor (lambat sekali, orbit/geser terasa macet-macet).
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
+app.commandLine.appendSwitch('force_high_performance_gpu');
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1400,

@@ -1177,6 +1177,7 @@ export class DimTool extends Tool {
 class DragTool extends Tool {
   onDown(e) {
     this.prev = { x: e.x, y: e.y };
+    document.getElementById('viewport')?.classList.add('grabbing');
   }
   onMove(e) {
     if (!this.prev || !(e.buttons & 1)) return;
@@ -1185,6 +1186,11 @@ class DragTool extends Tool {
   }
   onUp() {
     this.prev = null;
+    document.getElementById('viewport')?.classList.remove('grabbing');
+  }
+  deactivate() {
+    this.onUp();
+    super.deactivate?.();
   }
 }
 
@@ -1195,7 +1201,9 @@ export class OrbitTool extends DragTool {
     super.onDown(e);
     this.pivot = this.viewer.orbitPivot(e.x, e.y);
   }
-  drag(dx, dy) {
+  drag(dx, dy, e) {
+    // seperti biasa: tahan Shift saat Orbit = geser
+    if (e && e.shift) return this.viewer.pan(dx, dy, this.pivot);
     this.viewer.orbit(dx, dy, this.pivot);
     this.app.updateMarkerOnly();
   }
@@ -1203,9 +1211,13 @@ export class OrbitTool extends DragTool {
 
 export class PanTool extends DragTool {
   name = 'pan';
-  hint = 'Seret untuk menggeser pandangan. (Shift + tombol tengah juga menggeser.)';
+  hint = 'Seret untuk menggeser pandangan; titik yang dipegang ikut kursor. (Shift + tombol tengah/kanan juga menggeser.)';
+  onDown(e) {
+    super.onDown(e);
+    this.anchor = this.viewer.orbitPivot(e.x, e.y);
+  }
   drag(dx, dy) {
-    this.viewer.pan(dx, dy);
+    this.viewer.pan(dx, dy, this.anchor);
   }
 }
 

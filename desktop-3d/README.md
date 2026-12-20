@@ -109,6 +109,19 @@ Berkas lama `.rancang` tetap bisa dibuka.
 Catatan: Potong Bidang bekerja pada geometri di konteks yang sedang dibuka (di luar grup, atau di dalam
 grup yang sedang diedit).
 
+## Geser (Tangan) & kelancaran (0.7.5)
+
+- **Geser memegang titik:** titik benda/lantai yang diklik saat mulai menyeret selalu menempel di bawah
+  kursor, baik dengan alat Tangan (H), Shift + tombol tengah/kanan, maupun Shift saat alat Orbit.
+  Sebelumnya kecepatan geser memakai jarak ke titik pusat kamera, sehingga model bisa meloncat jauh lebih
+  cepat (atau lambat) daripada mouse.
+- **Kartu grafis:** Esa meminta GPU yang kuat dan tetap memakai kartu grafis walau driver-nya masuk daftar
+  blokir Chromium. *Bantuan › Tentang Esa* menampilkan kartu grafis yang dipakai; bila tertulis peringatan
+  "digambar oleh prosesor", perbarui driver kartu grafis.
+- **Resolusi dinamis:** bila gambar lambat (< ~25 fps) saat orbit/geser/zoom, resolusi diturunkan sementara
+  agar gerakan tetap mulus, lalu kembali tajam begitu berhenti.
+- Seretan yang dibatalkan sistem (layar sentuh/pena) tidak lagi membuat navigasi tersangkut.
+
 ## Latar & orbit (0.7.4)
 
 Tampilan › **Latar**: *Langit + lantai putih* (bawaan), *Langit + lantai hitam*, *Putih polos*, *Hitam polos*,

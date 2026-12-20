@@ -310,7 +310,7 @@ class App {
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => alert('Esa 0.7.4\nPemodelan 3D offline untuk layout gudang.') },
+        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.7.5\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
       ] },
     ];
   }
@@ -1841,7 +1841,8 @@ class App {
       if (!e.target.closest('.ctxmenu')) hideContextMenu();
     });
     const startNav = (p, shift) => {
-      nav = { mode: shift ? 'pan' : 'orbit', x: p.x, y: p.y, pivot: shift ? null : this.viewer.orbitPivot(p.x, p.y) };
+      nav = { mode: shift ? 'pan' : 'orbit', x: p.x, y: p.y, pivot: this.viewer.orbitPivot(p.x, p.y) };
+      document.getElementById('viewport').classList.add('grabbing');
       this.pushCamera();
     };
     canvas.addEventListener('pointerdown', (e) => {
@@ -1877,7 +1878,7 @@ class App {
         const dy = p.y - nav.y;
         nav.x = p.x;
         nav.y = p.y;
-        if (nav.mode === 'pan') this.viewer.pan(dx, dy);
+        if (nav.mode === 'pan') this.viewer.pan(dx, dy, nav.pivot);
         else this.viewer.orbit(dx, dy, nav.pivot);
         this.updateMarkerOnly();
         return;
@@ -1889,6 +1890,7 @@ class App {
       if (e.button === 1 || (e.button === 2 && nav)) {
         nav = null;
         rdown = null;
+        document.getElementById('viewport').classList.remove('grabbing');
         return;
       }
       if (e.button === 2) {
@@ -1902,6 +1904,13 @@ class App {
       }
       if (e.button !== 0) return;
       this.tool.onUp(pt(e));
+    });
+    // seretan yang dibatalkan sistem (layar sentuh/pena/touchpad) tidak boleh membuat navigasi "nyangkut"
+    canvas.addEventListener('pointercancel', (e) => {
+      nav = null;
+      rdown = null;
+      document.getElementById('viewport').classList.remove('grabbing');
+      if (['orbit', 'pan', 'zoom'].includes(this.tool.name)) this.tool.onUp(pt(e));
     });
     canvas.addEventListener('dblclick', (e) => this.tool.onDblClick(pt(e)));
     canvas.addEventListener('pointerleave', () => this.showInference(null));

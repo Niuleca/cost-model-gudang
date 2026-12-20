@@ -24,7 +24,7 @@ export const THEME = {
 export class Viewer {
   constructor(container) {
     this.container = container;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(window.devicePixelRatio || 1);
     this.renderer.setClearColor(THEME.background);
     container.appendChild(this.renderer.domElement);
@@ -662,10 +662,59 @@ export class Viewer {
     this.pending = true;
     requestAnimationFrame(() => {
       this.pending = false;
+      this.adaptResolution();
       this.updateFaceMe();
       this.renderer.render(this.scene, this.camera);
       this.onAfterRender?.();
     });
+  }
+
+  // Saat orbit/geser/zoom: bila kartu grafis tidak sanggup (gambar < ~25 fps), resolusi diturunkan
+  // sementara supaya gerakan tetap mulus; begitu berhenti, gambar kembali tajam.
+  // nama kartu grafis yang dipakai WebGL; software = digambar oleh prosesor (lambat)
+  gpuInfo() {
+    try {
+      const gl = this.renderer.getContext();
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+      return { name, software: /swiftshader|llvmpipe|software|basic render/i.test(name) };
+    } catch {
+      return { name: 'tidak diketahui', software: false };
+    }
+  }
+
+  navTick() {
+    const now = performance.now();
+    if (!this.navigating) {
+      this.navigating = true;
+      this.navSlow = 0;
+      this.navLast = 0;
+    }
+    clearTimeout(this.navTimer);
+    this.navTimer = setTimeout(() => this.navEnd(), 220);
+    return now;
+  }
+  navEnd() {
+    this.navigating = false;
+    const base = window.devicePixelRatio || 1;
+    if (this.renderer.getPixelRatio() !== base) {
+      this.renderer.setPixelRatio(base);
+      this.render();
+    }
+  }
+  adaptResolution() {
+    if (!this.navigating) return;
+    const now = performance.now();
+    const dt = this.navLast ? now - this.navLast : 0;
+    this.navLast = now;
+    if (dt <= 0 || dt > 250) return; // jeda karena mouse diam, bukan karena lambat
+    this.navSlow = dt > 40 ? this.navSlow + 1 : Math.max(0, this.navSlow - 1);
+    const base = window.devicePixelRatio || 1;
+    const pr = this.renderer.getPixelRatio();
+    if (this.navSlow >= 3 && pr > base * 0.4) {
+      this.renderer.setPixelRatio(Math.max(base * 0.4, pr * 0.7));
+      this.navSlow = 0;
+    }
   }
 
   // gambar denah (atas + paralel) sebagai PNG, lalu kamera dikembalikan seperti semula.
@@ -842,6 +891,7 @@ export class Viewer {
   // ---------- kamera ----------
   // putar pandangan mengelilingi titik poros (titik di bawah kursor saat mulai menyeret); tanpa poros = target
   orbit(dx, dy, pivot = null) {
+    this.navTick();
     const piv = pivot || this.target;
     const Z = new THREE.Vector3(0, 0, 1);
     const pos = this.persp.position.clone().sub(piv).applyAxisAngle(Z, -dx * 0.006);
@@ -880,11 +930,20 @@ export class Viewer {
     return this.target.clone();
   }
 
-  pan(dx, dy) {
-    const dist = this.persp.position.distanceTo(this.target);
+  // geser pandangan. anchor = titik yang "dipegang" (benda/lantai di bawah kursor saat mulai menyeret):
+  // titik itu tetap menempel di bawah kursor, seperti menggeser kertas dengan tangan.
+  pan(dx, dy, anchor = null) {
+    this.navTick();
+    const q = this.persp.quaternion;
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+    let dist = this.persp.position.distanceTo(this.target);
+    if (anchor && !this.parallel) {
+      const depth = anchor.clone().sub(this.persp.position).dot(fwd);
+      if (depth > 0.05) dist = depth;
+    }
     const scale = (2 * dist * Math.tan(THREE.MathUtils.degToRad(this.persp.fov / 2))) / this.height;
-    const right = new THREE.Vector3().setFromMatrixColumn(this.persp.matrix, 0);
-    const up = new THREE.Vector3().setFromMatrixColumn(this.persp.matrix, 1);
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
     const move = right.multiplyScalar(-dx * scale).add(up.multiplyScalar(dy * scale));
     this.persp.position.add(move);
     this.target.add(move);
@@ -894,6 +953,7 @@ export class Viewer {
 
   // zoom ke arah kursor
   zoom(factor, sx, sy) {
+    this.navTick();
     let p = null;
     if (sx !== undefined) {
       const hit = this.pickFace(sx, sy);
