@@ -298,11 +298,51 @@ export class LineTool extends Tool {
 // ---------------- Persegi panjang ----------------
 export class RectTool extends Tool {
   name = 'rect';
-  hint = 'Klik sudut pertama, lalu sudut berlawanan. Ketik "panjang;lebar" + Enter (contoh 12;8).';
+  hint = 'Klik sudut pertama, lalu sudut berlawanan (arahkan ke titik yang lebih tinggi/rendah = persegi tegak). Panah: → tegak searah merah, ← tegak searah hijau, ↑ mendatar. Ketik "panjang;lebar" + Enter.';
   vcbLabel = 'Dimensi';
   reset() {
     super.reset();
     this.p1 = null;
+    this.tetap = false; // bidang sudah ditentukan oleh bidang yang diklik pertama
+    this.kunci = null; // dikunci tombol panah: 'x' | 'y' | 'z'
+  }
+  onKey(e, down) {
+    if (!down) return false;
+    const map = { ArrowRight: 'x', ArrowLeft: 'y', ArrowUp: 'z' };
+    if (map[e.key] || e.key === 'ArrowDown') {
+      this.kunci = map[e.key] && this.kunci !== map[e.key] ? map[e.key] : null;
+      const nama = { x: 'tegak searah sumbu merah', y: 'tegak searah sumbu hijau', z: 'mendatar' }[this.kunci];
+      this.app.flash(this.kunci ? `Persegi dikunci ${nama}` : 'Kunci arah persegi dilepas');
+      if (this.lastE) this.onMove(this.lastE);
+      return true;
+    }
+    return false;
+  }
+  // tetapkan arah persegi: u, v di bidangnya, n normal
+  basis(u, v) {
+    this.u = u.clone().normalize();
+    this.v = v.clone().normalize();
+    this.n = new THREE.Vector3().crossVectors(this.u, this.v).normalize();
+    this.plane = new THREE.Plane().setFromNormalAndCoplanarPoint(this.n, this.p1);
+  }
+  datar() {
+    this.basis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0));
+    this.tegak = false;
+  }
+  // persegi tegak yang memuat arah mendatar h (sejajar sumbu bila hampir sejajar)
+  tegakDari(h) {
+    let u = new THREE.Vector3(h.x, h.y, 0);
+    if (u.length() < 1e-6) {
+      // lurus ke atas/bawah: pilih bidang yang paling menghadap kamera
+      const f = this.viewer.camera.getWorldDirection(new THREE.Vector3());
+      u = Math.abs(f.y) >= Math.abs(f.x) ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+    } else {
+      u.normalize();
+      if (Math.abs(u.x) > 0.995) u.set(Math.sign(u.x), 0, 0);
+      else if (Math.abs(u.y) > 0.995) u.set(0, Math.sign(u.y), 0);
+    }
+    this.basis(u, new THREE.Vector3(0, 0, 1));
+    this.tegak = true;
   }
   corners(q) {
     const d = q.clone().sub(this.p1);
@@ -325,6 +365,7 @@ export class RectTool extends Tool {
     ];
   }
   onMove(e) {
+    this.lastE = e;
     this.viewer.clearOverlay();
     if (!this.p1) {
       const inf = infer(this.viewer, this.model, e.x, e.y, {});
@@ -333,14 +374,32 @@ export class RectTool extends Tool {
       this.viewer.render();
       return;
     }
-    const inf = infer(this.viewer, this.model, e.x, e.y, { plane: this.plane, excludeFaces: null });
+    const titikSnap = (inf) => inf && !['face', 'ground'].includes(inf.type);
+    let inf;
+    if (this.kunci) {
+      if (this.kunci === 'z') this.datar();
+      else this.tegakDari(this.kunci === 'x' ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0));
+      inf = infer(this.viewer, this.model, e.x, e.y, { plane: this.plane });
+    } else if (this.tetap) {
+      inf = infer(this.viewer, this.model, e.x, e.y, { plane: this.plane, excludeFaces: null });
+    } else {
+      // arah persegi mengikuti titik yang dituju: beda tinggi = persegi tegak, setinggi = mendatar.
+      // Tanpa titik snap, arah terakhir dipertahankan.
+      inf = infer(this.viewer, this.model, e.x, e.y, { start: this.p1 });
+      if (titikSnap(inf)) {
+        const d = inf.point.clone().sub(this.p1);
+        if (Math.abs(d.z) > 1e-3) this.tegakDari(d);
+        else this.datar();
+      }
+      if (!titikSnap(inf)) inf = infer(this.viewer, this.model, e.x, e.y, { plane: this.plane });
+    }
     let q;
-    if (!inf || inf.type === 'face' || inf.type === 'ground') q = this.viewer.ray(e.x, e.y).intersectPlane(this.plane, new THREE.Vector3());
+    if (!titikSnap(inf)) q = this.viewer.ray(e.x, e.y).intersectPlane(this.plane, new THREE.Vector3());
     else q = this.plane.projectPoint(inf.point, new THREE.Vector3());
     if (!q) return;
     const c = this.corners(q);
     this.cur = c;
-    this.app.showInference(c.square ? { point: q, type: 'square', label: 'Persegi' } : inf && inf.type !== 'face' && inf.type !== 'ground' ? inf : null);
+    this.app.showInference(c.square ? { point: q, type: 'square', label: 'Persegi' } : titikSnap(inf) ? inf : null);
     const pts = this.pts(c.du, c.dv);
     this.viewer.addPolygon(pts);
     this.viewer.addLine([...pts, pts[0]]);
@@ -354,20 +413,23 @@ export class RectTool extends Tool {
       if (!inf) return;
       this.p1 = inf.point.clone();
       const faceId = inf.type === 'face' ? inf.faceId : inf.face ? inf.face.faceId : null;
+      const hitInst = inf.type === 'face' && inf.instanceId ? this.viewer.pickInstance(e.x, e.y) : null;
       if (faceId && this.model.faces.has(faceId) && this.model.pointOnPlaneOf(faceId, this.p1, 1e-3)) {
         const b = this.model.faceBasis(faceId);
         // sejajarkan dengan sumbu dunia bila memungkinkan
         const pick = [AXES.x.dir, AXES.y.dir, AXES.z.dir].find((a) => Math.abs(a.dot(b.n)) < 1e-6);
-        this.n = b.n;
-        this.u = pick ? pick.clone() : b.u;
-        this.v = new THREE.Vector3().crossVectors(this.n, this.u).normalize();
-      } else {
-        this.n = new THREE.Vector3(0, 0, 1);
-        this.u = new THREE.Vector3(1, 0, 0);
-        this.v = new THREE.Vector3(0, 1, 0);
-      }
-      this.plane = new THREE.Plane().setFromNormalAndCoplanarPoint(this.n, this.p1);
-      this.app.setHint('Klik sudut berlawanan, atau ketik "panjang;lebar" lalu Enter.');
+        const u = pick ? pick.clone() : b.u;
+        this.basis(u, new THREE.Vector3().crossVectors(b.n, u));
+        this.tetap = true;
+      } else if (hitInst && hitInst.normal) {
+        // mulai di sisi grup/rak/komponen: persegi menempel di sisi itu
+        const n = hitInst.normal;
+        const pick = [AXES.x.dir, AXES.y.dir, AXES.z.dir].find((a) => Math.abs(a.dot(n)) < 1e-6);
+        const u = pick ? pick.clone() : new THREE.Vector3().crossVectors(n, Math.abs(n.z) < 0.9 ? AXES.z.dir : AXES.x.dir).normalize();
+        this.basis(u, new THREE.Vector3().crossVectors(n, u));
+        this.tetap = true;
+      } else this.datar();
+      this.app.setHint('Klik sudut berlawanan (titik lebih tinggi/rendah = persegi tegak; panah = kunci arah), atau ketik "panjang;lebar" lalu Enter.');
       return;
     }
     if (this.cur) this.create(this.cur.du, this.cur.dv);

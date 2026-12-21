@@ -109,6 +109,17 @@ Berkas lama `.rancang` tetap bisa dibuka.
 Catatan: Potong Bidang bekerja pada geometri di konteks yang sedang dibuka (di luar grup, atau di dalam
 grup yang sedang diedit).
 
+## Persegi tegak (0.8.2)
+
+Alat Persegi (R) kini bisa menggambar persegi tegak seperti di SketchUp:
+
+- **Arah mengikuti titik yang dituju:** klik pojok pertama (mis. ujung atas tiang rak), lalu arahkan ke
+  titik yang lebih rendah/tinggi (mis. ujung bawah tiang sebelah). Persegi otomatis berdiri tegak.
+  Titik setinggi = persegi mendatar.
+- **Mulai di sisi grup/rak/komponen:** persegi menempel di sisi itu.
+- **Tombol panah:** → tegak searah sumbu merah, ← tegak searah sumbu hijau, ↑ mendatar, ↓ lepas.
+- Ketik `panjang;lebar` + Enter tetap berlaku untuk persegi tegak (lebar = tinggi).
+
 ## Putar & balik benda (0.8.1)
 
 - **Alat Putar (Q):** arahkan kursor ke sisi grup/komponen/rak dulu. Busur derajat ikut berdiri di sisi
