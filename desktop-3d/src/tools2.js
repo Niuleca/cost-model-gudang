@@ -8,13 +8,27 @@ import { showDialog } from './dialog.js';
 const Z = new THREE.Vector3(0, 0, 1);
 
 // bidang gambar: kunci panah (sumbu) > bidang di bawah kursor > lantai datar setinggi titik
-function drawPlane(tool, inf, point) {
+// e (posisi kursor) dipakai saat bergerak; saat klik, arah dari gerakan terakhir dipakai lagi
+function drawPlane(tool, inf, point, e = null) {
   let n;
   if (tool.lock) n = AXES[tool.lock].dir.clone();
   else {
     const fid = inf && (inf.type === 'face' ? inf.faceId : inf.face ? inf.face.faceId : null);
     if (fid && tool.model.faces.has(fid) && tool.model.pointOnPlaneOf(fid, point, 1e-3)) n = tool.model.faceNormal(fid);
-    else n = Z.clone();
+    else {
+      // bidang grup/komponen/rak di bawah kursor juga menentukan arah (mis. sisi samping meja = putar tegak)
+      let ni = null;
+      if (e) {
+        const hit = tool.viewer.pickInstance(e.x, e.y);
+        const faceHit = tool.viewer.pickFace(e.x, e.y);
+        if (hit && hit.normal && (!faceHit || hit.distance < faceHit.distance)) {
+          const tol = Math.max(1e-3, tool.viewer.pixelSize() * 8);
+          if (Math.abs(hit.normal.dot(point.clone().sub(hit.point))) < tol) ni = hit.normal;
+        }
+        tool._bidangInst = { inf, n: ni };
+      } else if (tool._bidangInst && tool._bidangInst.inf === inf) ni = tool._bidangInst.n;
+      n = ni ? ni.clone() : Z.clone();
+    }
   }
   return { n, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(n, point) };
 }
@@ -79,7 +93,7 @@ class RegularShapeTool extends Tool {
       this.lastInf = inf;
       this.app.showInference(inf);
       if (inf) {
-        const { n } = drawPlane(this, inf, inf.point);
+        const { n } = drawPlane(this, inf, inf.point, e);
         const { u, v } = planeBasis(n);
         const r = this.viewer.pixelSize() * 18;
         const ring = [];
@@ -385,7 +399,7 @@ class TransformTool extends Tool {
 // ================= Putar =================
 export class RotateTool extends TransformTool {
   name = 'rotate';
-  hint = 'Klik titik pusat putaran (panah = kunci sumbu putar), lalu titik acuan, lalu putar dan klik. Ctrl = salin, lalu ketik x5.';
+  hint = 'Arahkan ke sisi benda supaya busur derajat mengikuti sisi itu (atau panah: → merah, ← hijau, ↑ biru), klik titik pusat, klik titik acuan, putar lalu klik atau ketik sudut. Ctrl = salin. Klik kanan grup › Putar 90° / Balik Arah.';
   vcbLabel = 'Sudut';
   onKey(e, down) {
     if (down && e.key === 'Control') {
@@ -426,8 +440,10 @@ export class RotateTool extends TransformTool {
       this.lastInf = inf;
       this.app.showInference(inf);
       if (inf) {
-        const { n } = drawPlane(this, inf, inf.point);
-        this.protractor(inf.point, n, this.lock ? AXES[this.lock].color : 0x5b6b8c);
+        const { n } = drawPlane(this, inf, inf.point, e);
+        // warna busur = warna sumbu putarnya (merah/hijau/biru) bila sejajar sumbu
+        const sb = ['x', 'y', 'z'].find((k) => Math.abs(Math.abs(AXES[k].dir.dot(n)) - 1) < 1e-6);
+        this.protractor(inf.point, n, sb ? AXES[sb].color : 0x5b6b8c);
       }
       this.viewer.render();
       return;

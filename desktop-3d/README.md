@@ -109,6 +109,15 @@ Berkas lama `.rancang` tetap bisa dibuka.
 Catatan: Potong Bidang bekerja pada geometri di konteks yang sedang dibuka (di luar grup, atau di dalam
 grup yang sedang diedit).
 
+## Putar & balik benda (0.8.1)
+
+- **Alat Putar (Q):** arahkan kursor ke sisi grup/komponen/rak dulu. Busur derajat ikut berdiri di sisi
+  itu (berwarna merah/hijau/biru sesuai sumbunya), jadi benda bisa diputar tegak atau dibalik, tidak hanya
+  di lantai. Panah →/←/↑ tetap mengunci sumbu merah/hijau/biru.
+- **Klik kanan › Putar & Balik Arah** (juga di menu Edit), untuk grup, komponen, rak, maupun geometri:
+  putar 90° kiri/kanan, **putar 180° (balik atas–bawah)**, putar 90° tegak, dan **Balik Arah** merah/hijau/biru
+  (cermin). Benda diputar di tempatnya dan alasnya tetap di lantai.
+
 ## Rak, rak massal & blok tumpuk (0.8)
 
 **Buat Rak Palet** (menu Gudang) kini dihitung seperti di lapangan:

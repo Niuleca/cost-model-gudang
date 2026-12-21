@@ -551,7 +551,8 @@ export class Viewer {
       }
       const selected = !faded && sel && sel.instances && sel.instances.has(inst.id);
       // orang (menghadap kamera) dan yang dipilih digambar sendiri; sisanya digabung (instancing)
-      if (def.meta?.faceMe || selected) {
+      // instance yang dicerminkan (Balik Arah) digambar sendiri agar sisi depan/belakang & cahayanya benar
+      if (def.meta?.faceMe || selected || M.determinant() < 0) {
         const g = new THREE.Group();
         g.matrixAutoUpdate = false;
         g.matrix.copy(M);
@@ -642,7 +643,25 @@ export class Viewer {
     const h = hits[0];
     const keys = h.object.userData.matKeys;
     const matKey = keys && h.face ? keys[h.face.materialIndex] ?? '' : '';
-    return { instanceId: this.hitInstanceId(h), point: h.point.clone(), distance: h.distance, matKey };
+    // arah bidang yang kena, dalam koordinat dunia (untuk busur derajat alat Putar, dsb.)
+    let normal = null;
+    if (h.face) {
+      const M = h.object.matrixWorld.clone();
+      if (h.object.isInstancedMesh && h.instanceId !== undefined) {
+        const I = new THREE.Matrix4();
+        h.object.getMatrixAt(h.instanceId, I);
+        M.multiply(I);
+      }
+      normal = h.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(M)).normalize();
+      // bulatkan ke sumbu bila hampir sejajar sumbu
+      for (const k of ['x', 'y', 'z']) {
+        if (Math.abs(normal[k]) > 1 - 1e-6) {
+          const sgn = Math.sign(normal[k]);
+          normal.set(0, 0, 0)[k] = sgn;
+        }
+      }
+    }
+    return { instanceId: this.hitInstanceId(h), point: h.point.clone(), distance: h.distance, matKey, normal };
   }
 
   // daftar lengkap titik snap instance (untuk pemeriksaan; pemilihan memakai pickInstanceVertex)

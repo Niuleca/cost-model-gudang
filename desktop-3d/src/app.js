@@ -151,6 +151,7 @@ class App {
     const style = (id, label) => ({ label, action: () => this.setFaceStyle(id), checked: () => this.viewer.faceStyle === id });
     const anySel = () => Object.values(this.sel).some((x) => x.size);
     const instSel = () => this.sel.instances.size > 0;
+    const adaPilihan = () => this.sel.instances.size > 0 || this.sel.faces.size > 0 || this.sel.edges.size > 0;
     return [
       { label: 'Berkas', items: [
         { label: 'Baru', key: 'Ctrl+N', action: () => this.newFile() },
@@ -195,8 +196,7 @@ class App {
         { label: 'Edit Grup/Komponen', action: () => this.enterEdit([...this.sel.instances][0]), enabled: () => this.sel.instances.size === 1 },
         { label: 'Tutup Grup/Komponen', key: 'Esc', action: () => this.exitEdit(), enabled: () => !!this.ctx },
         { label: 'Pecah (Explode)', action: () => this.explodeSelection(), enabled: instSel },
-        { label: 'Putar 90° ke kiri', action: () => this.rotateSelection(Math.PI / 2), enabled: instSel },
-        { label: 'Putar 90° ke kanan', action: () => this.rotateSelection(-Math.PI / 2), enabled: instSel },
+        { label: 'Putar & Balik Arah', items: this.menuPutarBalik().map((it) => (it === '-' ? it : { ...it, enabled: adaPilihan })) },
         '-',
         { label: 'Hapus Semua Garis Bantu', action: () => this.clearGuides(), enabled: () => this.model.guides.size > 0 },
         '-',
@@ -318,7 +318,7 @@ class App {
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.8.0\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
+        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.8.1\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
       ] },
     ];
   }
@@ -499,24 +499,72 @@ class App {
     this.commit(before);
   }
 
-  rotateSelection(angle) {
+  // Putar / balik pilihan (grup, komponen, rak, maupun geometri biasa) di sekitar pusat kotak batasnya.
+  // sumbu: 'x' (merah), 'y' (hijau), 'z' (biru). Benda yang diputar tegak tetap berdiri di lantai yang sama.
+  rotateSelection(angle, sumbu = 'z') {
+    this.ubahPilihan('putar', sumbu, angle);
+  }
+
+  flipSelection(sumbu) {
+    this.ubahPilihan('balik', sumbu);
+  }
+
+  ubahPilihan(jenis, sumbu, angle = 0) {
     if (this.blockedByLock()) return;
-    const ids = [...this.sel.instances];
-    if (!ids.length) return this.flash('Pilih grup/komponen yang akan diputar');
-    const before = this.root.snapshot();
-    // putar bersama di sekitar pusat seluruh pilihan
-    const min = new THREE.Vector3(Infinity, Infinity, Infinity);
-    const max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
-    for (const id of ids) {
-      const b = this.root.instanceBounds(id);
-      if (b) {
-        min.min(b.min);
-        max.max(b.max);
+    const m = this.model;
+    const ids = [...this.sel.instances].filter((id) => m.instances.has(id));
+    const verts = [...m.verticesOf([...this.sel.faces], [...this.sel.edges])];
+    if (!ids.length && !verts.length) return this.flash('Pilih benda (grup, komponen, rak, atau geometri) dulu');
+    const kotak = () => {
+      const b = new THREE.Box3();
+      for (const id of ids) {
+        const x = m.instanceBounds(id);
+        if (x) b.union(new THREE.Box3(x.min, x.max));
       }
+      for (const v of verts) b.expandByPoint(m.pos(v));
+      return b;
+    };
+    const b0 = kotak();
+    if (b0.isEmpty()) return;
+    const c = b0.getCenter(new THREE.Vector3());
+    const ax = new THREE.Vector3(sumbu === 'x' ? 1 : 0, sumbu === 'y' ? 1 : 0, sumbu === 'z' ? 1 : 0);
+    const inti =
+      jenis === 'balik'
+        ? new THREE.Matrix4().makeScale(sumbu === 'x' ? -1 : 1, sumbu === 'y' ? -1 : 1, sumbu === 'z' ? -1 : 1)
+        : new THREE.Matrix4().makeRotationAxis(ax, angle);
+    const M = new THREE.Matrix4().makeTranslation(c.x, c.y, c.z).multiply(inti).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z));
+    const before = m.snapshot();
+    m.transformVerts(verts, M);
+    for (const id of ids) m.transformInstance(id, M);
+    // bidang yang dicerminkan dibalik lagi supaya sisi depannya tetap di luar
+    if (jenis === 'balik' && this.sel.faces.size) m.reverseFaces([...this.sel.faces]);
+    // tetap di lantai yang sama (alas tidak tenggelam/melayang setelah diputar tegak)
+    const b1 = kotak();
+    const dz = b0.min.z - b1.min.z;
+    if (Math.abs(dz) > 1e-9) {
+      const T = new THREE.Matrix4().makeTranslation(0, 0, dz);
+      m.transformVerts(verts, T);
+      for (const id of ids) m.transformInstance(id, T);
     }
-    const c = min.add(max).multiplyScalar(0.5);
-    for (const id of ids) this.root.rotateInstance(id, angle, c);
     this.commit(before);
+    const nama = { x: 'merah', y: 'hijau', z: 'biru' }[sumbu];
+    this.flash(jenis === 'balik' ? `Dibalik arah sumbu ${nama}` : `Diputar ${Math.round(THREE.MathUtils.radToDeg(angle))}° pada sumbu ${nama}`);
+  }
+
+  // submenu putar & balik (dipakai di menu Edit dan klik kanan)
+  menuPutarBalik() {
+    return [
+      { label: 'Putar 90° ke kiri', action: () => this.rotateSelection(Math.PI / 2) },
+      { label: 'Putar 90° ke kanan', action: () => this.rotateSelection(-Math.PI / 2) },
+      { label: 'Putar 180° (balik atas–bawah)', action: () => this.rotateSelection(Math.PI, 'x') },
+      '-',
+      { label: 'Putar 90° tegak, sumbu merah', action: () => this.rotateSelection(Math.PI / 2, 'x') },
+      { label: 'Putar 90° tegak, sumbu hijau', action: () => this.rotateSelection(Math.PI / 2, 'y') },
+      '-',
+      { label: 'Balik Arah: merah (kiri–kanan)', action: () => this.flipSelection('x') },
+      { label: 'Balik Arah: hijau (depan–belakang)', action: () => this.flipSelection('y') },
+      { label: 'Balik Arah: biru (atas–bawah)', action: () => this.flipSelection('z') },
+    ];
   }
 
   startPlacing(defId, before = null, next = null) {
@@ -898,9 +946,8 @@ class App {
       const d = this.root.defs.get(one.defId);
       items.push({ label: `Edit ${d.type === 'group' ? 'grup' : 'komponen'}`, action: () => this.enterEdit(one.id) });
     }
+    if (nInst || hasGeo) items.push({ label: 'Putar & Balik Arah', items: this.menuPutarBalik() });
     if (nInst) {
-      items.push({ label: 'Putar 90° ke kiri', action: () => this.rotateSelection(Math.PI / 2) });
-      items.push({ label: 'Putar 90° ke kanan', action: () => this.rotateSelection(-Math.PI / 2) });
       if (!satuKel) items.push({ label: 'Pecah (Explode)', action: () => this.explodeSelection() });
     }
     if (one && this.root.defs.get(one.defId).type === 'component') {
@@ -2087,7 +2134,7 @@ function esc(s) {
 }
 
 function hideContextMenu() {
-  document.querySelector('.ctxmenu')?.remove();
+  document.querySelectorAll('.ctxmenu').forEach((x) => x.remove());
 }
 
 function showContextMenuAt(items, x, y) {
@@ -2100,12 +2147,42 @@ function showContextMenuAt(items, x, y) {
       continue;
     }
     const row = document.createElement('div');
-    row.className = 'menu-item';
-    row.innerHTML = `<span class="menu-check"></span><span class="menu-label">${it.label}</span><span class="menu-key">${it.key || ''}</span>`;
-    row.addEventListener('click', () => {
-      hideContextMenu();
-      it.action();
-    });
+    row.className = 'menu-item' + (it.items ? ' has-sub' : '');
+    row.innerHTML = `<span class="menu-check"></span><span class="menu-label">${it.label}</span><span class="menu-key">${it.items ? '▸' : it.key || ''}</span>`;
+    if (it.items) {
+      // submenu: muncul di samping saat kursor di atas baris ini
+      row.addEventListener('mouseenter', () => {
+        document.querySelectorAll('.ctxmenu.sub').forEach((x) => x.remove());
+        const sub = document.createElement('div');
+        sub.className = 'menu-list ctxmenu sub';
+        for (const c of it.items) {
+          if (c === '-') {
+            sub.insertAdjacentHTML('beforeend', '<div class="menu-sep"></div>');
+            continue;
+          }
+          const r2 = document.createElement('div');
+          r2.className = 'menu-item';
+          r2.innerHTML = `<span class="menu-check"></span><span class="menu-label">${c.label}</span><span class="menu-key"></span>`;
+          r2.addEventListener('click', () => {
+            hideContextMenu();
+            c.action();
+          });
+          sub.appendChild(r2);
+        }
+        document.body.appendChild(sub);
+        const rr = row.getBoundingClientRect();
+        const sr = sub.getBoundingClientRect();
+        const kanan = rr.right + sr.width + 4 < window.innerWidth;
+        sub.style.left = (kanan ? rr.right + 2 : rr.left - sr.width - 2) + 'px';
+        sub.style.top = Math.min(rr.top - 4, window.innerHeight - sr.height - 6) + 'px';
+      });
+    } else {
+      row.addEventListener('mouseenter', () => document.querySelectorAll('.ctxmenu.sub').forEach((x) => x.remove()));
+      row.addEventListener('click', () => {
+        hideContextMenu();
+        it.action();
+      });
+    }
     el.appendChild(row);
   }
   document.body.appendChild(el);
