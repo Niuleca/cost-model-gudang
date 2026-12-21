@@ -157,7 +157,9 @@ test('pembuat rak menghitung posisi palet', async () => {
   assert.equal(r.meta.posisiPalet, 3 * 2 * 5);
   const b = r.model.bounds();
   assert.ok(Math.abs(b.max.x - (3 * (2.7 + 0.09) + 0.09)) < 1e-6);
-  assert.equal(b.max.z, 6);
+  // 4 level otomatis: palet 0,15 + barang 1,25 + clearance 0,1 + balok 0,12 = 1,62 m per level
+  assert.deepEqual(r.meta.elevasi, [1.62, 3.24, 4.86, 6.48]);
+  assert.ok(Math.abs(r.meta.tinggi - 6.98) < 1e-9);
   const r2 = buildRack({ bay: 1, level: 3, lantaiDasar: false, tampilkanPalet: false });
   assert.equal(r2.meta.posisiPalet, 6);
 });
@@ -211,8 +213,10 @@ test('ekspor Excel: jumlah rak, posisi palet, dan rumus total', async () => {
   const ws = wb.getWorksheet('Daftar Rak');
   const total = ws.getRow(7); // header baris 3, 3 rak, total baris 7
   assert.equal(total.getCell(2).value, 'TOTAL');
-  assert.match(total.getCell(13).value.formula, /^SUM\(M4:M6\)$/);
-  assert.equal(total.getCell(13).value.result, 72);
+  assert.equal(ws.getRow(3).getCell(17).value, 'Posisi palet');
+  assert.match(total.getCell(17).value.formula, /^SUM\(Q4:Q6\)$/);
+  assert.equal(total.getCell(17).value.result, 72);
+  assert.match(ws.getRow(4).getCell(17).value.formula, /^C4\*L4\*K4-P4$/);
   const ring = wb.getWorksheet('Ringkasan');
   const vals = [];
   ring.eachRow((row) => vals.push([row.getCell(2).value, row.getCell(3).value]));

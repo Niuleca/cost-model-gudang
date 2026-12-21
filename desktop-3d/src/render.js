@@ -292,6 +292,11 @@ export class RenderEngine {
     // batas model untuk matahari & tanah
     const box = new THREE.Box3();
     for (const m of meshes) {
+      if (m.isInstancedMesh) {
+        m.computeBoundingBox();
+        if (m.boundingBox) box.union(m.boundingBox.clone().applyMatrix4(m.matrixWorld));
+        continue;
+      }
       m.geometry.computeBoundingBox?.();
       if (m.geometry.boundingBox) box.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld));
     }

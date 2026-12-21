@@ -578,6 +578,8 @@ export class MoveTool extends Tool {
     super.reset();
     this.active = false;
     this.undoBefore = null;
+    this.posAwal = null;
+    this.salinanCepat = [];
   }
   // dipanggil sesudah Tempel: hasil tempelan langsung ikut kursor
   startPasted(undoBefore, base) {
@@ -587,6 +589,8 @@ export class MoveTool extends Tool {
     this.verts = this.model.verticesOf(this.ents.faces, this.ents.edges);
     this.base = base.clone();
     this.before = this.model.snapshot();
+    this.posAwal = this.ents.instances.length && !this.ents.faces.length && !this.ents.edges.length ? new Map(this.ents.instances.map((id) => [id, [...(this.model.instances.get(id)?.m || [])]])) : null;
+    this.salinanCepat = [];
     this.undoBefore = undoBefore;
     this.active = true;
     this.delta = new THREE.Vector3();
@@ -622,8 +626,41 @@ export class MoveTool extends Tool {
     this.viewer.render();
   }
   apply(delta, count = 1, divide = false) {
-    this.model.restore(this.before);
     const sel = this.app.sel;
+    // jalur cepat: hanya grup/komponen/rak yang dipindah atau disalin satu kali (saat menyeret).
+    // Tidak memulihkan seluruh model tiap gerakan mouse, sehingga rak massal tetap ringan digeser.
+    if (count === 1 && this.posAwal && !this.ents.faces.length && !this.ents.edges.length) {
+      const M0 = this.posAwal;
+      for (const id of this.salinanCepat || []) this.model.instances.delete(id);
+      this.salinanCepat = [];
+      const T = new THREE.Matrix4().makeTranslation(delta.x, delta.y, delta.z);
+      for (const [id, m] of M0) {
+        const inst = this.model.instances.get(id);
+        if (inst && m.length) inst.m = this.copy ? [...m] : new THREE.Matrix4().multiplyMatrices(T, new THREE.Matrix4().fromArray(m)).toArray();
+      }
+      if (this.copy) {
+        sel.instances.clear();
+        const pairs = [];
+        for (const [id, m] of M0) {
+          const src = this.model.instances.get(id);
+          if (!src || !m.length) continue;
+          const nid = this.model.addInstance(src.defId, new THREE.Matrix4().multiplyMatrices(T, new THREE.Matrix4().fromArray(m)), src.mat);
+          pairs.push([id, nid]);
+          this.salinanCepat.push(nid);
+          sel.instances.add(nid);
+        }
+        this.model.copyKelompok(pairs);
+      } else {
+        sel.instances.clear();
+        for (const id of M0.keys()) sel.instances.add(id);
+      }
+      this.app.setVCB('Jarak', formatLength(delta.length()));
+      this.app.refresh();
+      return;
+    }
+    this.posAwal = null;
+    this.salinanCepat = [];
+    this.model.restore(this.before);
     const insts = this.ents.instances || [];
     if (this.copy) {
       sel.faces.clear();
@@ -673,6 +710,8 @@ export class MoveTool extends Tool {
       this.verts = this.model.verticesOf(this.ents.faces, this.ents.edges);
       this.base = this.lastInf.point.clone();
       this.before = this.model.snapshot();
+      this.posAwal = this.ents.instances.length && !this.ents.faces.length && !this.ents.edges.length ? new Map(this.ents.instances.map((id) => [id, [...(this.model.instances.get(id)?.m || [])]])) : null;
+      this.salinanCepat = [];
       this.active = true;
       this.delta = new THREE.Vector3();
       this.app.setHint('Klik titik tujuan, atau ketik jarak lalu Enter. Ctrl = salin, Esc = batal.');
@@ -1239,4 +1278,81 @@ function boxPoints(b) {
   const out = [];
   for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) out.push(new THREE.Vector3(x, y, z));
   return out;
+}
+
+// ---------- Pilih area di lantai (untuk rak massal / blok tumpuk / grid kolom) ----------
+export class AreaTool extends Tool {
+  name = 'area';
+  hint = 'Klik pojok pertama area di lantai, lalu pojok seberangnya. Atau ketik "panjang;lebar" + Enter setelah klik pertama.';
+  vcbLabel = 'Area';
+  start(cb, judul) {
+    this.cb = cb;
+    this.judul = judul || 'area';
+    this.reset();
+    this.app.setHint(`${this.judul}: ` + this.hint);
+  }
+  reset() {
+    super.reset();
+    this.p1 = null;
+    this.cur = null;
+  }
+  titik(e) {
+    const inf = infer(this.viewer, this.model, e.x, e.y, {});
+    this.lastInf = inf;
+    let q = null;
+    if (inf && inf.type !== 'face' && inf.type !== 'ground') q = inf.point.clone();
+    else q = this.viewer.ray(e.x, e.y).intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3());
+    if (q) q.z = 0;
+    return { q, inf };
+  }
+  gambar(q) {
+    const p = this.p1;
+    const z = 0.02;
+    const pts = [new THREE.Vector3(p.x, p.y, z), new THREE.Vector3(q.x, p.y, z), new THREE.Vector3(q.x, q.y, z), new THREE.Vector3(p.x, q.y, z)];
+    this.viewer.addPolygon(pts, 0x2f6fc0, 0.18);
+    this.viewer.addLine([...pts, pts[0]], 0x2f6fc0);
+  }
+  onMove(e) {
+    this.viewer.clearOverlay();
+    const { q, inf } = this.titik(e);
+    this.app.showInference(inf && inf.type !== 'face' && inf.type !== 'ground' ? inf : null);
+    if (this.p1 && q) {
+      this.cur = q;
+      this.gambar(q);
+      this.app.setVCB('Area', `${formatLength(Math.abs(q.x - this.p1.x), false)}; ${formatLength(Math.abs(q.y - this.p1.y), false)}`);
+    }
+    this.viewer.render();
+  }
+  onDown(e) {
+    if (e.button !== 0) return;
+    const { q } = this.titik(e);
+    if (!q) return;
+    if (!this.p1) {
+      this.p1 = q;
+      this.app.setHint(`${this.judul}: klik pojok seberang, atau ketik "panjang;lebar" lalu Enter (mis. 60;40).`);
+      return;
+    }
+    this.selesai(q);
+  }
+  selesai(q) {
+    const a = { x0: Math.min(this.p1.x, q.x), x1: Math.max(this.p1.x, q.x), y0: Math.min(this.p1.y, q.y), y1: Math.max(this.p1.y, q.y) };
+    if (a.x1 - a.x0 < 0.5 || a.y1 - a.y0 < 0.5) return this.app.flash('Area terlalu kecil');
+    const cb = this.cb;
+    this.reset();
+    this.viewer.clearOverlay();
+    this.app.setTool('select');
+    cb && cb(a);
+  }
+  onVCB(text) {
+    if (!this.p1) return this.app.flash('Klik pojok pertama dulu');
+    const parts = text.split(/[;x×]/i).map((s) => parseLength(s.trim()));
+    if (parts.length < 2 || parts.some((v) => v === null || v <= 0)) return this.app.flash('Ketik panjang;lebar, mis. 60;40');
+    const sx = this.cur && this.cur.x < this.p1.x ? -1 : 1;
+    const sy = this.cur && this.cur.y < this.p1.y ? -1 : 1;
+    this.selesai(new THREE.Vector3(this.p1.x + sx * parts[0], this.p1.y + sy * parts[1], 0));
+  }
+  cancel() {
+    this.viewer.clearOverlay();
+    super.cancel();
+  }
 }

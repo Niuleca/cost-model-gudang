@@ -1,7 +1,7 @@
 {
   "name": "esa-gudang-3d",
   "productName": "Esa",
-  "version": "0.7.5",
+  "version": "0.8.0",
   "description": "Aplikasi desktop pemodelan 3D untuk layout gudang (offline)",
   "main": "main.cjs",
   "private": true,
@@ -16,7 +16,8 @@
     "electron": "^33.2.1",
     "esbuild": "^0.24.2",
     "exceljs": "^4.4.0",
-    "three": "^0.171.0"
+    "three": "^0.171.0",
+    "three-mesh-bvh": "^0.10.1"
   },
   "type": "module"
 }

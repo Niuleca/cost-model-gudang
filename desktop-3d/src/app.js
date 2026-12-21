@@ -6,7 +6,7 @@ import { ICONS } from './icons.js';
 import { formatLength, formatArea, setUnit, getUnit, UNITS } from './units.js';
 import { LIBRARY, materialInfo, materialName, swatchStyle } from './materials.js';
 import { buildMenuBar } from './menu.js';
-import { buildRack, RACK_DEFAULTS } from './rack.js';
+import { GUDANG } from './gudang.js';
 import { showDialog } from './dialog.js';
 import * as THREE from 'three';
 import { exportOBJ, exportSTL } from './export.js';
@@ -113,6 +113,7 @@ class App {
       tb.appendChild(b);
     }
     this.tools.place = new T.PlaceTool(this);
+    this.tools.area = new T.AreaTool(this);
     const fa = document.getElementById('file-actions');
     fa.append(
       this.iconButton('new', 'Baru (Ctrl+N)', () => this.newFile()),
@@ -280,7 +281,14 @@ class App {
       ] },
       { label: 'Gudang', items: [
         { label: 'Buat Rak Palet…', action: () => this.createRack() },
+        { label: 'Rak Massal di Area…', action: () => this.rakMassal(false) },
+        { label: 'Rak Massal di area terakhir…', action: () => this.rakMassal(true), enabled: () => !!this.lastAreaRak },
+        { label: 'Blok Tumpuk (Block Stack) di Area…', action: () => this.blokTumpuk(false) },
+        { label: 'Blok Tumpuk di area terakhir…', action: () => this.blokTumpuk(true), enabled: () => !!this.lastAreaBlok },
+        { label: 'Grid Kolom / Pilar…', action: () => this.gridKolom() },
+        '-',
         { label: 'Pilih Semua Rak', action: () => this.selectAllRacks() },
+        { label: 'Pilih Semua Blok Tumpuk', action: () => this.selectAllRacks('blok') },
         '-',
         { label: 'Tambah Orang…', action: () => this.createPeople() },
         { label: 'Variasikan Orang Terpilih', items: [
@@ -310,7 +318,7 @@ class App {
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.7.5\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
+        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.8.0\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
       ] },
     ];
   }
@@ -794,32 +802,6 @@ class App {
     this.refresh();
   }
 
-  async createRack() {
-    const last = this.lastRack || RACK_DEFAULTS;
-    const r = await showDialog({
-      title: 'Buat Rak Palet Selektif',
-      note: 'Rak dibuat sebagai komponen: perbanyak dengan Pindah + Ctrl lalu ketik x10, dan semua salinan ikut berubah bila satu diedit.',
-      fields: [
-        { key: 'bay', label: 'Jumlah bay', type: 'number', value: last.bay, min: 1, max: 50, integer: true },
-        { key: 'panjangBay', label: 'Panjang balok per bay', type: 'number', value: last.panjangBay, satuan: 'm', min: 0.5, max: 6 },
-        { key: 'kedalaman', label: 'Kedalaman rangka', type: 'number', value: last.kedalaman, satuan: 'm', min: 0.3, max: 3 },
-        { key: 'tinggi', label: 'Tinggi tiang', type: 'number', value: last.tinggi, satuan: 'm', min: 1, max: 40 },
-        { key: 'level', label: 'Jumlah level balok', type: 'number', value: last.level, min: 1, max: 20, integer: true },
-        { key: 'paletPerBay', label: 'Palet per bay per level', type: 'number', value: last.paletPerBay, min: 1, max: 6, integer: true },
-        { key: 'lantaiDasar', label: 'Palet juga di lantai (level dasar)', type: 'checkbox', value: last.lantaiDasar },
-        { key: 'tampilkanPalet', label: 'Tampilkan palet & muatan', type: 'checkbox', value: last.tampilkanPalet },
-      ],
-      ok: 'Buat & Tempatkan',
-    });
-    if (!r) return;
-    this.lastRack = r;
-    if (this.ctx) this.exitEdit();
-    const { model, meta, nama } = buildRack(r);
-    const before = this.root.snapshot();
-    const defId = this.root.addDefinition(nama, 'component', model, meta);
-    this.startPlacing(defId, before);
-  }
-
   async renameDefinition(defId) {
     const d = this.root.defs.get(defId);
     if (!d) return;
@@ -861,7 +843,7 @@ class App {
     if (!defs.length) html += '<div class="empty small">Belum ada komponen. Pilih geometri lalu tekan G, atau buat rak.</div>';
     for (const d of defs) {
       const n = this.root.instanceCount(d.id);
-      const pal = d.meta?.jenis === 'rak' ? ` · ${d.meta.posisiPalet} palet/rak` : '';
+      const pal = d.meta?.jenis === 'rak' ? ` · ${d.meta.posisiPalet} palet/rak` : d.meta?.jenis === 'blok' ? ` · ${d.meta.posisiPalet} palet/lajur` : '';
       html += `<div class="comp-row${this.ctx?.defId === d.id ? ' editing' : ''}"><div class="comp-name" title="${esc(d.name)}">${esc(d.name)}<small>${n}× di model${pal}</small></div>
         <div class="comp-acts">
           <button title="Tempatkan salinan baru" data-act="place" data-id="${d.id}">＋</button>
@@ -1538,7 +1520,14 @@ class App {
         const b = this.root.instanceBounds(inst.id);
         if (b) html += row('Posisi', `${formatLength(b.min.x, false)}; ${formatLength(b.min.y, false)}; ${formatLength(b.min.z, false)}`) + row('Ukuran (X×Y×Z)', dims(b));
         if (inst.mat) html += row('Warna', materialName(inst.mat));
-        if (d.meta && d.meta.jenis === 'rak') html += row('Posisi palet', d.meta.posisiPalet);
+        if (d.meta && d.meta.jenis === 'rak') {
+          html += row('Posisi palet', d.meta.posisiPalet);
+          if (d.meta.elevasi?.length) html += row('Atas balok', d.meta.elevasi.map((z) => formatLength(z, false)).join(' · '));
+          if (d.meta.beamToBeamHitung?.length) html += row('Beam to beam', [...new Set(d.meta.beamToBeamHitung.map((z) => formatLength(z, false)))].join(' / '));
+          if (d.meta.tinggiBarang) html += row('Tinggi barang', formatLength(d.meta.tinggiBarang));
+          if (d.meta.bayUnderpass?.length) html += row('Bay underpass', d.meta.bayUnderpass.join(', '));
+        }
+        if (d.meta?.jenis === 'blok') html += row('Posisi palet', d.meta.posisiPalet) + row('Susunan', `${d.meta.dalam} dalam × ${d.meta.tingkat} tingkat`);
         if (d.meta?.jenis === 'orang') html += row('Tinggi badan', formatLength(d.meta.tinggi)) + row('Tinggi mata', formatLength(d.meta.tinggiMata)) + row('Pose', POSE[d.meta.pose] || d.meta.pose);
         if (d.meta?.jenis === 'lampu') html += row('Cahaya', `${d.meta.lumen.toLocaleString('id-ID')} lm · ${d.meta.suhu} K`) + row('Tinggi pasang', formatLength(d.meta.tinggi));
         if (d.meta?.jenis === 'impor') html += row('Berkas asal', esc(d.meta.berkas)) + row('Segitiga', d.meta.segitiga.toLocaleString('id-ID'));
@@ -1600,14 +1589,21 @@ class App {
     // ringkasan rak untuk perhitungan kapasitas
     let racks = 0;
     let pallets = 0;
+    let lajur = 0;
+    let palBlok = 0;
     for (const inst of this.root.instances.values()) {
       const meta = this.root.defs.get(inst.defId)?.meta;
       if (meta && meta.jenis === 'rak') {
         racks++;
         pallets += meta.posisiPalet;
+      } else if (meta && meta.jenis === 'blok') {
+        lajur++;
+        palBlok += meta.posisiPalet;
       }
     }
-    if (racks) mh += row('Jumlah rak', racks) + row('Total posisi palet', `<b>${pallets.toLocaleString('id-ID')}</b>`);
+    if (racks) mh += row('Jumlah rak', racks) + row('Posisi palet rak', `<b>${pallets.toLocaleString('id-ID')}</b>`);
+    if (lajur) mh += row('Lajur blok tumpuk', lajur) + row('Posisi palet blok', `<b>${palBlok.toLocaleString('id-ID')}</b>`);
+    if (racks && lajur) mh += row('Total posisi palet', `<b>${(pallets + palBlok).toLocaleString('id-ID')}</b>`);
     let orang = 0;
     let lampu = 0;
     for (const inst of this.root.instances.values()) {
@@ -1996,6 +1992,7 @@ class App {
       return;
     }
     if (k === 'Enter' && this.vcbBuffer) {
+      e.preventDefault(); // agar Enter ini tidak ikut menekan OK pada dialog yang baru terbuka
       const text = this.vcbBuffer;
       this.clearVCB();
       this.tool.onVCB(text);
@@ -2050,10 +2047,10 @@ class App {
     }
   }
 
-  selectAllRacks() {
+  selectAllRacks(jenis = 'rak') {
     if (this.ctx) this.exitEdit(false);
     this.clearSelection(false);
-    for (const i of this.root.instances.values()) if (this.root.defs.get(i.defId)?.meta?.jenis === 'rak') this.sel.instances.add(i.id);
+    for (const i of this.root.instances.values()) if (this.root.defs.get(i.defId)?.meta?.jenis === jenis) this.sel.instances.add(i.id);
     this.setTool('select');
     this.refresh();
   }
@@ -2137,4 +2134,5 @@ function pickFile() {
   });
 }
 
+Object.assign(App.prototype, GUDANG);
 window.app = new App();

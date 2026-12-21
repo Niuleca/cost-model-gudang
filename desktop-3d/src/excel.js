@@ -35,6 +35,10 @@ export function rackReport(root) {
       tingkat,
       paletPerBay: m.paletPerBay,
       posisiPalet: m.posisiPalet,
+      hilang: m.posisiHilang || 0,
+      underpass: (m.bayUnderpass || []).join(', '),
+      b2b: m.beamToBeamHitung && m.beamToBeamHitung.length ? [...new Set(m.beamToBeamHitung.map((x) => round(x, 3)))].join(' / ') : m.ruangLevel ? String(round(m.ruangLevel, 3)) : '',
+      tinggiBarang: m.tinggiBarang || 0,
       x: b ? b.min.x : 0,
       y: b ? b.min.y : 0,
       cx: b ? (b.min.x + b.max.x) / 2 : 0,
@@ -53,7 +57,7 @@ export function rackReport(root) {
   const types = new Map();
   const namaDipakai = new Map();
   for (const r of racks) {
-    const key = JSON.stringify([r.nama, r.bay, r.panjangBay, r.kedalaman, r.tinggi, r.level, r.lantaiDasar, r.paletPerBay]);
+    const key = JSON.stringify([r.nama, r.bay, r.panjangBay, r.kedalaman, r.tinggi, r.level, r.lantaiDasar, r.paletPerBay, r.underpass, r.b2b]);
     if (!types.has(key)) {
       const n = (namaDipakai.get(r.nama) || 0) + 1;
       namaDipakai.set(r.nama, n);
@@ -63,13 +67,26 @@ export function rackReport(root) {
     t.jumlah++;
     r.nama = t.nama;
   }
+  // blok tumpuk: per lajur, dikelompokkan per jenis (dalam × tingkat)
+  const blok = new Map();
+  for (const inst of root.instances.values()) {
+    const d = root.defs.get(inst.defId);
+    const m = d && d.meta;
+    if (!m || m.jenis !== 'blok') continue;
+    const key = d.id;
+    if (!blok.has(key)) blok.set(key, { nama: d.name, dalam: m.dalam, tingkat: m.tingkat, posisi: m.posisiPalet, tapak: round(m.paletL * m.panjangLajur, 4), jumlah: 0 });
+    blok.get(key).jumlah++;
+  }
+  const blokJenis = [...blok.values()].sort((a, b) => b.dalam - a.dalam || b.jumlah - a.jumlah);
   const totals = {
+    lajur: blokJenis.reduce((s, b) => s + b.jumlah, 0),
+    posisiBlok: blokJenis.reduce((s, b) => s + b.jumlah * b.posisi, 0),
     rak: racks.length,
     bay: racks.reduce((s, r) => s + r.bay, 0),
     posisiPalet: racks.reduce((s, r) => s + r.posisiPalet, 0),
     tapak: round(racks.reduce((s, r) => s + r.tapak, 0), 4),
   };
-  return { racks, types: [...types.values()].sort((a, b) => b.jumlah - a.jumlah), totals };
+  return { racks, types: [...types.values()].sort((a, b) => b.jumlah - a.jumlah), totals, blokJenis };
 }
 
 // luas bidang lantai (z = 0, menghadap atas/bawah) di model utama
@@ -109,6 +126,10 @@ export async function buildRackWorkbook(root, { judul = 'Tanpa judul', planImage
     ['Lantai dasar', 8, 'lantaiDasar', '@'],
     ['Tingkat palet', 8, 'tingkat', '0'],
     ['Palet per level per bay', 10, 'paletPerBay', '0'],
+    ['Beam to beam (m)', 11, 'b2b', '@'],
+    ['Tinggi barang (m)', 9, 'tinggiBarang', '0.00'],
+    ['Bay underpass', 9, 'underpass', '@'],
+    ['Posisi hilang (underpass)', 10, 'hilang', '#,##0'],
     ['Posisi palet', 10, 'posisiPalet', '#,##0'],
     ['Luas tapak (m²)', 11, 'tapak', '#,##0.00'],
     ['Posisi X (m)', 10, 'x', '0.00'],
@@ -133,7 +154,7 @@ export async function buildRackWorkbook(root, { judul = 'Tanpa judul', planImage
       const c = daftar.getCell(row, C[key]);
       if (key === 'lantaiDasar') c.value = r.lantaiDasar ? 'Ya' : 'Tidak';
       else if (key === 'tingkat') c.value = { formula: `${L('level')}${row}+IF(${L('lantaiDasar')}${row}="Ya",1,0)`, result: r.tingkat };
-      else if (key === 'posisiPalet') c.value = { formula: `${L('bay')}${row}*${L('paletPerBay')}${row}*${L('tingkat')}${row}`, result: r.posisiPalet };
+      else if (key === 'posisiPalet') c.value = { formula: `${L('bay')}${row}*${L('paletPerBay')}${row}*${L('tingkat')}${row}-${L('hilang')}${row}`, result: r.posisiPalet };
       else if (key === 'tapak') c.value = { formula: `${L('panjangTotal')}${row}*${L('kedalaman')}${row}`, result: r.tapak };
       else c.value = typeof r[key] === 'number' ? round(r[key], 3) : r[key];
       c.numFmt = fmt;
@@ -178,7 +199,7 @@ export async function buildRackWorkbook(root, { judul = 'Tanpa judul', planImage
       { formula: `B${row}*C${row}`, result: t.jumlah * t.bay },
       t.tingkat,
       t.paletPerBay,
-      { formula: `C${row}*E${row}*F${row}`, result: t.posisiPalet },
+      t.hilang ? t.posisiPalet : { formula: `C${row}*E${row}*F${row}`, result: t.posisiPalet },
       { formula: `B${row}*G${row}`, result: t.jumlah * t.posisiPalet },
       round(t.tapak, 3),
       { formula: `B${row}*I${row}`, result: round(t.jumlah * t.tapak, 4) },
@@ -253,6 +274,14 @@ export async function buildRackWorkbook(root, { judul = 'Tanpa judul', planImage
   const cPP = line('Total posisi palet', { formula: `'Daftar Rak'!$${L('posisiPalet')}$${rT}`, result: rep.totals.posisiPalet }, 'PP', 'Termasuk lantai dasar bila dipakai', { bold: true });
   const cTapak = line('Luas tapak rak', { formula: `'Daftar Rak'!$${L('tapak')}$${rT}`, result: rep.totals.tapak }, 'm²', 'Panjang rak × kedalaman, tanpa gang', { fmt: '#,##0.00' });
   r++;
+  let cBlok = null;
+  if (rep.blokJenis.length) {
+    sect('Blok tumpuk (block stack)');
+    line('Jumlah lajur', { formula: `'Blok Tumpuk'!$B$${4 + rep.blokJenis.length}`, result: rep.totals.lajur }, 'lajur');
+    cBlok = line('Posisi palet blok tumpuk', { formula: `'Blok Tumpuk'!$F$${4 + rep.blokJenis.length}`, result: rep.totals.posisiBlok }, 'PP', 'Lajur × dalam × tingkat', { bold: true });
+    line('Total posisi palet (rak + blok)', { formula: `${cPP}+${cBlok}`, result: rep.totals.posisiPalet + rep.totals.posisiBlok }, 'PP', '', { bold: true });
+    r++;
+  }
   sect('Luas gudang (dari model)');
   const cLantai = line('Luas lantai (bidang di z = 0)', round(lantai, 2), 'm²', lantai ? 'Gambar lantai gudang sebagai bidang agar terhitung' : 'Belum ada bidang lantai di model', { fmt: '#,##0.00' });
   if (b) line('Ukuran batas model (X × Y × Z)', `${fmt2(b.max.x - b.min.x)} × ${fmt2(b.max.y - b.min.y)} × ${fmt2(b.max.z - b.min.z)}`, 'm');
@@ -282,6 +311,39 @@ export async function buildRackWorkbook(root, { judul = 'Tanpa judul', planImage
   r++;
   ringkas.getCell(r, 2).value = 'Rincian per rak ada di sheet "Daftar Rak", per jenis di "Per Jenis", dan gambar denah bernomor di "Denah".';
   ringkas.getCell(r, 2).font = { size: 9, color: { argb: 'FF6B7280' } };
+
+  // ----- Blok Tumpuk -----
+  if (rep.blokJenis.length) {
+    const bs = wb.addWorksheet('Blok Tumpuk', { properties: { tabColor: { argb: PEACH } }, views: [{ state: 'frozen', ySplit: 3 }] });
+    const kb = [['Jenis lajur', 44], ['Jumlah lajur', 11], ['Palet ke dalam', 10], ['Tingkat', 9], ['Posisi per lajur', 11], ['Total posisi palet', 13], ['Tapak per lajur (m²)', 12], ['Total tapak (m²)', 12]];
+    title(bs, 'Blok Tumpuk', `${judul} · ${rep.totals.lajur} lajur · ${fmtInt(rep.totals.posisiBlok)} posisi palet`, kb.length);
+    kb.forEach(([h, w], i) => {
+      bs.getColumn(i + 1).width = w;
+      header(bs.getCell(H, i + 1)).value = h;
+    });
+    bs.getRow(H).height = 32;
+    rep.blokJenis.forEach((t, i) => {
+      const row = r0 + i;
+      const vals = [t.nama, t.jumlah, t.dalam, t.tingkat, { formula: `C${row}*D${row}`, result: t.posisi }, { formula: `B${row}*E${row}`, result: t.jumlah * t.posisi }, t.tapak, { formula: `B${row}*G${row}`, result: round(t.jumlah * t.tapak, 4) }];
+      const fm = ['@', '#,##0', '0', '0', '#,##0', '#,##0', '#,##0.00', '#,##0.00'];
+      vals.forEach((v, c) => {
+        const cell = bs.getCell(row, c + 1);
+        cell.value = v;
+        cell.numFmt = fm[c];
+        cell.border = thin();
+      });
+    });
+    const bN = r0 + rep.blokJenis.length - 1;
+    const bT = bN + 1;
+    bs.getCell(bT, 1).value = 'TOTAL';
+    for (const [col, res] of [['B', rep.totals.lajur], ['F', rep.totals.posisiBlok], ['H', 0]]) bs.getCell(`${col}${bT}`).value = { formula: `SUM(${col}${r0}:${col}${bN})`, result: res };
+    for (let c = 1; c <= kb.length; c++) {
+      const cell = bs.getCell(bT, c);
+      cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = fill(NAVY);
+      cell.numFmt = c >= 7 ? '#,##0.00' : '#,##0';
+    }
+  }
 
   // ----- Denah -----
   if (planImage) {

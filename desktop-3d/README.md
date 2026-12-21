@@ -109,6 +109,50 @@ Berkas lama `.rancang` tetap bisa dibuka.
 Catatan: Potong Bidang bekerja pada geometri di konteks yang sedang dibuka (di luar grup, atau di dalam
 grup yang sedang diedit).
 
+## Rak, rak massal & blok tumpuk (0.8)
+
+**Buat Rak Palet** (menu Gudang) kini dihitung seperti di lapangan:
+
+- **Palet & barang:** ukuran palet, tebal palet, **tinggi barang di atas palet**, clearance, tinggi profil balok.
+- **Beam to beam otomatis** = palet + barang + clearance + balok (mis. 0,15 + 1,50 + 0,10 + 0,12 = 1,87 m),
+  atau ketik sendiri per level, mis. `2;1,8` (level berikutnya memakai angka terakhir).
+- **Jumlah level** tetap, atau `0` = sebanyak yang muat di bawah **tinggi maks. barang teratas**.
+- **Underpass:** nomor bay yang dijadikan terowongan (mis. `2` atau `2;5`) dan tinggi bebasnya. Level di
+  bawah tinggi bebas dihapus, diberi balok pengaman kuning, dan posisi palet dikurangi otomatis.
+- Kotak info di bawah dialog langsung menunjukkan beam to beam, atas balok tiap level, tinggi tiang, dan
+  jumlah posisi palet.
+
+**Rak Massal di Area…** — pilih bidang lantai lalu jalankan, atau klik dua pojok area (bisa ketik
+`panjang;lebar` + Enter). Mengisi seluruh area sekaligus:
+
+- Arah baris X/Y, **back-to-back** atau tunggal, lebar lorong, celah antar-rak (flue), jarak ke tepi,
+  gang potong (tiap N bay), dan **underpass tiap N bay**.
+- **Menyesuaikan kolom/pilar:** kolom, dinding, dan benda di area terdeteksi otomatis. Cara penyesuaian:
+  *Otomatis* (pilih yang posisi paletnya paling banyak), *Kolom di celah back-to-back* (modul digeser supaya
+  pilar jatuh di flue), atau *Potong baris di sekitar kolom*. Kolom di lorong dihindari.
+- Pratinjau biru tampil di belakang dialog dan berubah saat isian diubah, lengkap dengan jumlah rak, bay,
+  dan posisi palet. Hasilnya satu grup (Ctrl+Z membatalkan semuanya); *Rak Massal di area terakhir*
+  membuka ulang dialog di area yang sama.
+
+**Blok Tumpuk (Block Stack) di Area…** — lajur palet ditumpuk tanpa rak: ukuran palet, tinggi barang,
+jumlah tingkat (atau dibatasi tinggi maks.), kedalaman lajur, lorong. Lajur yang terhalang kolom
+dipendekkan, bukan dibuang.
+
+**Grid Kolom / Pilar…** — membuat kolom beton dari titik awal, jumlah, dan bentang (bentang bisa
+berbeda-beda, mis. `12;12;9`).
+
+**Excel:** Daftar Rak menambah kolom beam to beam, tinggi barang, bay underpass, dan posisi yang hilang
+karena underpass; lembar baru **Blok Tumpuk**; Ringkasan menjumlah posisi palet rak + blok.
+
+Catatan: area berupa persegi panjang searah sumbu X/Y.
+
+## Kelancaran untuk gudang besar (0.8)
+
+- Rak/komponen yang sama digambar bersamaan (instancing): 600 rak turun dari ±2.800 menjadi ±11 draw call.
+- Snap ke titik rak dan pemilihan memakai struktur pencarian (BVH), jadi kursor tetap ringan walau ada
+  ratusan ribu titik.
+- Memindah/menyalin grup rak (alat Pindah) tidak lagi memuat ulang seluruh model pada tiap gerakan mouse.
+
 ## Geser (Tangan) & kelancaran (0.7.5)
 
 - **Geser memegang titik:** titik benda/lantai yang diklik saat mulai menyeret selalu menempel di bawah
@@ -188,7 +232,9 @@ Batasan: render memakai GPU (WebGL), belum ada mode CPU/path tracing dan pass re
 - `src/export.js`: ekspor OBJ dan STL
 - `src/app.js`: antarmuka, urungkan/ulangi, berkas, mode edit grup/komponen, gambar ukuran (SVG)
 - `build/icon.ico`, `assets/logo.png`: ikon dan logo Esa
-- `src/rack.js`: pembuat rak palet selektif
+- `src/rack.js`: pembuat rak palet selektif, blok tumpuk, kolom
+- `src/tata.js`: penataan rak massal & blok tumpuk di area (menghindari kolom)
+- `src/gudang.js`: dialog Rak Massal, Blok Tumpuk, Grid Kolom
 - `src/excel.js`: ekspor jumlah rak & posisi palet ke .xlsx (ExcelJS, offline)
 - `src/menu.js`, `src/dialog.js`: baris menu dan kotak dialog
 - `src/people.js`: orang prosedural & lampu
