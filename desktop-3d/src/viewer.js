@@ -54,6 +54,35 @@ export const THEME = {
   preview: 0x1f2a44,
 };
 
+// cahaya dihaluskan antar-segitiga yang hampir sejajar (tubuh orang) tanpa menambah segitiga
+function haluskanNormal(geo) {
+  const p = geo.attributes.position.array;
+  const n = geo.attributes.normal.array;
+  const asli = Float32Array.from(n);
+  const sama = new Map();
+  for (let i = 0; i < p.length; i += 3) {
+    const k = `${Math.round(p[i] * 2000)},${Math.round(p[i + 1] * 2000)},${Math.round(p[i + 2] * 2000)}`;
+    const list = sama.get(k);
+    if (list) list.push(i);
+    else sama.set(k, [i]);
+  }
+  for (const list of sama.values()) {
+    for (const i of list) {
+      let x = 0, y = 0, z = 0;
+      for (const j of list) {
+        if (asli[i] * asli[j] + asli[i + 1] * asli[j + 1] + asli[i + 2] * asli[j + 2] < 0.45) continue;
+        x += asli[j];
+        y += asli[j + 1];
+        z += asli[j + 2];
+      }
+      const l = Math.hypot(x, y, z) || 1;
+      n[i] = x / l;
+      n[i + 1] = y / l;
+      n[i + 2] = z / l;
+    }
+  }
+}
+
 export class Viewer {
   constructor(container) {
     this.container = container;
@@ -416,6 +445,7 @@ export class Viewer {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geo.computeVertexNormals();
+    if (def.meta?.halus) haluskanNormal(geo);
     geo.computeBoundingSphere();
     const ep = [];
     const mids = [];

@@ -324,7 +324,7 @@ class App {
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.9.0\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
+        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.10.0\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
       ] },
     ];
   }
@@ -611,17 +611,16 @@ class App {
 
   // satu definisi orang sesuai pilihan; seragam bawaan dipakai ulang sebagai komponen yang sama
   personDef(o, keep = null) {
-    const seed = keep?.seed ?? ((Math.random() * 2 ** 31) >>> 0) + 1;
+    // variasi acak dibatasi agar definisi bisa dipakai bersama (berkas & memori tetap ringan)
+    const seed = keep?.seed ?? 1 + Math.floor(Math.random() * 6);
     const r = rng(seed);
     const gender = keep?.gender || (o.gender === 'acak' ? (r() < 0.5 ? 'pria' : 'wanita') : o.gender);
     const pose = keep?.pose || (o.pose === 'acak' ? randomPose(o.peran, r) : o.pose);
     const tinggi = keep?.tinggi || (gender === 'wanita' ? o.tinggiWanita : o.tinggiPria);
     const polos = o.variasi === 'bawaan';
-    if (polos) {
-      for (const d of this.root.defs.values()) {
-        const m = d.meta;
-        if (m?.jenis === 'orang' && m.polos && m.peran === o.peran && m.gender === gender && m.pose === pose && m.tinggi === +tinggi.toFixed(3) && m.gaya === o.gaya) return d.id;
-      }
+    for (const d of this.root.defs.values()) {
+      const m = d.meta;
+      if (m?.jenis === 'orang' && !m.barang && !!m.polos === polos && (polos || m.seed === seed) && m.peran === o.peran && m.gender === gender && m.pose === pose && m.tinggi === +tinggi.toFixed(3) && m.gaya === o.gaya) return d.id;
     }
     const { model, meta, nama } = buildPerson({ peran: o.peran, gender, pose, tinggi, gaya: o.gaya, seed, polos });
     return this.root.addDefinition(nama, 'component', model, meta);
@@ -639,7 +638,7 @@ class App {
     for (const id of ids) {
       const inst = this.root.instances.get(id);
       const m = this.root.defs.get(inst.defId).meta;
-      const seed = ((Math.random() * 2 ** 31) >>> 0) + 1;
+      const seed = 1 + Math.floor(Math.random() * 6);
       const pose = withPose ? randomPose(m.peran, rng(seed + 7)) : m.pose;
       inst.defId = this.personDef({ peran: m.peran, gaya: m.gaya, variasi: 'acak' }, { seed, gender: m.gender, pose, tinggi: m.tinggi });
     }

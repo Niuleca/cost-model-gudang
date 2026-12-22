@@ -2,6 +2,9 @@
 // Satuan meter, Z = atas. Orang menghadap −Y; titik asal = tengah telapak kaki (di lantai).
 import { Vector3 } from 'three';
 import { Model } from './model.js';
+import TUBUH from './data/tubuh.js';
+import { posekan, WILAYAH } from './tubuh.js';
+import { kursiKantor, mejaLaci, laptop } from './bentuk.js';
 
 // ---------------- pilihan ----------------
 export const PERAN = [
@@ -253,12 +256,12 @@ function outfit(peran, gender, r, opsi = {}) {
     k.baju = gender === 'wanita' ? r.pick(WARNA.blus) : r.pick(['#ffffff', '#ffffff', '#cfe0f5']);
     k.celana = k.jas;
     k.dasi = gender === 'pria' ? r.pick(WARNA.dasi) : null;
-    k.rok = gender === 'wanita' && (opsi.rok ?? r() < 0.6);
+    k.rok = gender === 'wanita' && (opsi.rok ?? false);
     k.kerah = true;
   } else {
     k.baju = gender === 'wanita' ? r.pick(WARNA.blus) : r.pick(WARNA.kemejaRapi);
     k.celana = gender === 'wanita' ? r.pick([...WARNA.rok, ...WARNA.celanaRapi]) : r.pick(WARNA.celanaRapi);
-    k.rok = gender === 'wanita' && (opsi.rok ?? r() < 0.5);
+    k.rok = gender === 'wanita' && (opsi.rok ?? false);
     k.kerah = true;
     if (gender === 'wanita' && r() < 0.35) k.jas = r.pick(WARNA.jas); // blazer opsional
   }
@@ -280,6 +283,7 @@ export function buildPerson(opts = {}) {
   const r = rng(seed);
   const k = opts.polos ? outfit(peran, gender, rng(7), { polos: true }) : outfit(peran, gender, r);
   const spec = poseSpec(pose);
+  if (opts.gaya !== 'siluet') return orang3d({ opts, gender, peran, pose, H, seed, k, spec });
   const B = new Builder();
   const W = gender === 'wanita';
   const D = {
@@ -446,20 +450,22 @@ export function buildPerson(opts = {}) {
     }
   }
 
-  const gaya = opts.gaya === 'siluet' ? 'siluet' : '3d';
   const model = new Model();
-  if (gaya === 'siluet') {
-    const warna = opts.polos ? WARNA.siluet[0] : r.pick(WARNA.siluet);
-    model.addPolysFast(flatten(B.parts, warna));
-    for (const e of model.edges.values()) e.soft = true;
-  } else model.addPolysFast(B.polys(), 60);
+  const warna = opts.polos ? WARNA.siluet[0] : r.pick(WARNA.siluet);
+  model.addPolysFast(flatten(B.parts, warna));
+  for (const e of model.edges.values()) e.soft = true;
+  const tinggiMata = D.mata - (duduk ? 0.515 * H - hipZ : -lift);
+  return { model, ...infoOrang({ opts, gender, peran, pose, H, seed, gaya: 'siluet', tinggiMata }) };
+}
+
+function infoOrang({ opts, gender, peran, pose, H, seed, gaya, tinggiMata }) {
   const meta = {
     jenis: 'orang',
     peran,
     gender,
     pose,
     tinggi: +H.toFixed(3),
-    tinggiMata: +(D.mata - (duduk ? 0.515 * H - hipZ : -lift)).toFixed(3),
+    tinggiMata: +tinggiMata.toFixed(3),
     gaya,
     seed,
     polos: !!opts.polos,
@@ -469,7 +475,176 @@ export function buildPerson(opts = {}) {
   };
   const namaPeran = { pekerja: 'Pekerja', supervisor: 'Supervisor', safety: 'Safety officer', staf: 'Staf kantor', manajer: 'Manajer' }[peran];
   const nama = `${namaPeran} ${gender} · ${POSE[pose].toLowerCase()}${gaya === 'siluet' ? ' (siluet)' : ''}`;
-  return { model, meta, nama };
+  return { meta, nama };
+}
+
+// ---------------- orang 3D (tubuh MakeHuman yang disederhanakan) ----------------
+const TEBAL = { kemeja: 0.1, plaket: 0.1, rompi: 0.22, pita: 0.25, lenganAtas: 0.1, lenganBawah: 0.1, sabuk: 0.12, celana: 0.09, rambut: 0.11 };
+
+function orang3d({ opts, gender, peran, pose, H, seed, k, spec }) {
+  const data = TUBUH[gender];
+  const V = (x, y, z) => new Vector3(x, y, z);
+  // arah pose: [samping, depan, atas] -> kerangka aset (x, y = atas, z = depan)
+  const dari = (v, s) => V(v[0] * s, v[2], v[1]);
+  const arah = {};
+  for (const [sisi, s, i] of [['R', -1, 0], ['L', 1, 1]]) {
+    const [au, ab] = ARM[spec.arms[i]];
+    const [lu, lb] = LEG[spec.legs[i]];
+    Object.assign(arah, { [`lengan.${sisi}`]: dari(au, s), [`bawah.${sisi}`]: dari(ab, s), [`paha.${sisi}`]: dari(lu, s), [`betis.${sisi}`]: dari(lb, s) });
+    // lengan tergantung tidak menembus badan
+    if (spec.arms[i] === 'gantung') arah[`lengan.${sisi}`] = V(s * 0.2, -1, 0.03);
+  }
+  const { titik, pose: tulang } = posekan(data, arah);
+  const sep = data.sepatu;
+  const geser = (sisi) => tulang[`kaki.${sisi}`].posisi.clone().sub(tulang[`kaki.${sisi}`].kepala);
+  const lantai = Math.min(geser('L').y, geser('R').y) + sep.y - 0.12;
+  const skala = H / (data.tengkorak.y + 0.1 - (sep.y - 0.12));
+  // kerangka aset -> Esa (meter, Z ke atas, muka -Y, telapak di lantai)
+  const esa = (p) => V(p.x * skala, -p.z * skala, (p.y - lantai) * skala);
+
+  const jas = k.jas;
+  const atas = jas || k.baju;
+  const warna = {
+    kepala: k.kulit, leher: k.kulit, tangan: k.kulit, bibir: gender === 'wanita' ? '#b0484a' : '#b9776b', rambut: k.rambut,
+    kemeja: atas, plaket: k.baju, lenganAtas: atas, lenganBawah: atas,
+    rompi: k.rompi || atas, pita: k.rompi ? '#dfe3e8' : atas,
+    sabuk: jas || '#2a2622', celana: k.celana,
+  };
+  const badan = [];
+  for (const w of WILAYAH) {
+    const idx = data.t[w];
+    const tebal = !k.rompi && (w === 'rompi' || w === 'pita') ? TEBAL.kemeja : TEBAL[w] || 0;
+    for (let i = 0; i < idx.length; i += 3) {
+      badan.push({ mat: warna[w], pts: [idx[i], idx[i + 1], idx[i + 2]].map((j) => esa(titik[j].p.clone().addScaledVector(titik[j].n, tebal))) });
+    }
+  }
+
+  const B = new Builder();
+  // bentuk tambahan dibuat di kerangka aset lalu dipindahkan ke Esa
+  const A = new Builder();
+  const UP = V(0, 1, 0);
+  const cincin = (x, y, z, rx, rz, n = 12) => A.ring(V(x, y, z), UP, rx, rz, n);
+  // mata & alis (kepala tidak diputar, cukup digeser)
+  const E = V(...data.mata);
+  for (const s of [-1, 1]) {
+    const x = s * Math.abs(E.x);
+    for (const [rx, ry, dz, c] of [[0.13, 0.065, 0.11, '#efece8'], [0.052, 0.058, 0.125, '#2b1d14']]) {
+      A.parts.push({ polys: [{ mat: c, pts: Array.from({ length: 8 }, (_, i) => V(x + Math.cos((i / 8) * Math.PI * 2) * rx, E.y + Math.sin((i / 8) * Math.PI * 2) * ry, E.z + dz)) }] });
+    }
+    const z = E.z + 0.3;
+    A.parts.push({ polys: [{ mat: k.rambut, pts: [V(x - s * 0.19, E.y + 0.19, z), V(x + s * 0.2, E.y + 0.2, z - 0.1), V(x + s * 0.2, E.y + 0.25, z - 0.1), V(x - s * 0.19, E.y + 0.27, z)] }] });
+  }
+  // sepatu: safety boots untuk lapangan, pantofel untuk kantor
+  const lebar = (sep.x[1] - sep.x[0]) / 2 + 0.08;
+  const cx = (sep.x[0] + sep.x[1]) / 2;
+  const [z0, z1] = sep.z;
+  const L = z1 - z0;
+  for (const [sisi, s] of [['L', 1], ['R', -1]]) {
+    const g = geser(sisi);
+    const x = s * cx + g.x;
+    const y = sep.y + g.y;
+    const irisan = (t, rx, ry, n = 10) => A.ring(V(x, y + ry - 0.05, z0 + g.z + L * t), V(0, 0, 1), rx, ry, n);
+    const tb = k.boots ? 1.18 : 0.95;
+    A.loft([irisan(-0.04, lebar * 0.45, 0.3 * tb), irisan(0.1, lebar * 0.95, 0.55 * tb), irisan(0.38, lebar, 0.62 * tb), irisan(0.65, lebar * 1.1, 0.43 * tb), irisan(0.9, lebar * 1.08, 0.37 * tb), irisan(1.03, lebar * 0.55, 0.22)], k.sepatu);
+    const sol = k.boots ? 0.13 : 0.07;
+    A.loft([irisan(-0.05, lebar * 0.5, sol), irisan(0.1, lebar * 1.04, sol), irisan(0.65, lebar * 1.17, sol), irisan(0.94, lebar * 1.12, sol), irisan(1.05, lebar * 0.6, sol)].map((c) => c.map((p) => p.add(V(0, -0.1, 0)))), k.boots ? '#161616' : '#2a2a2a');
+    const sendi = tulang[`kaki.${sisi}`].posisi;
+    const ujung = data.matakaki + g.y;
+    const R = 0.46;
+    A.loft([cincin(sendi.x, y + 0.55, sendi.z, R, R, 10), cincin(sendi.x, ujung + 0.25, sendi.z, R, R, 10)], k.celana);
+    if (k.boots) {
+      A.loft([cincin(sendi.x, y + 0.5, sendi.z, R * 1.14, R * 1.14, 10), cincin(sendi.x, ujung + 0.05, sendi.z, R * 1.12, R * 1.12, 10)], k.sepatu);
+      A.loft([cincin(sendi.x, ujung - 0.02, sendi.z, R * 1.18, R * 1.18, 10), cincin(sendi.x, ujung + 0.1, sendi.z, R * 1.18, R * 1.18, 10)], '#161616');
+    }
+  }
+  const sk = data.tengkorak;
+  const rx = (sk.x[1] - sk.x[0]) / 2;
+  const rz = (sk.z[1] - sk.z[0]) / 2;
+  const tz = (sk.z[0] + sk.z[1]) / 2;
+  if (k.helm) {
+    const y0 = E.y + 0.45;
+    const h = sk.y + 0.28 - y0;
+    A.loft([[0, 1.17], [0.38, 1.12], [0.72, 0.9], [0.93, 0.55], [1, 0.2]].map(([f, m]) => cincin(0, y0 + f * h, tz, (rx + 0.05) * m, (rz + 0.05) * m)), k.helm);
+    A.loft([cincin(0, y0 - 0.02, tz + 0.12, rx * 1.34, rz * 1.4), cincin(0, y0 + 0.08, tz + 0.12, rx * 1.3, rz * 1.36)], k.helm);
+    A.loft([cincin(0, y0 + h - 0.06, tz, 0.14, rz * 0.6, 8), cincin(0, y0 + h + 0.05, tz, 0.1, rz * 0.45, 8)], k.helm);
+  }
+  if (gender === 'wanita') {
+    const belakang = sk.z[0];
+    // rambut sebahu di samping wajah agar mudah dibedakan
+    for (const s of [-1, 1]) {
+      A.loft([[0.95, 0.88, 0.05, 0.16, 0.45], [0.2, 1.08, -0.05, 0.22, 0.6], [-0.7, 1.05, -0.2, 0.24, 0.55], [-1.55, 1.0, -0.3, 0.2, 0.4], [-1.95, 0.85, -0.3, 0.07, 0.15]].map(([dy, mx, dz, a, b]) => cincin(s * rx * mx, E.y + dy, tz + dz, a, b, 8)), k.rambut);
+    }
+    A.loft([[0.9, 0.7, 0.2], [0, 0.95, 0.35], [-1, 0.95, 0.35], [-1.9, 0.6, 0.14]].map(([dy, mx, d]) => cincin(0, E.y + dy, belakang + 0.1, rx * mx, d, 10)), k.rambut);
+    if (k.gayaRambut === 'sanggul' && !k.helm) A.loft([[-0.4, 0.2], [-0.2, 0.42], [0.2, 0.42], [0.4, 0.2]].map(([d, r]) => cincin(0, E.y + 0.4 + d, belakang - 0.15, r, r * 0.9, 10)), k.rambut);
+    else A.loft([cincin(0, E.y + 0.1, belakang, 0.32, 0.22, 10), cincin(0, E.y - 0.7, belakang - 0.1, 0.42, 0.26, 10), cincin(0, E.y - 1.9, belakang + 0.05, 0.14, 0.1, 10)], k.rambut);
+  }
+  // lidah kerah & dasi
+  const ly = data.leherY;
+  const depan = (x, y) => {
+    let z = -9;
+    for (let i = 0; i < data.w.length; i++) if (Math.abs(data.v[i * 3] - x) < 0.3 && Math.abs(data.v[i * 3 + 1] - y) < 0.3) z = Math.max(z, data.v[i * 3 + 2]);
+    return z + 0.14;
+  };
+  const datar = (pts, c, naik = 0) => A.parts.push({ polys: [{ mat: c, pts: pts.map(([x, y]) => V(x, y, depan(x, y) + naik)) }] });
+  if (!k.rompi || k.kerah) for (const s of [-1, 1]) datar(s > 0 ? [[0.04, ly - 0.75], [0.55, ly - 0.8], [0.42, ly + 0.08]] : [[-0.04, ly - 0.75], [-0.42, ly + 0.08], [-0.55, ly - 0.8]], k.baju, 0.08);
+  if (k.dasi) datar([[-0.1, ly - 0.75], [-0.17, ly - 2.1], [0, ly - 2.35], [0.17, ly - 2.1], [0.1, ly - 0.75]], k.dasi, 0.1);
+
+  for (const part of A.parts) B.parts.push({ polys: part.polys.map((q) => ({ mat: q.mat, pts: q.pts.map(esa) })) });
+
+  // barang yang dipegang & perabot
+  const tangan = ['R', 'L'].map((s) => {
+    const t = tulang[`tangan.${s}`];
+    const d = tulang[`bawah.${s}`];
+    const a = V(...data.sendi[`tangan.${s}`][1]).sub(V(...data.sendi[`tangan.${s}`][0])).applyQuaternion(d.q).multiplyScalar(0.7);
+    return esa(t.posisi.clone().add(a));
+  });
+  const kiri = tangan[1];
+  const tilt = V(0, 0.55, 1).normalize();
+  const papan = (c, w, h, t, mat, kertas) => {
+    const uy = V(0, 0, 0).crossVectors(tilt, X).normalize().negate();
+    B.obox(c, X, uy, tilt, w / 2, h / 2, t / 2, mat);
+    if (kertas) B.obox(c.clone().addScaledVector(tilt, t / 2 + 0.002), X, uy, tilt, w / 2 - 0.012, h / 2 - 0.02, 0.0015, kertas);
+  };
+  if (spec.item === 'clipboard') papan(kiri.clone().add(V(-0.05, -0.04, 0.02)), 0.23, 0.32, 0.008, '#9a6b3e', '#fbfbf7');
+  if (spec.item === 'tablet') papan(tangan[0].clone().add(tangan[1]).multiplyScalar(0.5).add(V(0, -0.02, 0.02)), 0.25, 0.17, 0.009, '#1d2129', '#4a78b0');
+  if (spec.item === 'berkas') B.obox(kiri.clone().add(V(-0.06, -0.02, 0.06)), X, Y, Z, 0.12, 0.008, 0.16, '#2f6fc0');
+  if (spec.item === 'scanner') {
+    const c = tangan[0].clone().add(V(0, -0.04, 0.02));
+    B.box(c.clone().add(V(-0.04, -0.09, 0)), c.clone().add(V(0.04, 0.07, 0.05)), '#1d2129');
+    B.box(c.clone().add(V(-0.03, -0.075, 0.05)), c.clone().add(V(0.03, -0.005, 0.053)), '#4a78b0');
+    B.box(c.clone().add(V(-0.018, 0.02, -0.11)), c.clone().add(V(0.018, 0.06, 0)), '#f2b51d');
+  }
+  if (spec.item === 'laptop') B.obox(V(kiri.x + 0.04, kiri.y - 0.05, kiri.z + 0.02), X, Y, Z, 0.011, 0.165, 0.115, '#8a9098');
+  if (spec.duduk) {
+    const pinggul = esa(tulang['paha.L'].posisi);
+    const dudukan = pinggul.z - 0.095;
+    kursiKantor(B, 0, pinggul.y + 0.02, dudukan, dudukan + 0.5, 1);
+    if (spec.meja) {
+      const mz = (tangan[0].z + tangan[1].z) / 2 - 0.04;
+      mejaLaci(B, 1.3, 0.65, mz, { y: -0.75 });
+      laptop(B, 0, (tangan[0].y + tangan[1].y) / 2 - 0.08, mz);
+    }
+  }
+
+  const model = new Model();
+  model.addPolysFast(badan, 180); // lipatan tubuh tidak digambar sebagai garis
+  // batas kulit/bibir/rambut juga tanpa garis
+  for (const e of model.edges.values()) e.soft = true;
+  const garis = new Set([k.kulit, '#b9776b', '#b0484a', k.rambut]);
+  const tetangga = new Map();
+  for (const f of model.faces.values()) for (let i = 0; i < f.loop.length; i++) {
+    const eid = model.findEdge(f.loop[i], f.loop[(i + 1) % f.loop.length]).id;
+    if (!tetangga.has(eid)) tetangga.set(eid, []);
+    tetangga.get(eid).push(f.id);
+  }
+  for (const [eid, fs] of tetangga) {
+    const mats = fs.map((id) => model.faces.get(id).mat);
+    if (mats.length === 2 && mats[0] !== mats[1] && !mats.every((m) => garis.has(m))) delete model.edges.get(eid).soft;
+  }
+  model.addPolysFast(B.polys(), 50);
+  const info = infoOrang({ opts, gender, peran, pose, H, seed, gaya: '3d', tinggiMata: (E.y - lantai) * skala });
+  info.meta.halus = true;
+  return { model, ...info };
 }
 
 // siluet: setiap bagian diproyeksikan ke bidang XZ (selubung cembung), berlapis tipis agar tidak bertumpuk

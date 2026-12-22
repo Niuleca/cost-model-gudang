@@ -6,6 +6,14 @@ Aplikasi pemodelan 3D untuk Windows yang berjalan **offline**. Cara kerjanya men
 pemodelan "tarik-dorong" (push/pull) yang umum, dengan tampilan, ikon, dan nama sendiri.
 Dibuat khusus untuk merancang layout gudang dan nantinya dihubungkan ke perhitungan biaya.
 
+## Orang, elektronik & kendaraan lebih realis (0.10)
+
+- Orang memakai tubuh dasar **MakeHuman (CC0)** yang disederhanakan (±3.000 segitiga). Lapangan: helm, rompi reflektif, safety shoes. Kantor: kemeja dan celana (manajer berjas).
+- Baru: laptop, monitor PC, TV dinding, rak server 42U, workstation, meja manajer, truk trailer bak datar. Meja, kursi, roda, dan kabin truk diperbarui.
+- Variasi warna orang dipakai bersama agar berkas tetap ringan.
+- Data tubuh dibuat ulang dengan `node tools/buat-tubuh.mjs <makehuman/data>`.
+- Orang di berkas lama tetap bentuk lama; ganti dengan menaruh ulang atau **Variasikan**.
+
 ## Pustaka komponen, rak per level, harga & RAB (0.9)
 
 - Panel kanan **Pustaka Komponen**: pilih kategori atau cari, lalu **seret** ke lantai, atau klik barangnya lalu klik lantai berkali-kali (Tab = putar, Esc = selesai). Semua berukuran meter (1:1), bentuknya low-poly sederhana.

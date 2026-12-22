@@ -4,6 +4,7 @@
 import { Vector3 } from 'three';
 import { Model } from './model.js';
 import { Builder, buildPerson, buildLamp } from './people.js';
+import { kursiKantor, mejaLaci, laptop, komputerPC } from './bentuk.js';
 
 export const KATEGORI = [
   'Racking', 'Material Handling', 'Kendaraan & Kontainer', 'Furnitur & Kantor', 'Bangunan & Pintu',
@@ -20,13 +21,26 @@ function alat(B) {
   // roda: sumbu sejajar Y
   const roda = (x, y, r, tebal = r * 0.6, c = HITAM) => {
     tab([x, y - tebal / 2, r], [x, y + tebal / 2, r], r, c, 12);
-    tab([x, y - tebal / 2 - 0.005, r], [x, y + tebal / 2 + 0.005, r], r * 0.45, ABU, 8);
+    const luar = y < 0 ? -1 : 1;
+    const o = y + (luar * tebal) / 2;
+    tab([x, o, r], [x, o + luar * 0.008, r], r * 0.64, '#c9ced4', 12);
+    tab([x, o + luar * 0.008, r], [x, o + luar * 0.014, r], r * 0.52, ABU, 12);
+    if (r > 0.25) for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      tab([x + Math.cos(a) * r * 0.36, o + luar * 0.014, r + Math.sin(a) * r * 0.36], [x + Math.cos(a) * r * 0.36, o + luar * 0.02, r + Math.sin(a) * r * 0.36], r * 0.08, HITAM, 6);
+    }
+    tab([x, o + luar * 0.014, r], [x, o + luar * (r > 0.25 ? 0.05 : 0.018), r], r * 0.18, '#b6bcc3', 8);
   };
   return { box, tab, roda };
 }
 
-function truk(B, p, l, t, { kabin = 0.22, warnaKabin = BIRU, box = PUTIH, sumbu = 2, wing = false } = {}) {
+function truk(B, p, l, t, { kabin = 0.22, warnaKabin = BIRU, box = PUTIH, sumbu = 2, wing = false, tanpaBak = false } = {}) {
   const { box: k, roda } = alat(B);
+  const awal = B.parts.length;
+  p -= 0.07; // bumper depan ikut dalam panjang total
+  const geser = () => {
+    for (const part of B.parts.slice(awal)) for (const q of part.polys) for (const v of q.pts) v.x -= 0.035;
+  };
   const r = Math.min(0.54, t * 0.16);
   const pk = Math.max(1.3, p * kabin);
   const xk = p / 2 - pk; // batas belakang kabin
@@ -34,11 +48,34 @@ function truk(B, p, l, t, { kabin = 0.22, warnaKabin = BIRU, box = PUTIH, sumbu 
   const tk = Math.min(t * 0.86, 2.9);
   // sasis
   k(-p / 2 + 0.1, -l * 0.3, r, p / 2 - 0.15, l * 0.3, alas, TUA);
-  // kabin
-  k(xk + 0.05, -l * 0.47, alas * 0.8, p / 2, l * 0.47, tk * 0.6, warnaKabin);
-  k(xk + 0.05, -l * 0.45, tk * 0.6, p / 2 - pk * 0.12, l * 0.45, tk, warnaKabin);
-  k(p / 2 - pk * 0.12, -l * 0.42, tk * 0.62, p / 2 - pk * 0.11, l * 0.42, tk - 0.12, KACA);
-  for (const s of [-1, 1]) k(xk + 0.25, s * l * 0.452, tk * 0.62, p / 2 - pk * 0.22, s * l * 0.456, tk - 0.15, KACA);
+  // kabin: profil miring di depan
+  const profil = (prof, hw, c) => B.loft([[-hw, 0.05], [-hw + 0.06, 0], [hw - 0.06, 0], [hw, 0.05]].map(([y, m]) => {
+    const tx = prof.reduce((a, q) => a + q[0], 0) / prof.length;
+    const tz = prof.reduce((a, q) => a + q[1], 0) / prof.length;
+    return prof.map(([x, z]) => V(x - Math.sign(x - tx) * m, y, z - Math.sign(z - tz) * m));
+  }), c);
+  const bahu = tk * 0.6;
+  profil([[xk + 0.05, alas * 0.8], [p / 2, alas * 0.8], [p / 2, bahu], [xk + 0.05, bahu]], l * 0.47, warnaKabin);
+  profil([[xk + 0.05, bahu], [p / 2 - 0.01, bahu], [p / 2 - pk * 0.14, tk], [xk + 0.05, tk]], l * 0.455, warnaKabin);
+  // kaca depan miring
+  const kacaX = (z) => p / 2 - 0.01 - ((z - bahu) / (tk - bahu)) * (pk * 0.14 - 0.01) + 0.012;
+  B.parts.push({ polys: [{ mat: KACA, pts: [V(kacaX(bahu + 0.08), -l * 0.4, bahu + 0.08), V(kacaX(bahu + 0.08), l * 0.4, bahu + 0.08), V(kacaX(tk - 0.14), l * 0.4, tk - 0.14), V(kacaX(tk - 0.14), -l * 0.4, tk - 0.14)] }] });
+  for (const s of [-1, 1]) {
+    const y = s * l * 0.458;
+    k(xk + 0.25, y, bahu + 0.06, p / 2 - pk * 0.24, y + s * 0.006, tk - 0.16, KACA); // jendela pintu
+    for (const x of [xk + 0.18, p / 2 - pk * 0.18]) k(x, s * l * 0.47, alas, x + 0.012, s * l * 0.474, bahu, TUA); // garis pintu
+    k(xk + 0.3, s * l * 0.47, bahu - 0.16, xk + 0.46, s * l * 0.49, bahu - 0.11, HITAM); // gagang
+    k(p / 2 - 0.12, s * l * 0.5, bahu + 0.02, p / 2 - 0.04, s * (l * 0.5 + 0.14), bahu + 0.42, HITAM); // spion
+    k(p / 2 - 0.1, s * l * 0.46, bahu + 0.18, p / 2 - 0.06, s * l * 0.5, bahu + 0.23, HITAM);
+    k(p / 2 + 0.001, s * l * 0.28, alas * 0.95, p / 2 + 0.02, s * l * 0.42, alas * 0.95 + 0.14, '#cfe4f5'); // lampu
+  }
+  k(p / 2, -l * 0.47, alas * 0.55, p / 2 + 0.06, l * 0.47, alas * 0.85, TUA); // bumper
+  for (let i = 0; i < 3; i++) k(p / 2 + 0.001, -l * 0.24, alas * 1.05 + i * 0.09, p / 2 + 0.015, l * 0.24, alas * 1.05 + i * 0.09 + 0.045, HITAM); // gril
+  if (tk > 2.2) profil([[xk + 0.1, tk], [p / 2 - pk * 0.3, tk], [p / 2 - pk * 0.55, Math.min(t * 0.98, tk + 0.4)], [xk + 0.1, Math.min(t * 0.98, tk + 0.4)]], l * 0.38, warnaKabin); // spoiler atap
+  if (tanpaBak) {
+    for (const x of [p / 2 - pk * 0.55, -p / 2 + 0.6]) for (const s of [-1, 1]) roda(x, s * (l / 2 - r * 0.45), 0.52, 0.34);
+    return geser();
+  }
   // bak boks
   const x1 = xk - 0.1;
   k(-p / 2, -l / 2, alas, x1, l / 2, t, box);
@@ -48,6 +85,7 @@ function truk(B, p, l, t, { kabin = 0.22, warnaKabin = BIRU, box = PUTIH, sumbu 
   const xs = [p / 2 - pk * 0.55];
   for (let i = 0; i < sumbu - 1; i++) xs.push(-p / 2 + p * 0.18 + i * r * 2.3);
   for (const x of xs) for (const s of [-1, 1]) roda(x, s * (l / 2 - r * 0.45), r, r * 0.6);
+  geser();
 }
 
 function kontainer(B, p, l, t, warna, z0 = 0) {
@@ -86,16 +124,6 @@ function meja(B, p, l, t, { warna = KREM, laci = false } = {}) {
   box(-p / 2, -l / 2, t - 0.03, p / 2, l / 2, t, warna);
   for (const x of [-p / 2 + 0.04, p / 2 - 0.08]) for (const y of [-l / 2 + 0.04, l / 2 - 0.08]) box(x, y, 0, x + 0.04, y + 0.04, t - 0.03, TUA);
   if (laci) box(p / 2 - 0.45, -l / 2 + 0.05, t - 0.5, p / 2 - 0.09, l / 2 - 0.1, t - 0.03, ABU);
-}
-
-function kursi(B, p, l, t, x = 0, y = 0, arah = 1) {
-  const { box, tab } = alat(B);
-  const s = t * 0.5;
-  box(x - p / 2, y - l / 2, s - 0.07, x + p / 2, y + l / 2, s, HITAM);
-  box(x - p / 2 + 0.03, y + arah * (l / 2 - 0.05), s + 0.08, x + p / 2 - 0.03, y + arah * (l / 2), t, HITAM);
-  tab([x, y, 0.06], [x, y, s - 0.07], 0.025, ABU, 6);
-  box(x - p / 2 + 0.04, y - 0.025, 0.03, x + p / 2 - 0.04, y + 0.025, 0.07, HITAM);
-  box(x - 0.025, y - l / 2 + 0.04, 0.03, x + 0.025, y + l / 2 - 0.04, 0.07, HITAM);
 }
 
 function pintu(B, p, l, t, daun, gagang = ABU) {
@@ -227,6 +255,26 @@ export const KATALOG = [
     for (const s of [-1, 1]) box(-p / 2, s * (l / 2 - 0.08), t, p / 2 - 0.35, s * (l / 2), t + 0.004, KUNING);
   }, { watt: 1500, jam: 1 }),
 
+  item('trailer-datar', 'Truk trailer bak datar (flatbed)', 'Kendaraan & Kontainer', [16.5, 2.75, 3.15], (B) => {
+    const p = 16.5, l = 2.5;
+    const { box, roda } = alat(B);
+    const depan = p / 2;
+    const B2 = new Builder();
+    truk(B2, 4.2, l * 0.98, 3.2, { kabin: 0.55, warnaKabin: PUTIH, tanpaBak: true });
+    for (const part of B2.parts) {
+      for (const q of part.polys) for (const v of q.pts) v.x += depan - 2.1;
+      B.parts.push(part);
+    }
+    box(depan - 5.2, -l * 0.2, 0.75, depan - 2.2, l * 0.2, 1.05, HITAM);
+    box(-p / 2, -l / 2, 1.3, depan - 2.6, l / 2, 1.38, '#6d6352');
+    for (const s of [-1, 1]) box(-p / 2, s * (l / 2 - 0.08), 1.2, depan - 2.6, s * (l / 2 + 0.01), 1.42, KUNING);
+    box(-p / 2, -l * 0.22, 0.95, depan - 2.6, l * 0.22, 1.2, HITAM);
+    box(depan - 2.68, -l / 2, 1.38, depan - 2.6, l / 2, 2.5, KUNING);
+    for (const s of [-1, 1]) {
+      for (const x of [-p / 2 + 1.1, -p / 2 + 2.45, -p / 2 + 3.8]) roda(x, s * (l / 2 - 0.24), 0.52, 0.34);
+      box(depan - 6.6, s * 0.75, 0.15, depan - 6.45, s * 0.95, 1.2, ABU);
+    }
+  }, { rab: false }),
   item('mobil', 'Mobil penumpang (MPV)', 'Kendaraan & Kontainer', [4.4, 1.73, 1.7], (B, p, l, t) => {
     const { box, roda } = alat(B);
     box(-p / 2, -l / 2, 0.3, p / 2, l / 2, t * 0.58, ABU);
@@ -262,17 +310,23 @@ export const KATALOG = [
   item('trailer-20', 'Truk trailer + kontainer 20 ft', 'Kendaraan & Kontainer', [11, 2.5, 3.95], (B, p, l, t) => trailer(B, p, l, t, 6.058), { rab: false }),
   item('trailer-40', 'Truk trailer + kontainer 40 ft', 'Kendaraan & Kontainer', [16.2, 2.5, 3.95], (B, p, l, t) => trailer(B, p, l, t, 12.192), { rab: false }),
 
-  item('meja-kerja', 'Meja kerja', 'Furnitur & Kantor', [1.2, 0.6, 0.75], (B, p, l, t) => meja(B, p, l, t, { laci: true })),
-  item('kursi-kerja', 'Kursi kerja', 'Furnitur & Kantor', [0.55, 0.55, 0.95], (B, p, l, t) => kursi(B, p, l, t)),
+  item('meja-kerja', 'Meja kerja berlaci', 'Furnitur & Kantor', [1.2, 0.6, 0.75], (B, p, l, t) => mejaLaci(B, p, l, t)),
+  item('meja-manajer', 'Meja manajer 2 sisi laci', 'Furnitur & Kantor', [1.8, 0.7, 0.75], (B, p, l, t) => mejaLaci(B, p, l, t)),
+  item('kursi-kerja', 'Kursi kerja', 'Furnitur & Kantor', [0.6, 0.6, 0.95], (B, p, l, t) => kursiKantor(B, 0, 0, t * 0.5, t)),
+  item('workstation', 'Workstation: meja + kursi + PC', 'Furnitur & Kantor', [1.2, 1.2, 1.18], (B, p, l, t) => {
+    mejaLaci(B, p, 0.6, 0.75, { y: 0.3 });
+    komputerPC(B, -0.08, 0.32, 0.75, { cpu: p >= 1.1 });
+    kursiKantor(B, -0.1, -0.3, 0.47, 0.95, -1);
+  }, { watt: 180, jam: 10 }),
   item('meja-meeting', 'Meja meeting + 8 kursi', 'Furnitur & Kantor', [3, 2.3, 0.95], (B, p, l, t) => {
     meja(B, p * 0.85, l * 0.5, Math.min(0.75, t));
-    for (const x of [-p * 0.28, 0, p * 0.28]) for (const s of [-1, 1]) kursi(B, 0.5, 0.5, t, x, s * (l / 2 - 0.25), s);
+    for (const x of [-p * 0.28, 0, p * 0.28]) for (const s of [-1, 1]) kursiKantor(B, x, s * (l / 2 - 0.29), 0.47, t, s);
     for (const s of [-1, 1]) {
       const B2 = new Builder();
-      kursi(B2, 0.5, 0.5, t);
+      kursiKantor(B2, 0, 0, 0.47, t, 1);
+      // diputar 90° ke ujung meja
       for (const part of B2.parts) {
-        for (const q of part.polys) for (const v of q.pts) v.set(s * (p / 2 - 0.25) + v.y * s, v.x, v.z);
-        if (s > 0) for (const q of part.polys) q.pts.reverse();
+        for (const q of part.polys) for (const v of q.pts) v.set(s * (p / 2 - 0.29) + v.y * s, -v.x * s, v.z);
         B.parts.push(part);
       }
     }
@@ -371,15 +425,33 @@ export const KATALOG = [
     B.loft([B.ring(V(0, 0, z + t), V(0, 0, 1), p / 2, l / 2, 16), B.ring(V(0, 0, z), V(0, 0, 1), p * 0.42, l * 0.42, 16)], PUTIH);
     alat(B).box(-0.03, -0.006, z - 0.003, 0.03, 0.006, z, BIRU);
   }, { pasang: 5, watt: 20, jam: 24 }),
-  item('komputer', 'Komputer / PC', 'IT & Keamanan', [0.55, 0.4, 0.45], (B, p, l, t) => {
+  item('komputer', 'Monitor PC + CPU + keyboard', 'IT & Keamanan', [0.8, 0.38, 0.43], (B) => komputerPC(B, -0.11, 0, B.pasang), { pasang: 0.75, watt: 150, jam: 10 }),
+  item('monitor', 'Monitor PC', 'IT & Keamanan', [0.56, 0.36, 0.43], (B) => komputerPC(B, 0, -0.02, B.pasang, { cpu: false }), { pasang: 0.75, watt: 30, jam: 10 }),
+  item('laptop', 'Laptop', 'IT & Keamanan', [0.34, 0.31, 0.24], (B) => laptop(B, 0, -0.03, B.pasang), { pasang: 0.75, watt: 65, jam: 9 }),
+  item('tv', 'TV dinding 55 inci', 'IT & Keamanan', [1.24, 0.07, 0.72], (B, p, l, t) => {
     const { box } = alat(B);
     const z = B.pasang;
-    box(-p / 2, 0.02, z + 0.1, p / 2, 0.05, z + t, HITAM);
-    box(-p / 2 + 0.02, 0.012, z + 0.12, p / 2 - 0.02, 0.02, z + t - 0.02, KACA);
-    box(-0.03, 0.02, z, 0.03, 0.05, z + 0.1, TUA);
-    box(-0.1, -0.02, z, 0.1, 0.1, z + 0.012, TUA);
-    box(-p / 2 + 0.05, -l / 2, z, p / 2 - 0.12, -l / 2 + 0.14, z + 0.025, TUA);
-  }, { pasang: 0.75, watt: 150, jam: 10 }),
+    box(-p / 2, -l / 2, z, p / 2, l / 2 - 0.03, z + t, '#15171b');
+    box(-p / 2 + 0.015, -l / 2 - 0.003, z + 0.02, p / 2 - 0.015, -l / 2, z + t - 0.015, '#2d5a86');
+    box(-0.2, l / 2 - 0.03, z + t * 0.3, 0.2, l / 2, z + t * 0.7, '#3a3f47');
+    box(p / 2 - 0.08, -l / 2 - 0.004, z + 0.006, p / 2 - 0.05, -l / 2, z + 0.014, '#c8362e');
+  }, { pasang: 1.5, watt: 120, jam: 10 }),
+  item('server', 'Rak server 42U', 'IT & Keamanan', [0.6, 1, 2], (B, p, l, t) => {
+    const { box } = alat(B);
+    box(-p / 2, -l / 2, 0.05, -p / 2 + 0.04, l / 2, t, '#1b1d22');
+    box(p / 2 - 0.04, -l / 2, 0.05, p / 2, l / 2, t, '#1b1d22');
+    box(-p / 2 + 0.04, l / 2 - 0.03, 0.05, p / 2 - 0.04, l / 2, t, '#2b2f36');
+    box(-p / 2, -l / 2, t - 0.05, p / 2, l / 2, t, '#1b1d22');
+    box(-p / 2, -l / 2, 0.05, p / 2, l / 2, 0.11, '#1b1d22');
+    for (const x of [-p / 2 + 0.05, p / 2 - 0.11]) for (const y of [-l / 2 + 0.05, l / 2 - 0.11]) box(x, y, 0, x + 0.06, y + 0.06, 0.05, '#111111');
+    const n = Math.max(3, Math.floor((t - 0.3) / 0.14));
+    for (let i = 0; i < n; i++) {
+      const z = 0.16 + i * ((t - 0.3) / n);
+      box(-p / 2 + 0.05, -l / 2 + 0.05, z, p / 2 - 0.05, l / 2 - 0.1, z + 0.09, i % 3 === 2 ? '#3a3f47' : '#c3c7ce');
+      for (let j = 0; j < 4; j++) box(-p / 2 + 0.09 + j * 0.035, -l / 2 + 0.045, z + 0.035, -p / 2 + 0.105 + j * 0.035, -l / 2 + 0.05, z + 0.05, j === 3 ? '#f2b51d' : '#35c46a');
+      box(0.02, -l / 2 + 0.047, z + 0.03, p / 2 - 0.09, -l / 2 + 0.05, z + 0.06, '#1b1d22');
+    }
+  }, { watt: 1500, jam: 24 }),
   item('printer-label', 'Printer label barcode', 'IT & Keamanan', [0.27, 0.33, 0.25], (B, p, l, t) => {
     const { box } = alat(B);
     const z = B.pasang;
@@ -534,11 +606,19 @@ export const KATALOG = [
     tab([p / 2 - 0.4, 0, t - 0.1], [p / 2 - 0.4, 0, t], 0.1, TUA, 10);
   }),
 
-  item('orang-checker', 'Checker dengan RF scanner', 'Orang', [0.6, 0.6, 1.7], null, { orang: { peran: 'pekerja', pose: 'scan' }, rab: false }),
-  item('orang-pekerja', 'Pekerja gudang (APD)', 'Orang', [0.6, 0.6, 1.7], null, { orang: { peran: 'pekerja', pose: 'berdiri' }, rab: false }),
-  item('orang-supervisor', 'Supervisor lapangan', 'Orang', [0.6, 0.6, 1.7], null, { orang: { peran: 'supervisor', pose: 'inspeksi' }, rab: false }),
-  item('orang-safety', 'Safety officer', 'Orang', [0.6, 0.6, 1.7], null, { orang: { peran: 'safety', pose: 'mencatat' }, rab: false }),
-  item('orang-staf', 'Staf kantor duduk mengetik', 'Orang', [1.3, 1.6, 1.4], null, { orang: { peran: 'staf', pose: 'mengetik' }, rab: false }),
+  ...[
+    ['orang-checker', 'Checker dengan RF scanner', 'pekerja', 'scan', 'pria'],
+    ['orang-checker-w', 'Checker wanita dengan RF scanner', 'pekerja', 'scan', 'wanita'],
+    ['orang-pekerja', 'Pekerja gudang (APD)', 'pekerja', 'berdiri', 'pria'],
+    ['orang-pekerja-w', 'Pekerja gudang wanita (APD)', 'pekerja', 'berdiri', 'wanita'],
+    ['orang-jalan', 'Pekerja berjalan (APD)', 'pekerja', 'berjalan', 'pria'],
+    ['orang-supervisor', 'Supervisor lapangan', 'supervisor', 'inspeksi', 'pria'],
+    ['orang-safety', 'Safety officer', 'safety', 'mencatat', 'wanita'],
+    ['orang-staf', 'Staf kantor mengetik (meja + laptop)', 'staf', 'mengetik', 'pria'],
+    ['orang-staf-w', 'Staf kantor wanita mengetik', 'staf', 'mengetik', 'wanita'],
+    ['orang-laptop', 'Karyawan membawa laptop', 'staf', 'bawa-laptop', 'wanita'],
+    ['orang-manajer', 'Manajer', 'manajer', 'berdiri', 'pria'],
+  ].map(([id, nama, peran, pose, gender]) => item(id, nama, 'Orang', pose === 'mengetik' ? [1.3, 1.5, 1.35] : [0.6, 0.6, gender === 'wanita' ? 1.65 : 1.73], null, { orang: { peran, pose, gender }, rab: false })),
 ];
 
 export const BARANG = new Map(KATALOG.map((i) => [i.id, i]));
@@ -555,7 +635,7 @@ export function buildBarang(id, opts = {}) {
   };
   const nama = `${it.nama} · ${d.map(fmt).join('×')} m`;
   if (it.orang) {
-    const r = buildPerson({ ...it.orang, gender: opts.gender || 'pria', tinggi: opts.tinggi || 1.7, gaya: '3d', seed: opts.seed || 7, polos: true });
+    const r = buildPerson({ ...it.orang, tinggi: opts.tinggi || (it.orang.gender === 'wanita' ? 1.6 : 1.7), gaya: '3d', seed: opts.seed || 7, polos: true });
     return { model: r.model, meta: { ...r.meta, barang: id, kategori: it.kat, namaBarang: it.nama, rab: false, watt: 0, jam: 0, harga: 0, link: '', label: false }, nama: it.nama };
   }
   if (it.lampu) {
