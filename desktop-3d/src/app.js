@@ -3,6 +3,7 @@ import { Model } from './model.js';
 import { Viewer } from './viewer.js';
 import { drawMarker } from './inference.js';
 import { ICONS } from './icons.js';
+import { AWAL } from './awal.js';
 import { formatLength, formatArea, setUnit, getUnit, UNITS } from './units.js';
 import { LIBRARY, materialInfo, materialName, swatchStyle } from './materials.js';
 import { buildMenuBar } from './menu.js';
@@ -325,7 +326,7 @@ class App {
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.11.1\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
+        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.12.0\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
       ] },
     ];
   }
@@ -1770,11 +1771,13 @@ class App {
     this.setDirty(false);
     this.refresh();
     this.viewer.zoomExtents(this.model);
+    this.buangOtomatis();
+    this.layarAwal();
   }
 
   async saveFile(saveAs = false) {
     if (this.ctx) this.exitEdit(false);
-    const data = JSON.stringify({ ...this.root.toJSON(), kamera: this.cameraState(), satuan: getUnit(), render: this.renderSettings });
+    const data = this.dataDokumen();
     if (window.esa) {
       const res = await window.esa.save({ data, path: saveAs ? null : this.filePath });
       if (!res) return;
@@ -1783,6 +1786,7 @@ class App {
       download('model.esa', data, 'application/json');
     }
     this.setDirty(false);
+    this.buangOtomatis();
     this.flash('Tersimpan');
   }
 
@@ -1792,7 +1796,9 @@ class App {
     if (window.esa) res = await window.esa.open();
     else res = await pickFile();
     if (!res) return;
-    this.loadDocument(res);
+    if (!this.loadDocument(res)) return false;
+    this.buangOtomatis();
+    return true;
   }
 
   async revertFile() {
@@ -1800,7 +1806,8 @@ class App {
     if (!confirm('Buang semua perubahan dan muat ulang berkas yang tersimpan?')) return;
     const res = await window.esa.read(this.filePath);
     if (!res) return alert('Berkas tidak bisa dibaca lagi.');
-    this.loadDocument(res);
+    if (!this.loadDocument(res)) return;
+    this.buangOtomatis();
     this.flash('Dikembalikan ke versi tersimpan');
   }
 
@@ -1821,8 +1828,11 @@ class App {
       else this.viewer.zoomExtents(this.model);
       this.renderSettings = renderSettings(j.render);
       this.studio.result = null;
+      this.viewer.grid.scale.setScalar(1);
+      return true;
     } catch (err) {
       alert('Gagal membuka berkas: ' + err.message);
+      return false;
     }
   }
 
@@ -2223,5 +2233,6 @@ function pickFile() {
   });
 }
 
-Object.assign(App.prototype, GUDANG, PUSTAKA);
+Object.assign(App.prototype, GUDANG, PUSTAKA, AWAL);
 window.app = new App();
+window.app.mulaiAwal();

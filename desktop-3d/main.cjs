@@ -42,7 +42,10 @@ function createWindow() {
       title: 'Esa',
       message: 'Ada perubahan yang belum disimpan. Tetap tutup?',
     });
-    if (choice === 0) e.preventDefault();
+    if (choice === 0) {
+      fs.rmSync(cadanganSesi(), { force: true }); // sengaja dibuang oleh pengguna
+      e.preventDefault();
+    }
   });
 }
 
@@ -51,6 +54,74 @@ const FILTER_OPEN = [{ name: 'Model Esa', extensions: ['esa', 'rancang'] }];
 // berkas yang pernah dibuka/disimpan lewat dialog; hanya ini yang boleh dibaca ulang (Kembalikan)
 const known = new Set();
 
+// tulis lewat berkas sementara supaya berkas lama tidak rusak bila listrik mati di tengah jalan
+function tulisAman(target, data) {
+  const tmp = target + '.tmp';
+  fs.writeFileSync(tmp, data, 'utf8');
+  fs.renameSync(tmp, target);
+}
+
+// ---------- daftar berkas terakhir ----------
+const berkasTerakhir = () => path.join(app.getPath('userData'), 'terakhir.json');
+function daftarTerakhir() {
+  try {
+    const l = JSON.parse(fs.readFileSync(berkasTerakhir(), 'utf8'));
+    return Array.isArray(l) ? l.filter((r) => r && typeof r.path === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+const tulisTerakhir = (l) => {
+  try { tulisAman(berkasTerakhir(), JSON.stringify(l)); } catch { /* daftar saja; jangan gagalkan simpan/buka */ }
+};
+const catat = (p) => {
+  known.add(p);
+  tulisTerakhir([{ path: p, waktu: Date.now() }, ...daftarTerakhir().filter((r) => r.path !== p)].slice(0, 12));
+};
+
+ipcMain.handle('recent:list', () => daftarTerakhir().filter((r) => fs.existsSync(r.path)));
+ipcMain.handle('recent:remove', (_e, p) => tulisTerakhir(daftarTerakhir().filter((r) => r.path !== p)));
+ipcMain.handle('recent:open', (_e, p) => {
+  if (!daftarTerakhir().some((r) => r.path === p) || !fs.existsSync(p)) return null;
+  const data = fs.readFileSync(p, 'utf8');
+  catat(p);
+  return { path: p, data };
+});
+
+// ---------- simpan otomatis: satu cadangan per sesi, tersisa hanya bila aplikasi tidak ditutup wajar ----------
+const SESI = `${Date.now()}-${process.pid}`;
+const folderCadangan = () => path.join(app.getPath('userData'), 'pemulihan');
+const cadangan = (id) => path.join(folderCadangan(), String(id).replace(/[^0-9-]/g, '') + '.json');
+const cadanganSesi = () => cadangan(SESI);
+const bacaCadangan = (id) => {
+  try { return JSON.parse(fs.readFileSync(cadangan(id), 'utf8')); } catch { return null; }
+};
+
+ipcMain.handle('auto:write', (_e, { data, path: asal }) => {
+  fs.mkdirSync(folderCadangan(), { recursive: true });
+  tulisAman(cadanganSesi(), JSON.stringify({ path: asal || null, waktu: Date.now(), data }));
+});
+ipcMain.handle('auto:list', () => {
+  let nama = [];
+  try { nama = fs.readdirSync(folderCadangan()); } catch { return []; }
+  return nama
+    .filter((n) => n.endsWith('.json') && n !== SESI + '.json')
+    .map((n) => {
+      const id = n.slice(0, -5);
+      const c = bacaCadangan(id);
+      return c && { id, path: c.path, waktu: c.waktu };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.waktu - a.waktu);
+});
+ipcMain.handle('auto:read', (_e, id) => {
+  const c = bacaCadangan(id);
+  if (!c) return null;
+  if (c.path) known.add(c.path);
+  return { path: c.path, data: c.data };
+});
+ipcMain.handle('auto:remove', (_e, id) => fs.rmSync(id ? cadangan(id) : cadanganSesi(), { force: true }));
+
 ipcMain.handle('file:save', async (_e, { data, path: current }) => {
   let target = current;
   if (!target) {
@@ -58,8 +129,8 @@ ipcMain.handle('file:save', async (_e, { data, path: current }) => {
     if (r.canceled || !r.filePath) return null;
     target = r.filePath;
   }
-  fs.writeFileSync(target, data, 'utf8');
-  known.add(target);
+  tulisAman(target, data);
+  catat(target);
   return target;
 });
 
@@ -67,7 +138,7 @@ ipcMain.handle('file:open', async () => {
   const r = await dialog.showOpenDialog(win, { title: 'Buka model', filters: FILTER_OPEN, properties: ['openFile'] });
   if (r.canceled || !r.filePaths.length) return null;
   const p = r.filePaths[0];
-  known.add(p);
+  catat(p);
   return { path: p, data: fs.readFileSync(p, 'utf8') };
 });
 

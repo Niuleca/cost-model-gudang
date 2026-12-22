@@ -259,3 +259,23 @@ body.no-panel #panel { display: none; }
 .modal.rab input[type=text] { width: 100%; min-width: 90px; background: #11172a; color: var(--panel-text); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; font: inherit; }
 table.kebutuhan { border-collapse: collapse; width: 100%; }
 table.kebutuhan th, table.kebutuhan td { border-bottom: 1px solid var(--line); padding: 3px 8px; text-align: left; }
+
+/* layar awal */
+.modal.awal-kotak { width: 560px; max-height: 88vh; overflow-y: auto; }
+.awal-judul { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.awal-judul img { width: 44px; height: 44px; }
+.awal-judul h2 { margin: 0; }
+.awal-kotak small { display: block; opacity: 0.65; }
+.awal-kotak h4 { margin: 16px 0 6px; }
+.awal-templat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.awal-templat button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 8px; background: var(--panel-2); color: var(--panel-text); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.awal-templat button span { font-size: 26px; font-weight: 700; }
+.awal-templat button:hover, .awal-templat button.aktif { border-color: #e8743b; }
+.awal-baris { display: flex; gap: 6px; margin-bottom: 4px; }
+.awal-baris button { background: var(--panel-2); color: var(--panel-text); border: 1px solid var(--line); border-radius: 7px; cursor: pointer; }
+.awal-buka { flex: 1; min-width: 0; text-align: left; padding: 7px 10px; }
+.awal-buka small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.awal-buka:hover, .awal-hapus:hover { border-color: #e8743b !important; }
+.awal-hapus { width: 34px; }
+.awal-daftar.pulih .awal-buka { border-color: #e8743b; }
+.awal-kosong { opacity: 0.65; margin: 0; }

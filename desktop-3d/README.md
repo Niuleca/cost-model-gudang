@@ -6,6 +6,11 @@ Aplikasi pemodelan 3D untuk Windows yang berjalan **offline**. Cara kerjanya men
 pemodelan "tarik-dorong" (push/pull) yang umum, dengan tampilan, ikon, dan nama sendiri.
 Dibuat khusus untuk merancang layout gudang dan nantinya dihubungkan ke perhitungan biaya.
 
+## 0.12.0
+
+- **Layar awal**: pilih templat Meter, Sentimeter, atau Milimeter (satuan, jarak kamera, dan grid menyesuaikan), buka berkas terakhir, atau buka berkas lain. Muncul saat aplikasi dibuka dan setiap **Baru** (Ctrl+N). Esc untuk menutup.
+- **Simpan otomatis** tiap 20 detik ke salinan cadangan (berkas Anda tidak ditimpa tanpa Ctrl+S). Bila aplikasi tertutup paksa, cadangannya muncul di layar awal untuk dipulihkan.
+
 ## 0.11.1
 
 - Potong Bidang: dua bidang yang bersilangan sampai tepi sekarang terbelah dua-duanya.
