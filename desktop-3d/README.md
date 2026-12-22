@@ -6,6 +6,11 @@ Aplikasi pemodelan 3D untuk Windows yang berjalan **offline**. Cara kerjanya men
 pemodelan "tarik-dorong" (push/pull) yang umum, dengan tampilan, ikon, dan nama sendiri.
 Dibuat khusus untuk merancang layout gudang dan nantinya dihubungkan ke perhitungan biaya.
 
+## 0.11.1
+
+- Potong Bidang: dua bidang yang bersilangan sampai tepi sekarang terbelah dua-duanya.
+- Ekspor Excel tanpa rak (hanya barang atau blok tumpuk) tidak lagi bertanya "ekspor kosong".
+
 ## Rak & muatan (0.11)
 
 - Rak: tiang biru berlubang, pengaku datar dan silang, tapak, beam oranye berkonektor.

@@ -198,3 +198,12 @@ test('persegi yang digambar di atas papan ikut arah papan, lalu didorong tembus'
   assert.ok(closed(m));
   assert.ok(Math.abs(volume(m) - 3.3) < 1e-6);
 });
+
+test('10c. Intersect: dua bidang bersilangan sampai tepi terbelah dua-duanya', () => {
+  const m = new Model();
+  rect(m, [[0, 0, 1], [4, 0, 1], [4, 4, 1], [0, 4, 1]]);
+  rect(m, [[2, 0, 0], [2, 4, 0], [2, 4, 2], [2, 0, 2]]);
+  m.intersectFaces([...m.faces.keys()]);
+  assert.equal(m.faces.size, 4);
+  for (const f of m.faces.values()) assert.ok(Math.abs(m.faceArea(f.id) - (Math.abs(m.faceNormal(f).z) > 0.5 ? 8 : 4)) < 1e-6);
+});

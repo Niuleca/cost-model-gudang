@@ -12,6 +12,7 @@ import { showDialog } from './dialog.js';
 import * as THREE from 'three';
 import { exportOBJ, exportSTL } from './export.js';
 import { buildRackWorkbook, rackReport } from './excel.js';
+import { daftarBarang } from './rab.js';
 import * as T from './tools.js';
 import * as T2 from './tools2.js';
 import { buildPerson, buildLamp, PERAN, POSE, LAMPU, rng, randomPose } from './people.js';
@@ -324,7 +325,7 @@ class App {
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.11.0\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
+        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.11.1\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
       ] },
     ];
   }
@@ -1838,7 +1839,7 @@ class App {
     if (this.ctx) this.exitEdit();
     this.tool.cancel();
     const rep = rackReport(this.root);
-    if (!rep.racks.length && !confirm('Belum ada rak di model. Tetap ekspor Excel kosong?')) return;
+    if (!rep.racks.length && !rep.totals.posisiBlok && !daftarBarang(this.root).length && !confirm('Belum ada rak atau barang di model. Tetap ekspor Excel kosong?')) return;
     this.flash('Menyiapkan Excel…');
     // gambar denah tanpa sorotan pilihan
     const saved = { faces: [...this.sel.faces], edges: [...this.sel.edges], instances: [...this.sel.instances], dims: [...this.sel.dims] };

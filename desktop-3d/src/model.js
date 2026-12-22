@@ -778,10 +778,18 @@ export class Model {
       }
     }
     const before = this.edges.size;
+    const rantai = [];
     for (const [p, q] of segs) {
       const a = this.resolvePoint(p);
       const b = this.resolvePoint(q);
-      if (a !== b) this.addEdgeSplit(a, b);
+      if (a !== b) rantai.push(this.addEdgeSplit(a, b).chain);
+    }
+    // satu garis potong dipakai dua bidang: bidang kedua juga harus terbelah
+    for (const c of rantai) {
+      for (let i = 0; i + 1 < c.length; i++) {
+        if (!this.findEdge(c[i], c[i + 1])) continue;
+        for (let n = 0; n < 8 && this.trySplitFace(c[i], c[i + 1]); n++);
+      }
     }
     return this.edges.size - before;
   }
