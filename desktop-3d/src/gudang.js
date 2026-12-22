@@ -1,6 +1,7 @@
 // Fitur gudang di aplikasi: rak palet (tunggal & massal), blok tumpuk, grid kolom.
 // Dipasang sebagai metode App (lihat akhir app.js).
 import * as THREE from 'three';
+import { JENIS_MUATAN } from './muatan.js';
 import { buildRack, buildBlockLane, buildColumn, hitungLevel, tingkatBlok, daftarAngka, daftarBulat, RACK_DEFAULTS, BLOK_DEFAULTS } from './rack.js';
 import { tataRak, tataBlok, matriksKotak, arahDalam, TATA_DEFAULTS } from './tata.js';
 import { showDialog } from './dialog.js';
@@ -34,6 +35,7 @@ function isianRak(last, { tunggal }) {
     ...(tunggal ? [{ key: 'underpass', label: 'Bay underpass (mis. 3 atau 3;8)', type: 'text', value: last.underpass }] : [{ key: 'underpassTiap', label: 'Satu bay underpass tiap … bay (0 = tidak ada)', type: 'number', value: last.underpassTiap, min: 0, max: 100, integer: true }]),
     { key: 'tinggiUnderpass', label: 'Tinggi bebas underpass', type: 'number', value: last.tinggiUnderpass, satuan: 'm', min: 1.8, max: 12 },
     { key: 'tampilkanPalet', label: 'Tampilkan palet & barang', type: 'checkbox', value: last.tampilkanPalet },
+    { key: 'jenisMuatan', label: 'Bentuk muatan', type: 'select', value: last.jenisMuatan, options: JENIS_MUATAN },
   ];
   return F;
 }
@@ -289,6 +291,7 @@ export const GUDANG = {
         { key: 'paletP', label: 'Panjang palet (ke dalam)', type: 'number', value: last.paletP, satuan: 'm', min: 0.3, max: 3 },
         { key: 'tebalPalet', label: 'Tebal palet', type: 'number', value: last.tebalPalet, satuan: 'm', min: 0.05, max: 0.5 },
         { key: 'tinggiBarang', label: 'Tinggi barang di atas palet', type: 'number', value: last.tinggiBarang, satuan: 'm', min: 0.1, max: 5 },
+        { key: 'jenisMuatan', label: 'Bentuk muatan', type: 'select', value: last.jenisMuatan, options: JENIS_MUATAN },
         { key: 'tingkat', label: 'Jumlah tumpukan (tingkat)', type: 'number', value: last.tingkat, min: 1, max: 10, integer: true },
         { key: 'tinggiMaks', label: 'Tinggi maks. tumpukan (0 = bebas)', type: 'number', value: last.tinggiMaks, satuan: 'm', min: 0, max: 30 },
         { key: 'dalam', label: 'Palet ke dalam per lajur', type: 'number', value: last.dalam, min: 1, max: 60, integer: true },

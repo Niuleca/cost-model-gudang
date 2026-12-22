@@ -4,11 +4,10 @@
 import { Vector3 } from 'three';
 import { Model } from './model.js';
 import { Builder, buildPerson, buildLamp } from './people.js';
+import { BENTUK } from './rack.js';
+import { palet, muatan } from './muatan.js';
 import { forklift, reachTruck, palletMover, handPallet } from './alatangkut.js';
 import { kursiKantor, mejaLaci, laptop, komputerPC } from './bentuk.js';
-
-// naikkan bila bentuk barang berubah, agar berkas lama memakai bentuk baru saat barang ditaruh lagi
-export const BENTUK = 2;
 
 export const KATEGORI = [
   'Racking', 'Material Handling', 'Kendaraan & Kontainer', 'Furnitur & Kantor', 'Bangunan & Pintu',
@@ -158,11 +157,28 @@ export const KATALOG = [
     for (const z of [t * 0.45, t - 0.1]) box(-p / 2 + 0.1, -0.025, z, p / 2 - 0.1, 0.025, z + 0.08, KUNING);
   }),
   item('palet', 'Palet kayu 1200×1000', 'Racking', [1.2, 1, 0.15], (B, p, l, t) => {
-    const { box } = alat(B);
-    for (let i = 0; i < 5; i++) box(-p / 2, -l / 2 + (i * (l - 0.14)) / 4, t - 0.025, p / 2, -l / 2 + (i * (l - 0.14)) / 4 + 0.14, t, KAYU);
-    for (const x of [-p / 2, -0.07, p / 2 - 0.14]) for (const y of [-l / 2, -0.07, l / 2 - 0.14]) box(x, y, 0.025, x + 0.14, y + 0.14, t - 0.025, KAYU);
-    for (const y of [-l / 2, -0.07, l / 2 - 0.14]) box(-p / 2, y, 0, p / 2, y + 0.14, 0.025, KAYU);
-  }),
+    const P = [];
+    palet(P, -p / 2, -l / 2, 0, p, l, t, KAYU);
+    B.parts.push({ polys: P });
+  }, { keras: true }),
+  item('muatan-kardus', 'Palet + kardus bersusun', 'Racking', [1.2, 1, 1.4], (B, p, l, t) => {
+    const P = [];
+    palet(P, -p / 2, -l / 2, 0, p, l, 0.15, KAYU);
+    muatan(P, 'kardus', -p / 2 + 0.03, -l / 2 + 0.03, 0.15, p / 2 - 0.03, l / 2 - 0.03, t - 0.01);
+    B.parts.push({ polys: P });
+  }, { keras: true, rab: false }),
+  item('muatan-strap', 'Palet + kardus strap (fragile)', 'Racking', [1.2, 1, 1.4], (B, p, l, t) => {
+    const P = [];
+    palet(P, -p / 2, -l / 2, 0, p, l, 0.15, KAYU);
+    muatan(P, 'strap', -p / 2 + 0.03, -l / 2 + 0.03, 0.15, p / 2 - 0.03, l / 2 - 0.03, t - 0.01);
+    B.parts.push({ polys: P });
+  }, { keras: true, rab: false }),
+  item('muatan-wrap', 'Palet + muatan wrapping', 'Racking', [1.2, 1, 1.4], (B, p, l, t) => {
+    const P = [];
+    palet(P, -p / 2, -l / 2, 0, p, l, 0.15, KAYU);
+    muatan(P, 'wrap', -p / 2 + 0.03, -l / 2 + 0.03, 0.15, p / 2 - 0.03, l / 2 - 0.03, t - 0.01);
+    B.parts.push({ polys: P });
+  }, { keras: true, rab: false }),
 
   item('forklift-cb', 'Forklift counter balance 2,5 t', 'Material Handling', [3.6, 1.17, 2.15], forklift),
   item('reach-truck', 'Reach truck', 'Material Handling', [2.45, 1.27, 3.2], reachTruck),
@@ -596,7 +612,7 @@ export function buildBarang(id, opts = {}) {
   B.pasang = pasang;
   it.make(B, ...d);
   const model = new Model();
-  model.addPolysFast(B.polys(), 40);
+  model.addPolysFast(B.polys(), it.keras ? 0 : 40); // 'keras': garis antar kardus tetap digambar
   return { model, meta: dasar, nama };
 }
 

@@ -6,6 +6,14 @@ Aplikasi pemodelan 3D untuk Windows yang berjalan **offline**. Cara kerjanya men
 pemodelan "tarik-dorong" (push/pull) yang umum, dengan tampilan, ikon, dan nama sendiri.
 Dibuat khusus untuk merancang layout gudang dan nantinya dihubungkan ke perhitungan biaya.
 
+## Rak & muatan (0.11)
+
+- Rak: tiang biru berlubang, pengaku datar dan silang, tapak, beam oranye berkonektor.
+- Palet kayu berpapan dengan kaki balok. **Bentuk muatan**: campuran, kardus bersusun, kardus strap + label fragile, wrapping plastik, atau polos. Pilih di Buat Rak, Blok Tumpuk, atau klik 2x rak.
+- Komponen baru di kategori Racking: palet + kardus, palet + strap, palet + wrapping.
+- Gudang besar terasa berat? Pilih muatan **Polos**.
+- Rak di berkas lama: klik 2x lalu **Terapkan** untuk bentuk baru.
+
 ## Orang, elektronik & kendaraan lebih realis (0.10)
 
 - 0.10.1: garis lebih tipis dan halus (gambar 2× bila ada kartu grafis); forklift, reach truck, pallet mover, dan hand pallet digambar ulang.

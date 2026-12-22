@@ -56,3 +56,20 @@ test('RAB per kategori, listrik, dan kebutuhan', () => {
   assert.equal(k.item[1].ada, 2);
   assert.ok(Math.abs(k.listrik.kwTerpasang - 0.024) < 1e-9);
 });
+
+test('bentuk muatan tidak mengubah hitungan palet; polos paling ringan; muatan tetap di dalam rak', () => {
+  const dasar = { bay: 2, level: 3 };
+  const polos = buildRack({ ...dasar, jenisMuatan: 'polos' });
+  for (const jenisMuatan of ['campur', 'kardus', 'strap', 'wrap']) {
+    const r = buildRack({ ...dasar, jenisMuatan });
+    assert.equal(r.meta.posisiPalet, polos.meta.posisiPalet);
+    assert.ok(r.model.faces.size > polos.model.faces.size);
+    const b = r.model.bounds();
+    assert.ok(b.min.x >= -1e-6 && b.max.x <= r.meta.panjangTotal + 1e-6 && b.min.z >= -1e-6);
+  }
+  for (const id of ['palet', 'muatan-kardus', 'muatan-strap', 'muatan-wrap']) {
+    const b = buildBarang(id).model.bounds();
+    assert.ok(Math.abs(b.max.x - b.min.x - 1.2) < 0.03, id);
+    assert.ok(Math.abs(b.min.z) < 1e-6, id);
+  }
+});

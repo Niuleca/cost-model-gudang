@@ -1,8 +1,9 @@
 // Pustaka komponen (seret & taruh), pengaturan rak per level, harga & link, label, daftar RAB.
 // Dicampurkan ke App (lihat app.js).
 import * as THREE from 'three';
-import { KATALOG, KATEGORI, BARANG, buildBarang, BENTUK } from './katalog.js';
-import { RACK_DEFAULTS, buildRack, hitungLevel, angka, daftarBulat } from './rack.js';
+import { KATALOG, KATEGORI, BARANG, buildBarang } from './katalog.js';
+import { JENIS_MUATAN } from './muatan.js';
+import { BENTUK, RACK_DEFAULTS, buildRack, hitungLevel, angka, daftarBulat } from './rack.js';
 import { daftarBarang, totalRab, kebutuhan } from './rab.js';
 import { floorArea } from './excel.js';
 import { materialInfo } from './materials.js';
@@ -172,7 +173,7 @@ export const PUSTAKA = {
     for (const d of this.root.defs.values()) {
       const m = d.meta;
       if (!m?.asli) continue;
-      if (it.rak ? m.jenis === 'rak' : m.barang === id && m.bentuk === BENTUK) return d.id;
+      if (m.bentuk === BENTUK && (it.rak ? m.jenis === 'rak' : m.barang === id)) return d.id;
     }
     let model, meta, nama;
     if (it.rak) {
@@ -294,6 +295,7 @@ export const PUSTAKA = {
       ${cek('lantaiDasar', 'Pallet juga disimpan di lantai', m.lantaiDasar)}
       ${sek('Pallet & barang')}
       ${cek('tampilkanPalet', 'Tampilkan pallet dan barang di rak', m.tampilkanPalet !== false)}
+      <label class="modal-field"><span>Bentuk muatan</span><span class="modal-input"><select data-key="jenisMuatan">${JENIS_MUATAN.map((j) => `<option value="${j.value}" ${j.value === (m.jenisMuatan || 'campur') ? 'selected' : ''}>${j.label}</option>`).join('')}</select></span></label>
       ${isian('paletP', 'Pallet: panjang (ke dalam)', t(m.paletP))}${isian('paletL', 'Pallet: lebar (searah beam)', t(m.paletL))}
       ${isian('tebalPalet', 'Pallet: tinggi', t(m.tebalPalet))}${isian('clearance', 'Clearance di atas barang', t(m.clearance))}
       ${isian('barangP', 'Barang: panjang (ke dalam)', t(bp))}${isian('barangL', 'Barang: lebar (searah beam)', t(bl))}
@@ -327,6 +329,7 @@ export const PUSTAKA = {
       v.paletPerBay = Math.round(n('paletPerBay'));
       for (const k of ['lantaiDasar', 'tampilkanPalet', 'label']) v[k] = el(k).checked;
       v.underpass = el('underpass').value.trim();
+      v.jenisMuatan = el('jenisMuatan').value;
       v.harga = angkaHarga(el('harga').value);
       v.link = linkSah(el('link').value);
       v.semua = !!el('semua')?.checked;

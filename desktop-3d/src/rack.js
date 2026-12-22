@@ -1,6 +1,10 @@
 // Pembuat rak palet selektif & blok tumpuk sebagai komponen. Satuan meter; X = panjang rak, Y = kedalaman, Z = tinggi.
 import { Vector3 } from 'three';
 import { Model } from './model.js';
+import { balok as kotakP, palet as paletKayu, muatan as isiMuatan, jenisKe } from './muatan.js';
+
+// naikkan bila bentuk rak/barang berubah, agar berkas lama memakai bentuk baru saat ditaruh lagi
+export const BENTUK = 3;
 
 export const RACK_DEFAULTS = {
   bay: 1, // jumlah bay (ruang antar tiang) dalam satu rak
@@ -25,6 +29,7 @@ export const RACK_DEFAULTS = {
   underpass: '', // nomor bay underpass (terowongan lewat), mis. "3" atau "3;8"
   tinggiUnderpass: 4.2, // tinggi bebas di bawah balok underpass
   tampilkanPalet: true,
+  jenisMuatan: 'campur', // lihat muatan.js
   // nilai lama (berkas sebelum 0.8): tinggi tiang dipakai untuk membagi level sama rata
   tinggi: 0,
 };
@@ -96,15 +101,38 @@ export function buildRack(params) {
   const underpass = new Set(daftarBulat(p.underpass).filter((x) => x >= 1 && x <= p.bay));
   const bebas = angka(p.tinggiUnderpass, 4.2);
 
-  // rangka: tiang depan & belakang di setiap ujung bay
+  const P = []; // semua poligon rak, dilas sekali di akhir
+  const box = (a, b, mat) => kotakP(P, a.x, a.y, a.z, b.x, b.y, b.z, mat);
+  // rangka: tiang berlubang, pengaku datar + silang, dan tapak
+  const lubang = (x, y, s) => {
+    for (let z = 0.2; z < tinggi - 0.08; z += 0.15) {
+      const q = [v(x + 0.033, y, z), v(x + 0.057, y, z), v(x + 0.057, y, z + 0.055), v(x + 0.033, y, z + 0.055)];
+      P.push({ pts: s < 0 ? q : q.reverse(), mat: 'rak-lubang' });
+    }
+  };
+  const datar = [0.15];
+  while (datar[datar.length - 1] + 1.8 < tinggi - 0.1) datar.push(datar[datar.length - 1] + 1.2);
+  datar.push(tinggi - 0.1);
+  const ya = TIANG.y;
+  const yb = p.kedalaman - TIANG.y;
   for (let j = 0; j <= p.bay; j++) {
     const x = j * pitch;
-    m.addBox(v(x, 0, 0), v(x + TIANG.x, TIANG.y, tinggi), 'rak-biru');
-    m.addBox(v(x, p.kedalaman - TIANG.y, 0), v(x + TIANG.x, p.kedalaman, tinggi), 'rak-biru');
-    // pengaku horizontal bawah & atas rangka
-    for (const z of [0.15, tinggi - 0.1]) {
-      m.addBox(v(x + 0.02, TIANG.y, z), v(x + TIANG.x - 0.02, p.kedalaman - TIANG.y, z + 0.05), 'rak-biru');
-    }
+    box(v(x, 0, 0), v(x + TIANG.x, TIANG.y, tinggi), 'rak-biru');
+    box(v(x, p.kedalaman - TIANG.y, 0), v(x + TIANG.x, p.kedalaman, tinggi), 'rak-biru');
+    lubang(x, -0.001, -1);
+    lubang(x, p.kedalaman + 0.001, 1);
+    for (const [y0, y1] of [[0, 0.12], [p.kedalaman - 0.12, p.kedalaman]]) box(v(x, y0 - 0.001, 0), v(x + TIANG.x, y1 + 0.001, 0.008), 'abu-tua');
+    datar.forEach((z, i) => {
+      box(v(x + 0.025, ya, z), v(x + TIANG.x - 0.025, yb, z + 0.04), 'rak-biru');
+      if (i + 1 >= datar.length) return;
+      const [p0, p1] = i % 2 ? [yb, ya] : [ya, yb];
+      const z1 = datar[i + 1];
+      const prisma = (xx) => [v(xx, p0, z + 0.04), v(xx, p1, z1 - 0.045), v(xx, p1, z1), v(xx, p0, z + 0.085)];
+      const a = prisma(x + 0.028);
+      const b = prisma(x + TIANG.x - 0.028);
+      P.push({ pts: a, mat: 'rak-biru' }, { pts: [...b].reverse(), mat: 'rak-biru' });
+      for (let k = 0; k < 4; k++) P.push({ pts: [a[k], b[k], b[(k + 1) % 4], a[(k + 1) % 4]], mat: 'rak-biru' });
+    });
   }
   let posisi = 0;
   let hilang = 0; // posisi palet yang tidak ada karena underpass
@@ -119,14 +147,15 @@ export function buildRack(params) {
       const px = x0 + gap + k * (lebar + gap);
       const z0 = z + 0.001;
       if (p.tampilkanPalet) {
-        m.addBox(v(px, yOff, z0), v(px + lebar, yOff + dalam, z0 + p.tebalPalet), 'palet-kayu');
+        if (p.jenisMuatan === 'polos') box(v(px, yOff, z0), v(px + lebar, yOff + dalam, z0 + p.tebalPalet), 'palet-kayu');
+        else paletKayu(P, px, yOff, z0, lebar, dalam, p.tebalPalet);
         // ukuran barang sendiri (di tengah palet); boleh menjorok dari palet selama tidak menabrak barang sebelah
         const slot = (p.panjangBay - 0.02 * (p.paletPerBay + 1)) / p.paletPerBay;
         const bl = angka(p.barangL) > 0 ? Math.min(angka(p.barangL), slot) : lebar - 0.06;
         const bp = angka(p.barangP) > 0 ? Math.min(angka(p.barangP), p.kedalaman + 0.3) : dalam - 0.06;
         const cx = px + lebar / 2;
         const cy = yOff + dalam / 2;
-        m.addBox(v(cx - bl / 2, cy - bp / 2, z0 + p.tebalPalet), v(cx + bl / 2, cy + bp / 2, z0 + p.tebalPalet + Math.max(0.1, p.tinggiBarang)), 'muatan');
+        isiMuatan(P, jenisKe(p.jenisMuatan, posisi), cx - bl / 2, cy - bp / 2, z0 + p.tebalPalet, cx + bl / 2, cy + bp / 2, z0 + p.tebalPalet + Math.max(0.1, p.tinggiBarang));
       }
       posisi++;
     }
@@ -136,8 +165,16 @@ export function buildRack(params) {
     const x1 = x0 + p.panjangBay;
     const up = underpass.has(j + 1);
     const balok = (zTop, mat = 'rak-oranye') => {
-      m.addBox(v(x0, 0, zTop - p.tinggiBalok), v(x1, BALOK_Y, zTop), mat);
-      m.addBox(v(x0, p.kedalaman - BALOK_Y, zTop - p.tinggiBalok), v(x1, p.kedalaman, zTop), mat);
+      box(v(x0, 0, zTop - p.tinggiBalok), v(x1, BALOK_Y, zTop), mat);
+      box(v(x0, p.kedalaman - BALOK_Y, zTop - p.tinggiBalok), v(x1, p.kedalaman, zTop), mat);
+      // konektor beam menempel di muka tiang
+      for (const [y, s] of [[-0.002, -1], [p.kedalaman + 0.002, 1]]) {
+        for (const [xa, xb] of [[x0 - 0.065, x0 + 0.035], [x1 - 0.035, x1 + 0.065]]) {
+          const za = zTop - p.tinggiBalok - 0.04;
+          const q = [v(xa, y, za), v(xb, y, za), v(xb, y, zTop + 0.02), v(xa, y, zTop + 0.02)];
+          P.push({ pts: s < 0 ? q : q.reverse(), mat });
+        }
+      }
     };
     if (p.lantaiDasar) {
       if (up) hilang += p.paletPerBay;
@@ -156,9 +193,11 @@ export function buildRack(params) {
     }
     if (up && !adaUp) balok(bebas + p.tinggiBalok, 'marka-kuning'); // balok pelindung di atas terowongan
   }
+  m.addPolysFast(P);
   const tingkat = elevasi.length + (p.lantaiDasar ? 1 : 0);
   const meta = {
     jenis: 'rak',
+    bentuk: BENTUK,
     ...p,
     level: elevasi.length,
     tinggi,
@@ -186,6 +225,7 @@ export const BLOK_DEFAULTS = {
   celahSamping: 0.1, // celah antar lajur
   celahDepan: 0.05, // celah antar palet dalam satu lajur
   tinggiMaks: 0,
+  jenisMuatan: 'campur',
 };
 
 export function tingkatBlok(params) {
@@ -199,17 +239,19 @@ export function tingkatBlok(params) {
 export function buildBlockLane(params) {
   const p = { ...BLOK_DEFAULTS, ...params };
   const m = new Model();
-  const v = (x, y, z) => new Vector3(x, y, z);
   const t = tingkatBlok(p);
   const satu = p.tebalPalet + p.tinggiBarang;
+  const P = [];
   for (let i = 0; i < p.dalam; i++) {
     const y0 = i * (p.paletP + p.celahDepan);
     for (let k = 0; k < t; k++) {
       const z0 = k * satu + 0.001;
-      m.addBox(v(0, y0, z0), v(p.paletL, y0 + p.paletP, z0 + p.tebalPalet), 'palet-kayu');
-      m.addBox(v(0.03, y0 + 0.03, z0 + p.tebalPalet), v(p.paletL - 0.03, y0 + p.paletP - 0.03, z0 + satu - 0.01), 'muatan');
+      if (p.jenisMuatan === 'polos') kotakP(P, 0, y0, z0, p.paletL, y0 + p.paletP, z0 + p.tebalPalet, 'palet-kayu');
+      else paletKayu(P, 0, y0, z0, p.paletL, p.paletP, p.tebalPalet);
+      isiMuatan(P, jenisKe(p.jenisMuatan, i), 0.03, y0 + 0.03, z0 + p.tebalPalet, p.paletL - 0.03, y0 + p.paletP - 0.03, z0 + satu - 0.02);
     }
   }
+  m.addPolysFast(P);
   const meta = { jenis: 'blok', ...p, tingkat: t, posisiPalet: p.dalam * t, panjangLajur: +(p.dalam * (p.paletP + p.celahDepan) - p.celahDepan).toFixed(3) };
   const nama = `Blok tumpuk ${p.dalam} dalam × ${t} tingkat (palet ${fmt(p.paletL)}×${fmt(p.paletP)} m)`;
   return { model: m, meta, nama };
