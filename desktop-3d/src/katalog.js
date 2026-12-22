@@ -4,7 +4,11 @@
 import { Vector3 } from 'three';
 import { Model } from './model.js';
 import { Builder, buildPerson, buildLamp } from './people.js';
+import { forklift, reachTruck, palletMover, handPallet } from './alatangkut.js';
 import { kursiKantor, mejaLaci, laptop, komputerPC } from './bentuk.js';
+
+// naikkan bila bentuk barang berubah, agar berkas lama memakai bentuk baru saat barang ditaruh lagi
+export const BENTUK = 2;
 
 export const KATEGORI = [
   'Racking', 'Material Handling', 'Kendaraan & Kontainer', 'Furnitur & Kantor', 'Bangunan & Pintu',
@@ -160,66 +164,10 @@ export const KATALOG = [
     for (const y of [-l / 2, -0.07, l / 2 - 0.14]) box(-p / 2, y, 0, p / 2, y + 0.14, 0.025, KAYU);
   }),
 
-  item('forklift-cb', 'Forklift counter balance 2,5 t', 'Material Handling', [3.6, 1.17, 2.15], (B, p, l, t) => {
-    const { box, tab, roda } = alat(B);
-    const xm = p / 2 - 1.15; // posisi tiang
-    box(-p / 2, -l * 0.48, 0.18, -p / 2 + 0.55, l * 0.48, t * 0.62, TUA); // bobot imbang
-    box(-p / 2 + 0.55, -l * 0.48, 0.3, xm - 0.1, l * 0.48, t * 0.45, KUNING);
-    box(-p / 2 + 0.7, -0.22, t * 0.45, -p / 2 + 1.15, 0.22, t * 0.55, HITAM); // jok
-    box(-p / 2 + 0.7, -0.22, t * 0.55, -p / 2 + 0.8, 0.22, t * 0.72, HITAM);
-    tab([xm - 0.45, 0, t * 0.45], [xm - 0.62, 0, t * 0.66], 0.025, HITAM, 6);
-    for (const s of [-1, 1]) {
-      tab([-p / 2 + 0.6, s * l * 0.42, t * 0.45], [-p / 2 + 0.6, s * l * 0.42, t - 0.05], 0.03, HITAM, 6);
-      tab([xm - 0.25, s * l * 0.42, t * 0.45], [xm - 0.45, s * l * 0.42, t - 0.05], 0.03, HITAM, 6);
-      box(xm, s * l * 0.3 - 0.04, 0.08, xm + 0.1, s * l * 0.3 + 0.04, t, TUA); // tiang angkat
-      box(xm + 0.1, s * 0.24 - 0.06, 0.03, p / 2, s * 0.24 + 0.06, 0.08, HITAM); // garpu
-      box(xm + 0.1, s * 0.24 - 0.06, 0.08, xm + 0.15, s * 0.24 + 0.06, 1.0, HITAM);
-      roda(xm - 0.2, s * (l / 2 - 0.12), 0.34, 0.24);
-      roda(-p / 2 + 0.45, s * (l / 2 - 0.14), 0.24, 0.2);
-    }
-    box(-p / 2 + 0.55, -l * 0.45, t - 0.05, xm - 0.4, l * 0.45, t, HITAM); // atap pelindung
-    box(xm + 0.1, -l * 0.4, 0.55, xm + 0.14, l * 0.4, 0.65, TUA);
-    box(xm, -l * 0.34, t - 0.08, xm + 0.1, l * 0.34, t, TUA);
-  }),
-  item('reach-truck', 'Reach truck', 'Material Handling', [2.45, 1.27, 2.4], (B, p, l, t) => {
-    const { box, roda } = alat(B);
-    const xm = p / 2 - 1.15;
-    box(-p / 2, -l * 0.48, 0.12, -p / 2 + 0.75, l * 0.48, t * 0.55, ORANYE);
-    box(-p / 2 + 0.75, -l * 0.48, 0.12, xm - 0.15, -l * 0.18, t * 0.5, ORANYE);
-    box(-p / 2 + 0.7, l * 0.05, 0.55, -p / 2 + 1.0, l * 0.4, 0.75, HITAM);
-    for (const s of [-1, 1]) {
-      box(xm - 0.15, s * (l / 2 - 0.14), 0.08, p / 2 - 0.1, s * (l / 2 - 0.02), 0.22, TUA); // kaki depan
-      box(xm, s * l * 0.28 - 0.035, 0.12, xm + 0.1, s * l * 0.28 + 0.035, t, TUA);
-      box(xm + 0.1, s * 0.22 - 0.05, 0.03, p / 2, s * 0.22 + 0.05, 0.08, HITAM);
-      box(xm + 0.1, s * 0.22 - 0.05, 0.08, xm + 0.14, s * 0.22 + 0.05, 0.95, HITAM);
-      roda(p / 2 - 0.2, s * (l / 2 - 0.08), 0.15, 0.1);
-      box(-p / 2 + 0.1, s * l * 0.42 - 0.02, t * 0.55, -p / 2 + 0.14, s * l * 0.42 + 0.02, t - 0.05, HITAM);
-      box(xm - 0.3, s * l * 0.42 - 0.02, t * 0.5, xm - 0.26, s * l * 0.42 + 0.02, t - 0.05, HITAM);
-    }
-    roda(-p / 2 + 0.35, 0, 0.18, 0.14);
-    box(-p / 2 + 0.05, -l * 0.46, t - 0.05, xm - 0.2, l * 0.46, t, HITAM);
-    box(xm, -l * 0.3, t - 0.08, xm + 0.1, l * 0.3, t, TUA);
-  }),
-  item('pallet-mover', 'Pallet mover elektrik', 'Material Handling', [1.75, 0.72, 1.35], (B, p, l, t) => {
-    const { box, tab, roda } = alat(B);
-    const x0 = -p / 2 + 0.55;
-    box(-p / 2 + 0.2, -l / 2, 0.08, x0, l / 2, 0.75, ORANYE);
-    for (const s of [-1, 1]) box(x0, s * (l / 2 - 0.17), 0.06, p / 2, s * (l / 2), 0.09, TUA);
-    tab([-p / 2 + 0.3, 0, 0.72], [-p / 2 + 0.06, 0, t], 0.035, HITAM, 6);
-    box(-p / 2, -0.2, t - 0.08, -p / 2 + 0.12, 0.2, t, HITAM);
-    roda(-p / 2 + 0.38, 0, 0.13, 0.1);
-    for (const s of [-1, 1]) roda(p / 2 - 0.15, s * (l / 2 - 0.085), 0.042, 0.08);
-  }, { watt: 500, jam: 6 }),
-  item('hand-pallet', 'Hand pallet (handlift) 2,5 t', 'Material Handling', [1.55, 0.55, 1.2], (B, p, l, t) => {
-    const { box, tab, roda } = alat(B);
-    const x0 = -p / 2 + 0.4;
-    for (const s of [-1, 1]) box(x0, s * (l / 2 - 0.16), 0.05, p / 2, s * (l / 2), 0.085, MERAH);
-    box(x0 - 0.1, -l / 2, 0.05, x0 + 0.04, l / 2, 0.3, MERAH);
-    tab([x0 - 0.08, 0, 0.25], [-p / 2 + 0.05, 0, t - 0.04], 0.025, MERAH, 6);
-    tab([-p / 2 + 0.05, -0.17, t - 0.02], [-p / 2 + 0.05, 0.17, t - 0.02], 0.02, HITAM, 6);
-    roda(x0 - 0.1, 0, 0.09, 0.18);
-    for (const s of [-1, 1]) roda(p / 2 - 0.12, s * (l / 2 - 0.08), 0.04, 0.09);
-  }),
+  item('forklift-cb', 'Forklift counter balance 2,5 t', 'Material Handling', [3.6, 1.17, 2.15], forklift),
+  item('reach-truck', 'Reach truck', 'Material Handling', [2.45, 1.27, 3.2], reachTruck),
+  item('pallet-mover', 'Pallet mover elektrik', 'Material Handling', [1.95, 0.76, 1.4], palletMover, { watt: 500, jam: 6 }),
+  item('hand-pallet', 'Hand pallet (handlift) 2,5 t', 'Material Handling', [1.55, 0.55, 1.2], handPallet),
   item('charger-forklift', 'Charger baterai forklift', 'Material Handling', [0.6, 0.45, 1.2], (B, p, l, t) => {
     const { box, tab } = alat(B);
     box(-p / 2, -l / 2, 0.08, p / 2, l / 2, t, ABU);
@@ -630,13 +578,13 @@ export function buildBarang(id, opts = {}) {
   const d = (opts.ukuran || it.d).map((v, i) => (Number.isFinite(+v) && +v > 0.005 ? +v : it.d[i]));
   const pasang = it.pasang === undefined ? 0 : Math.max(0, Number.isFinite(+opts.pasang) ? +opts.pasang : it.pasang);
   const dasar = {
-    jenis: 'barang', barang: id, kategori: it.kat, namaBarang: it.nama, ukuran: d, watt: it.watt || 0, jam: it.jam || 0,
+    jenis: 'barang', barang: id, bentuk: BENTUK, kategori: it.kat, namaBarang: it.nama, ukuran: d, watt: it.watt || 0, jam: it.jam || 0,
     ...(it.pasang !== undefined ? { pasang } : {}), rab: it.rab !== false, harga: 0, link: '', label: true, pegangan: 'tengah', snap: 'kotak',
   };
   const nama = `${it.nama} · ${d.map(fmt).join('×')} m`;
   if (it.orang) {
     const r = buildPerson({ ...it.orang, tinggi: opts.tinggi || (it.orang.gender === 'wanita' ? 1.6 : 1.7), gaya: '3d', seed: opts.seed || 7, polos: true });
-    return { model: r.model, meta: { ...r.meta, barang: id, kategori: it.kat, namaBarang: it.nama, rab: false, watt: 0, jam: 0, harga: 0, link: '', label: false }, nama: it.nama };
+    return { model: r.model, meta: { ...r.meta, barang: id, bentuk: BENTUK, kategori: it.kat, namaBarang: it.nama, rab: false, watt: 0, jam: 0, harga: 0, link: '', label: false }, nama: it.nama };
   }
   if (it.lampu) {
     const lumen = { highbay: 20000, panel: 3600, tabung: 4000 }[it.lampu];

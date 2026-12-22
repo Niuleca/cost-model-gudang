@@ -324,7 +324,7 @@ class App {
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.10.0\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
+        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.10.1\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
       ] },
     ];
   }
@@ -620,7 +620,7 @@ class App {
     const polos = o.variasi === 'bawaan';
     for (const d of this.root.defs.values()) {
       const m = d.meta;
-      if (m?.jenis === 'orang' && !m.barang && !!m.polos === polos && (polos || m.seed === seed) && m.peran === o.peran && m.gender === gender && m.pose === pose && m.tinggi === +tinggi.toFixed(3) && m.gaya === o.gaya) return d.id;
+      if (m?.jenis === 'orang' && !m.barang && !!m.halus === (o.gaya !== 'siluet') && !!m.polos === polos && (polos || m.seed === seed) && m.peran === o.peran && m.gender === gender && m.pose === pose && m.tinggi === +tinggi.toFixed(3) && m.gaya === o.gaya) return d.id;
     }
     const { model, meta, nama } = buildPerson({ peran: o.peran, gender, pose, tinggi, gaya: o.gaya, seed, polos });
     return this.root.addDefinition(nama, 'component', model, meta);

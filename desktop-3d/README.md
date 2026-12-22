@@ -8,6 +8,8 @@ Dibuat khusus untuk merancang layout gudang dan nantinya dihubungkan ke perhitun
 
 ## Orang, elektronik & kendaraan lebih realis (0.10)
 
+- 0.10.1: garis lebih tipis dan halus (gambar 2× bila ada kartu grafis); forklift, reach truck, pallet mover, dan hand pallet digambar ulang.
+
 - Orang memakai tubuh dasar **MakeHuman (CC0)** yang disederhanakan (±3.000 segitiga). Lapangan: helm, rompi reflektif, safety shoes. Kantor: kemeja dan celana (manajer berjas).
 - Baru: laptop, monitor PC, TV dinding, rak server 42U, workstation, meja manajer, truk trailer bak datar. Meja, kursi, roda, dan kabin truk diperbarui.
 - Variasi warna orang dipakai bersama agar berkas tetap ringan.

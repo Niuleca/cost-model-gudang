@@ -44,7 +44,7 @@ export const THEME = {
   face: 0xfbf7ee,
   faceSelected: 0xffc596,
   faceHover: 0xffd2a8,
-  edge: 0x1f2a44, // tinta biru tua
+  edge: 0x34363c, // garis tipis abu gelap
   edgeSelected: 0xff6a00,
   gridMinor: 0xdcd4c2,
   gridMajor: 0xc9bfa8,
@@ -87,7 +87,7 @@ export class Viewer {
   constructor(container) {
     this.container = container;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(window.devicePixelRatio || 1);
+    this.renderer.setPixelRatio(this.rasioDasar());
     this.renderer.setClearColor(THEME.background);
     container.appendChild(this.renderer.domElement);
     this.canvas = this.renderer.domElement;
@@ -154,7 +154,7 @@ export class Viewer {
       new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false });
     this.matFaceSel = tint(0xff7a1a, 0.38);
     this.matFaceHover = tint(0xff9a4d, 0.22);
-    this.matEdge = new THREE.LineBasicMaterial({ color: THEME.edge });
+    this.matEdge = new THREE.LineBasicMaterial({ color: THEME.edge, transparent: true, opacity: 0.78 });
     this.matEdgeSoft = new THREE.LineDashedMaterial({ color: 0x8c93a3, dashSize: 0.05, gapSize: 0.05 });
     this.matEdgeSel = new THREE.LineBasicMaterial({ color: THEME.edgeSelected, depthTest: false });
     this.matFaded = new THREE.MeshLambertMaterial({ color: 0xd8d2c4, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide });
@@ -927,6 +927,17 @@ export class Viewer {
     }
   }
 
+  // Gambar diperhalus dengan resolusi 2x lalu diperkecil: garis jadi tipis dan mulus.
+  // Tanpa kartu grafis (digambar prosesor) tetap resolusi layar agar tidak berat.
+  rasioDasar() {
+    const dpr = window.devicePixelRatio || 1;
+    if (this.perangkatLunak === undefined) {
+      if (!this.renderer) return dpr;
+      this.perangkatLunak = !!this.gpuInfo().software;
+    }
+    return this.perangkatLunak ? dpr : Math.max(dpr, 2);
+  }
+
   navTick() {
     const now = performance.now();
     if (!this.navigating) {
@@ -940,7 +951,7 @@ export class Viewer {
   }
   navEnd() {
     this.navigating = false;
-    const base = window.devicePixelRatio || 1;
+    const base = this.rasioDasar();
     if (this.renderer.getPixelRatio() !== base) {
       this.renderer.setPixelRatio(base);
       this.render();
@@ -953,7 +964,7 @@ export class Viewer {
     this.navLast = now;
     if (dt <= 0 || dt > 250) return; // jeda karena mouse diam, bukan karena lambat
     this.navSlow = dt > 40 ? this.navSlow + 1 : Math.max(0, this.navSlow - 1);
-    const base = window.devicePixelRatio || 1;
+    const base = this.rasioDasar();
     const pr = this.renderer.getPixelRatio();
     if (this.navSlow >= 3 && pr > base * 0.4) {
       this.renderer.setPixelRatio(Math.max(base * 0.4, pr * 0.7));

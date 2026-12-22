@@ -1,7 +1,7 @@
 // Pustaka komponen (seret & taruh), pengaturan rak per level, harga & link, label, daftar RAB.
 // Dicampurkan ke App (lihat app.js).
 import * as THREE from 'three';
-import { KATALOG, KATEGORI, BARANG, buildBarang } from './katalog.js';
+import { KATALOG, KATEGORI, BARANG, buildBarang, BENTUK } from './katalog.js';
 import { RACK_DEFAULTS, buildRack, hitungLevel, angka, daftarBulat } from './rack.js';
 import { daftarBarang, totalRab, kebutuhan } from './rab.js';
 import { floorArea } from './excel.js';
@@ -172,7 +172,7 @@ export const PUSTAKA = {
     for (const d of this.root.defs.values()) {
       const m = d.meta;
       if (!m?.asli) continue;
-      if (it.rak ? m.jenis === 'rak' : m.barang === id) return d.id;
+      if (it.rak ? m.jenis === 'rak' : m.barang === id && m.bentuk === BENTUK) return d.id;
     }
     let model, meta, nama;
     if (it.rak) {
