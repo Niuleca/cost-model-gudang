@@ -409,8 +409,9 @@ export class Viewer {
     for (const [k, g] of groups) {
       geo.addGroup(pos.length / 3, g.pos.length / 3, keys.length);
       keys.push(k);
-      pos.push(...g.pos);
-      uv.push(...g.uv);
+      // satu per satu: push(...) meluap pada model sangat detail
+      for (const x of g.pos) pos.push(x);
+      for (const x of g.uv) uv.push(x);
     }
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
