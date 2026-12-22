@@ -12,6 +12,8 @@ export const RACK_DEFAULTS = {
   paletL: 1.0, // lebar palet (searah balok)
   tebalPalet: 0.15,
   tinggiBarang: 1.25, // tinggi barang di atas palet
+  barangP: 0, // panjang barang (ke dalam rak); 0 = mengikuti palet
+  barangL: 0, // lebar barang (sepanjang balok); 0 = mengikuti palet
   clearance: 0.1, // ruang bebas di atas barang sampai bawah balok
   tinggiBalok: 0.12, // tinggi profil balok
   lantaiDasar: true, // palet juga disimpan di lantai
@@ -118,7 +120,13 @@ export function buildRack(params) {
       const z0 = z + 0.001;
       if (p.tampilkanPalet) {
         m.addBox(v(px, yOff, z0), v(px + lebar, yOff + dalam, z0 + p.tebalPalet), 'palet-kayu');
-        m.addBox(v(px + 0.03, yOff + 0.03, z0 + p.tebalPalet), v(px + lebar - 0.03, yOff + dalam - 0.03, z0 + p.tebalPalet + Math.max(0.1, p.tinggiBarang)), 'muatan');
+        // ukuran barang sendiri (di tengah palet); boleh menjorok dari palet selama tidak menabrak barang sebelah
+        const slot = (p.panjangBay - 0.02 * (p.paletPerBay + 1)) / p.paletPerBay;
+        const bl = angka(p.barangL) > 0 ? Math.min(angka(p.barangL), slot) : lebar - 0.06;
+        const bp = angka(p.barangP) > 0 ? Math.min(angka(p.barangP), p.kedalaman + 0.3) : dalam - 0.06;
+        const cx = px + lebar / 2;
+        const cy = yOff + dalam / 2;
+        m.addBox(v(cx - bl / 2, cy - bp / 2, z0 + p.tebalPalet), v(cx + bl / 2, cy + bp / 2, z0 + p.tebalPalet + Math.max(0.1, p.tinggiBarang)), 'muatan');
       }
       posisi++;
     }

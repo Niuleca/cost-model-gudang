@@ -232,3 +232,30 @@ body.no-panel #panel { display: none; }
 #render-studio .rs-empty { position: absolute; color: var(--muted); }
 #render-studio .rs-status { color: var(--muted); font-size: 12px; min-height: 18px; }
 .modal select { background: var(--panel-2); color: var(--panel-text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 6px; font: inherit; width: 100%; }
+
+/* pustaka komponen */
+#panel { width: 272px; }
+#library input.lib-cari, #library select { width: 100%; background: #11172a; color: var(--panel-text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; margin-bottom: 6px; font: inherit; }
+.lib-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-height: 300px; overflow-y: auto; }
+.lib-item { background: #f3efe4; color: var(--ink); border-radius: 8px; padding: 3px; cursor: grab; text-align: center; font-size: 10.5px; line-height: 1.25; border: 2px solid transparent; }
+.lib-item:hover { border-color: var(--accent); }
+.lib-item img { width: 100%; height: auto; display: block; pointer-events: none; }
+.lib-acts { display: flex; gap: 6px; margin-top: 8px; }
+.lib-acts button { flex: 1; }
+.lib-check { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+#dims g.label.harga rect.lbl { fill: #fffaf0; stroke: #f29466; }
+#dims g.label.harga text { fill: #1f2a44; }
+.level-list { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; }
+.level-row { display: grid; grid-template-columns: 1fr 140px 30px; gap: 8px; align-items: center; }
+.level-row button, .level-tambah { background: var(--panel-2); color: var(--panel-text); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; padding: 4px 10px; font: inherit; }
+.level-tambah { grid-column: 1 / -1; justify-self: start; border-color: var(--accent); }
+.level-row button:disabled { opacity: 0.3; cursor: default; }
+.modal.rab { width: min(1000px, 94vw); }
+.modal.rab .modal-body { display: block; }
+.modal.rab table { width: 100%; border-collapse: collapse; }
+.modal.rab th, .modal.rab td { padding: 3px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+.modal.rab td.num { text-align: right; white-space: nowrap; }
+.modal.rab tr.kat td { color: var(--accent-soft); font-weight: 600; padding-top: 10px; }
+.modal.rab input[type=text] { width: 100%; min-width: 90px; background: #11172a; color: var(--panel-text); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; font: inherit; }
+table.kebutuhan { border-collapse: collapse; width: 100%; }
+table.kebutuhan th, table.kebutuhan td { border-bottom: 1px solid var(--line); padding: 3px 8px; text-align: left; }

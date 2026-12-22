@@ -209,7 +209,7 @@ test('ekspor Excel: jumlah rak, posisi palet, dan rumus total', async () => {
   const { data } = await buildRackWorkbook(root, { judul: 'uji' });
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(data);
-  assert.deepEqual(wb.worksheets.map((w) => w.name), ['Ringkasan', 'Daftar Rak', 'Per Jenis']);
+  assert.deepEqual(wb.worksheets.map((w) => w.name), ['Ringkasan', 'Daftar Rak', 'Per Jenis', 'RAB', 'Listrik', 'Kebutuhan']);
   const ws = wb.getWorksheet('Daftar Rak');
   const total = ws.getRow(7); // header baris 3, 3 rak, total baris 7
   assert.equal(total.getCell(2).value, 'TOTAL');

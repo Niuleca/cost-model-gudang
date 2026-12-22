@@ -181,7 +181,11 @@ export class SelectTool extends Tool {
           this.down = null;
           if (kel && this.app.openKel !== kel) this.app.openKelompok(hit.id);
           // klik beruntun yang baru saja membuka grup tidak langsung masuk edit
-          else if (!kel || performance.now() - (this.app.kelOpenedAt || 0) > 600) this.app.enterEdit(hit.id);
+          else if (!kel || performance.now() - (this.app.kelOpenedAt || 0) > 600) {
+            // rak & barang pustaka: klik 2x membuka pengaturannya (isi geometri lewat klik kanan › Edit)
+            if (!this.app.ctx && this.app.bisaDiatur(hit.id)) this.app.pengaturan(hit.id);
+            else this.app.enterEdit(hit.id);
+          }
           return;
         }
         if (!e.shift && !e.ctrl) this.app.clearSelection(false);
@@ -988,6 +992,8 @@ export class PlaceTool extends Tool {
     const def = this.model.defs.get(this.defId);
     if (def.meta?.pegangan === 'tengah') {
       // titik pegangan = titik asal komponen (mis. tengah telapak kaki orang)
+      // benda dengan tinggi pasang sendiri (CCTV, lampu, AC…) selalu diukur dari lantai, bukan dari benda yang diklik
+      if (def.meta.pasang !== undefined && def.meta.jenis !== 'orang') p = new THREE.Vector3(p.x, p.y, 0);
       return new THREE.Matrix4().makeTranslation(p.x, p.y, p.z).multiply(new THREE.Matrix4().makeRotationZ(this.angle));
     }
     const b = def.model.bounds();

@@ -7,6 +7,7 @@ import { formatLength, formatArea, setUnit, getUnit, UNITS } from './units.js';
 import { LIBRARY, materialInfo, materialName, swatchStyle } from './materials.js';
 import { buildMenuBar } from './menu.js';
 import { GUDANG } from './gudang.js';
+import { PUSTAKA } from './pustaka.js';
 import { showDialog } from './dialog.js';
 import * as THREE from 'three';
 import { exportOBJ, exportSTL } from './export.js';
@@ -140,6 +141,7 @@ class App {
     ];
     document.getElementById('shortcuts').innerHTML = sc.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('');
     this.buildMaterialPanel();
+    this.buildLibrary();
     this.menu = buildMenuBar(document.getElementById('menubar'), this.menuDefinition());
   }
 
@@ -299,7 +301,11 @@ class App {
         '-',
         { label: 'Impor Model 3D (OBJ, FBX, GLB)…', action: () => this.importModel() },
         '-',
-        { label: 'Ekspor Rak & Palet ke Excel…', action: () => this.exportExcel() },
+        { label: 'Harga, Link & RAB…', action: () => this.daftarRab() },
+        { label: 'Hitung Kebutuhan (WiFi, CCTV, Listrik)…', action: () => this.hitungKebutuhan() },
+        { label: 'Tampilkan Label Harga', action: () => this.setLabelHarga(!this.labelHarga), checked: () => !!this.labelHarga },
+        '-',
+        { label: 'Ekspor Rak, RAB & Utilitas ke Excel…', action: () => this.exportExcel() },
       ] },
       { label: 'Render', items: [
         { label: 'Studio Render…', key: 'F9', action: () => this.studio.open() },
@@ -318,7 +324,7 @@ class App {
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.8.2\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
+        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.9.0\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
       ] },
     ];
   }
@@ -942,6 +948,10 @@ class App {
       items.push({ label: 'Pecah grup', action: () => this.explodeSelection() });
       items.push('-');
     }
+    if (one && this.bisaDiatur(one.id)) {
+      items.push({ label: 'Pengaturan… (ukuran, harga, link)', key: 'klik 2x', action: () => this.pengaturan(one.id) });
+      if (this.root.defs.get(one.defId).meta.link) items.push({ label: 'Buka link pembelian', action: () => this.bukaLink(one.id) });
+    }
     if (one) {
       const d = this.root.defs.get(one.defId);
       items.push({ label: `Edit ${d.type === 'group' ? 'grup' : 'komponen'}`, action: () => this.enterEdit(one.id) });
@@ -1474,7 +1484,7 @@ class App {
 
   annotationsSVG() {
     const m = this.model;
-    let html = '';
+    let html = this.labelBarangSVG();
     for (const l of m.labels.values()) html += this.labelSVG(l, this.labelHighlight?.has(l.id) ? 'label sel' : 'label');
     if (this.previewLabel) html += this.labelSVG(this.previewLabel, 'label preview');
     for (const d of m.dims.values()) {
@@ -1577,6 +1587,8 @@ class App {
         if (d.meta?.jenis === 'blok') html += row('Posisi palet', d.meta.posisiPalet) + row('Susunan', `${d.meta.dalam} dalam × ${d.meta.tingkat} tingkat`);
         if (d.meta?.jenis === 'orang') html += row('Tinggi badan', formatLength(d.meta.tinggi)) + row('Tinggi mata', formatLength(d.meta.tinggiMata)) + row('Pose', POSE[d.meta.pose] || d.meta.pose);
         if (d.meta?.jenis === 'lampu') html += row('Cahaya', `${d.meta.lumen.toLocaleString('id-ID')} lm · ${d.meta.suhu} K`) + row('Tinggi pasang', formatLength(d.meta.tinggi));
+        if (d.meta?.jenis === 'barang') html += row('Kategori', esc(d.meta.kategori)) + row('Ukuran P×L×T', d.meta.ukuran.map((x) => formatLength(x)).join(' × ')) + (d.meta.watt ? row('Daya', `${d.meta.watt.toLocaleString('id-ID')} W`) : '');
+        if (d.meta?.harga > 0) html += row('Harga satuan', 'Rp ' + d.meta.harga.toLocaleString('id-ID'));
         if (d.meta?.jenis === 'impor') html += row('Berkas asal', esc(d.meta.berkas)) + row('Segitiga', d.meta.segitiga.toLocaleString('id-ID'));
         if (inst.locked) html += row('Status', '🔒 Terkunci');
       } else {
@@ -2211,5 +2223,5 @@ function pickFile() {
   });
 }
 
-Object.assign(App.prototype, GUDANG);
+Object.assign(App.prototype, GUDANG, PUSTAKA);
 window.app = new App();

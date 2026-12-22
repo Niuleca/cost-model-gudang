@@ -1,5 +1,5 @@
 // Proses utama Electron: jendela aplikasi + dialog berkas (semua offline).
-const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -108,6 +108,15 @@ ipcMain.handle('file:export', async (_e, { data, ext, name, defaultName }) => {
   if (typeof data === 'string') fs.writeFileSync(r.filePath, data, 'utf8');
   else fs.writeFileSync(r.filePath, Buffer.from(data));
   return r.filePath;
+});
+
+// link pembelian dibuka di peramban; hanya alamat web
+ipcMain.handle('shell:openLink', async (_e, url) => {
+  let u;
+  try { u = new URL(String(url)); } catch { return false; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+  await shell.openExternal(u.href);
+  return true;
 });
 
 Menu.setApplicationMenu(null);

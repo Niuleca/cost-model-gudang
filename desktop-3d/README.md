@@ -6,6 +6,17 @@ Aplikasi pemodelan 3D untuk Windows yang berjalan **offline**. Cara kerjanya men
 pemodelan "tarik-dorong" (push/pull) yang umum, dengan tampilan, ikon, dan nama sendiri.
 Dibuat khusus untuk merancang layout gudang dan nantinya dihubungkan ke perhitungan biaya.
 
+## Pustaka komponen, rak per level, harga & RAB (0.9)
+
+- Panel kanan **Pustaka Komponen**: pilih kategori atau cari, lalu **seret** ke lantai, atau klik barangnya lalu klik lantai berkali-kali (Tab = putar, Esc = selesai). Semua berukuran meter (1:1), bentuknya low-poly sederhana.
+- **Klik 2x** (atau klik kanan › Pengaturan) pada rak: panjang beam, lebar frame, tinggi tiap level (**+ Tambah level**, boleh berbeda), jumlah bay, pallet & barang (P×L×T) dengan centang tampilkan atau tidak, underpass, harga, link.
+- Pada barang lain: ukuran, tinggi pasang, harga, link pembelian, daya listrik, masuk RAB atau tidak, label.
+- **Harga & RAB…** mengisi harga semua benda dalam satu tabel. Label harga bisa disembunyikan.
+- **Hitung kebutuhan…**: perkiraan WiFi, CCTV, APAR, lampu, daya listrik, dan biaya per bulan.
+- Ekspor Excel menambah lembar **RAB** (per kategori), **Listrik**, dan **Kebutuhan**.
+- Harga dan link tidak diisi otomatis; angka kebutuhan adalah patokan awal, bukan desain instalasi.
+- Untuk mengubah geometri satu benda: klik kanan › Edit komponen.
+
 ## Menjalankan
 
 **Versi siap pakai (Windows):** ekstrak `Esa-win32-x64.zip`, lalu klik dua kali `Esa.exe`.

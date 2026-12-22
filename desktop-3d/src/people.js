@@ -27,6 +27,7 @@ export const POSE = {
   presentasi: 'Presentasi',
   berkas: 'Memegang berkas',
   menyambut: 'Menyambut tamu',
+  scan: 'Scan barang dengan RF scanner',
 };
 
 const WARNA = {
@@ -58,7 +59,7 @@ export function rng(seed) {
 }
 
 // ---------------- pembangun poligon ----------------
-class Builder {
+export class Builder {
   constructor() {
     this.parts = []; // [{polys: [{pts, mat}]}]
   }
@@ -196,6 +197,8 @@ function poseSpec(pose) {
       return { arms: ['ayunBelakang', 'ayunDepan'], legs: ['langkahDepan', 'langkahBelakang'] };
     case 'clipboard':
       return { arms: ['gantung', 'pegangPapan'], legs: ['tegak', 'santai'], item: 'clipboard' };
+    case 'scan':
+      return { arms: ['ketik', 'gantung'], legs: ['tegak', 'santai'], item: 'scanner' };
     case 'menunjuk':
       return { arms: ['tunjuk', 'gantung'], legs: ['tegak', 'santai'] };
     case 'inspeksi':
@@ -413,6 +416,11 @@ export function buildPerson(opts = {}) {
   if (spec.item === 'clipboard') papan(kiri.pos.clone().add(new Vector3(-0.06 * H * 0.5, -0.04, 0.02)), 0.23, 0.32, 0.008, '#9a6b3e', true);
   if (spec.item === 'tablet') papan(new Vector3(0, (hands[0].pos.y + hands[1].pos.y) / 2 - 0.02, (hands[0].pos.z + hands[1].pos.z) / 2 + 0.02), 0.25, 0.17, 0.009, '#1d2129');
   if (spec.item === 'berkas') B.obox(kiri.pos.clone().add(new Vector3(-0.06, -0.02, 0.06)), X, Y, Z, 0.12, 0.008, 0.16, '#2f6fc0');
+  if (spec.item === 'scanner') {
+    const c = hands[0].pos.clone().add(new Vector3(0, -0.05, 0.02));
+    B.box(c.clone().add(new Vector3(-0.04, -0.09, 0)), c.clone().add(new Vector3(0.04, 0.07, 0.05)), '#1d2129');
+    B.box(c.clone().add(new Vector3(-0.018, 0.02, -0.11)), c.clone().add(new Vector3(0.018, 0.06, 0)), '#f2b51d');
+  }
   if (spec.item === 'laptop') B.obox(new Vector3(side[1] * (D.panggul[0] + 0.03 * H), -0.04 * H, zz(0.63)), X, Y, Z, 0.011, 0.165, 0.115, '#8a9098');
 
   // kursi & meja untuk pose duduk
