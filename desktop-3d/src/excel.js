@@ -356,7 +356,7 @@ export async function buildRackWorkbook(root, { judul = 'Tanpa judul', planImage
     denah.addImage(id, { tl: { col: 0, row: 1.5 }, ext: { width: planImage.width * scale, height: planImage.height * scale } });
   }
 
-  lembarRab(wb, root, { judul, lantai, rep, ringkas, barisRingkas: r + 2, gaya: { title, header, fill, thin, colLetter, NAVY, PEACH, PEACH_SOFT, GRID, LANTAI } });
+  lembarRab(wb, root, { judul, lantai, ringkas, barisRingkas: r + 2, gaya: { title, header, fill, thin, colLetter, NAVY, PEACH, PEACH_SOFT, GRID, LANTAI } });
 
   const buf = await wb.xlsx.writeBuffer();
   return { data: new Uint8Array(buf), report: rep };

@@ -1,4 +1,4 @@
-// Bentuk palet kayu dan muatannya sebagai daftar poligon {pts, mat}. Satuan meter.
+// Bentuk palet dan muatannya sebagai daftar poligon {pts, mat}. Satuan meter.
 // Kardus digambar sebagai petak di permukaan luar saja, supaya rak besar tetap ringan.
 import { Vector3 } from 'three';
 
@@ -9,6 +9,12 @@ export const JENIS_MUATAN = [
   { value: 'wrap', label: 'Dibungkus plastik wrapping' },
   { value: 'polos', label: 'Polos (paling ringan)' },
 ];
+
+export const JENIS_PALET = [
+  { value: 'kayu', label: 'Kayu' },
+  { value: 'plastik', label: 'Plastik (biru)' },
+];
+export const matPalet = (jenis) => (jenis === 'plastik' ? 'palet-plastik' : 'palet-kayu');
 
 const V = (x, y, z) => new Vector3(x, y, z);
 const T = 0.0015; // jarak tempelan (lakban, label) dari permukaan

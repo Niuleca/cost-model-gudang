@@ -2,7 +2,8 @@
 // Dicampurkan ke App (lihat app.js).
 import * as THREE from 'three';
 import { KATALOG, KATEGORI, BARANG, buildBarang } from './katalog.js';
-import { JENIS_MUATAN } from './muatan.js';
+import { JENIS_MUATAN, JENIS_PALET } from './muatan.js';
+import { teksIsiPalet } from './gudang.js';
 import { BENTUK, RACK_DEFAULTS, buildRack, hitungLevel, angka, daftarBulat } from './rack.js';
 import { daftarBarang, totalRab, kebutuhan } from './rab.js';
 import { floorArea } from './excel.js';
@@ -240,6 +241,7 @@ export const PUSTAKA = {
         { key: 'l', label: 'Lebar (Y)', type: 'number', value: m.ukuran[1], satuan: 'm', min: 0.01, max: 200 },
         { key: 't', label: 'Tinggi (Z)', type: 'number', value: m.ukuran[2], satuan: 'm', min: 0.01, max: 50 });
     }
+    if (it?.berpalet) fields.push({ key: 'jenisPalet', label: 'Jenis palet', type: 'select', value: m.jenisPalet || 'kayu', options: JENIS_PALET });
     if (it && it.pasang !== undefined) fields.push({ key: 'pasang', label: 'Tinggi pasang dari lantai', type: 'number', value: m.pasang ?? it.pasang, satuan: 'm', min: 0, max: 40 });
     fields.push({ type: 'section', label: 'Harga & pembelian' },
       { key: 'harga', label: 'Harga per unit (Rp)', type: 'text', value: m.harga ? nf(m.harga) : '' },
@@ -258,9 +260,9 @@ export const PUSTAKA = {
     const info = { harga: angkaHarga(r.harga), link: linkSah(r.link), rab: r.rab, label: r.label, ...(r.watt !== undefined ? { watt: r.watt, jam: r.jam } : {}) };
     ingat(kunciMeta(m), { harga: info.harga, link: info.link });
     const ukuran = ukur ? [r.p, r.l, r.t] : m.ukuran;
-    const berubah = (ukur && ukuran.some((v, i) => Math.abs(v - m.ukuran[i]) > 1e-6)) || (r.pasang !== undefined && Math.abs(r.pasang - (m.pasang ?? it.pasang)) > 1e-6);
+    const berubah = (ukur && ukuran.some((v, i) => Math.abs(v - m.ukuran[i]) > 1e-6)) || (r.pasang !== undefined && Math.abs(r.pasang - (m.pasang ?? it.pasang)) > 1e-6) || (r.jenisPalet !== undefined && r.jenisPalet !== (m.jenisPalet || 'kayu'));
     if (berubah) {
-      const hasil = buildBarang(m.barang, { ukuran, pasang: r.pasang });
+      const hasil = buildBarang(m.barang, { ukuran, pasang: r.pasang, jenisPalet: r.jenisPalet });
       const meta = { ...hasil.meta, ...info, asli: false };
       this.gantiDef(d.id, hasil.model, meta, hasil.nama, this.sasaran(iid, r.semua !== false));
     } else d.meta = { ...m, ...info };
@@ -296,6 +298,7 @@ export const PUSTAKA = {
       ${sek('Pallet & barang')}
       ${cek('tampilkanPalet', 'Tampilkan pallet dan barang di rak', m.tampilkanPalet !== false)}
       <label class="modal-field"><span>Bentuk muatan</span><span class="modal-input"><select data-key="jenisMuatan">${JENIS_MUATAN.map((j) => `<option value="${j.value}" ${j.value === (m.jenisMuatan || 'campur') ? 'selected' : ''}>${j.label}</option>`).join('')}</select></span></label>
+      <label class="modal-field"><span>Jenis pallet</span><span class="modal-input"><select data-key="jenisPalet">${JENIS_PALET.map((j) => `<option value="${j.value}" ${j.value === (m.jenisPalet || 'kayu') ? 'selected' : ''}>${j.label}</option>`).join('')}</select></span></label>
       ${isian('paletP', 'Pallet: panjang (ke dalam)', t(m.paletP))}${isian('paletL', 'Pallet: lebar (searah beam)', t(m.paletL))}
       ${isian('tebalPalet', 'Pallet: tinggi', t(m.tebalPalet))}${isian('clearance', 'Clearance di atas barang', t(m.clearance))}
       ${isian('barangP', 'Barang: panjang (ke dalam)', t(bp))}${isian('barangL', 'Barang: lebar (searah beam)', t(bl))}
@@ -330,6 +333,7 @@ export const PUSTAKA = {
       for (const k of ['lantaiDasar', 'tampilkanPalet', 'label']) v[k] = el(k).checked;
       v.underpass = el('underpass').value.trim();
       v.jenisMuatan = el('jenisMuatan').value;
+      v.jenisPalet = el('jenisPalet').value;
       v.harga = angkaHarga(el('harga').value);
       v.link = linkSah(el('link').value);
       v.semua = !!el('semua')?.checked;
@@ -369,6 +373,7 @@ export const PUSTAKA = {
       const atas = lvl.filter((z) => z - v.tinggiBalok >= v.tinggiUnderpass - 1e-6).length;
       const pp = v.bay * v.paletPerBay * tingkat - up * v.paletPerBay * (tingkat - atas);
       box.innerHTML = `Atas beam: <b>${lvl.map((z) => nf(z, 2)).join(' · ')}</b> m · tinggi tiang ${nf(v.tinggiTiang > 0 ? v.tinggiTiang : lvl[lvl.length - 1] + 0.5, 2)} m<br>Panjang rak ${nf(v.bay * (v.panjangBay + 0.09) + 0.09, 2)} m · <b>${nf(pp)} posisi palet</b>${v.harga ? ` · ${rp(v.harga)} per rak` : ''}
+        <br>${teksIsiPalet(p)}
         ${sempit.length ? `<br><span class="warn">Barang menabrak beam: ${sempit.join('; ')}.</span>` : ''}${muatLebar ? '' : `<br><span class="warn">${v.paletPerBay} pallet selebar ${nf(v.paletL, 2)} m tidak muat di beam ${nf(v.panjangBay, 2)} m.</span>`}`;
     };
     const tutup = () => back.remove();

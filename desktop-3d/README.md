@@ -6,6 +6,14 @@ Aplikasi pemodelan 3D untuk Windows yang berjalan **offline**. Cara kerjanya men
 pemodelan "tarik-dorong" (push/pull) yang umum, dengan tampilan, ikon, dan nama sendiri.
 Dibuat khusus untuk merancang layout gudang dan nantinya dihubungkan ke perhitungan biaya.
 
+## 0.14.0
+
+- **Sembunyikan & Tampilkan di klik kanan** untuk satu benda, satu grup, maupun hasil blok (Ctrl+H). **Tampilkan ▸** berisi daftar benda tersembunyi menurut nama, jadi bisa dimunculkan satu per satu, yang terakhir saja, atau semuanya (Ctrl+Shift+H). Kunci/Buka kunci juga berlaku untuk grup.
+- Benda yang disembunyikan di dalam grup tetap ikut saat grupnya dipindah, disalin, atau dihapus.
+- **Barang di atas palet digambar seluas palet** (sebelumnya 3 cm lebih masuk di tiap sisi), sehingga volumenya sesuai ukuran yang diisi. Pengaturan rak dan panel info menampilkan **CBM per palet** dan tinggi totalnya.
+- **Jenis palet** kayu atau plastik biru di rak, blok tumpuk, dan palet bermuatan; RAB memisahkan jumlahnya menurut jenis dan ukuran.
+- Truk boks, trailer, dan kontainer: kepala putih, boks/kontainer #AA2D2A. Kepala trailer kini sama bentuknya dengan truk boks (kaca miring, spion, gril, spoiler).
+
 ## 0.13.0
 
 - **Layar hitam saat menggeser banyak benda diperbaiki**: memori kartu grafis tidak lagi menumpuk setiap gerakan mouse, dan benda tidak terlempar jauh bila kursor mendekati cakrawala.
@@ -100,7 +108,7 @@ Desimal memakai koma atau titik (`5,25`), dan bisa memakai satuan `mm`, `cm`, at
 
 **Menu:** Berkas (Baru, Buka, Simpan, Simpan Sebagai, Kembalikan ke tersimpan, Ekspor OBJ/STL/PNG/Excel,
 Cetak Ctrl+P, Keluar), Edit (Urungkan, Potong/Salin/Tempel Ctrl+X/C/V, Tempel di Tempat Ctrl+Shift+V,
-Sembunyikan, Tampilkan Semua, Kunci/Buka Kunci, Hapus Semua Garis Bantu), Tampilan (grid, sumbu,
+Sembunyikan Ctrl+H, Tampilkan, Tampilkan Semua Ctrl+Shift+H, Kunci/Buka Kunci, Hapus Semua Garis Bantu), Tampilan (grid, sumbu,
 garis bantu, X-ray, Gaya Bidang: rangka / garis tersembunyi / berwarna / tekstur / monokrom, satuan),
 Kamera (Sebelumnya/Berikutnya, pandangan standar iso/atas/depan/belakang/kiri/kanan, Paralel,
 Perspektif, Denah, Zoom Jendela, Zoom Semua), Gambar, Alat, Gudang, Bantuan.
@@ -109,7 +117,7 @@ Perspektif, Denah, Zoom Jendela, Zoom Semua), Gambar, Alat, Gudang, Bantuan.
 diskala, diedit, atau dihapus (kotaknya merah saat dipilih). Ekspor PNG menyertakan ukuran dan teks.
 
 **Warna & material:** 12 warna dasar, warna bebas (pemilih warna), material gudang (lantai epoksi,
-marka kuning, rangka & balok rak, palet kayu, panel sandwich, atap spandek) dan material umum
+marka kuning, rangka & balok rak, palet kayu/plastik, panel sandwich, atap spandek) dan material umum
 (beton, aspal, bata, keramik 60×60, kayu, logam, rumput, kaca). Tekstur berukuran nyata dalam meter.
 
 **Grup & Komponen:**

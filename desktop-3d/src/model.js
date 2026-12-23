@@ -1263,9 +1263,11 @@ export class Model {
   copyKelompok(pairs) {
     const map = new Map();
     for (const [src, dst] of pairs) {
-      const k = this.instances.get(src)?.kel;
+      const s = this.instances.get(src);
+      const k = s?.kel;
       const d = this.instances.get(dst);
       if (!k || !d) continue;
+      if (s.hidden) d.hidden = true; // anggota yang disembunyikan tetap tersembunyi di salinannya
       if (!map.has(k)) map.set(k, this.newId());
       d.kel = map.get(k);
     }

@@ -1,10 +1,10 @@
 // Pembuat rak palet selektif & blok tumpuk sebagai komponen. Satuan meter; X = panjang rak, Y = kedalaman, Z = tinggi.
 import { Vector3 } from 'three';
 import { Model } from './model.js';
-import { balok as kotakP, palet as paletKayu, muatan as isiMuatan, jenisKe } from './muatan.js';
+import { balok as kotakP, palet as paletKayu, muatan as isiMuatan, jenisKe, matPalet } from './muatan.js';
 
 // naikkan bila bentuk rak/barang berubah, agar berkas lama memakai bentuk baru saat ditaruh lagi
-export const BENTUK = 3;
+export const BENTUK = 4;
 
 export const RACK_DEFAULTS = {
   bay: 1, // jumlah bay (ruang antar tiang) dalam satu rak
@@ -30,12 +30,21 @@ export const RACK_DEFAULTS = {
   tinggiUnderpass: 4.2, // tinggi bebas di bawah balok underpass
   tampilkanPalet: true,
   jenisMuatan: 'campur', // lihat muatan.js
+  jenisPalet: 'kayu',
   // nilai lama (berkas sebelum 0.8): tinggi tiang dipakai untuk membagi level sama rata
   tinggi: 0,
 };
 
 const TIANG = { x: 0.09, y: 0.07 }; // penampang tiang
 const BALOK_Y = 0.05; // tebal balok
+
+// ukuran & volume barang di atas satu palet (barangL/barangP 0 = seluas palet)
+export function isiPalet(p) {
+  const l = angka(p.barangL) > 0 ? angka(p.barangL) : angka(p.paletL);
+  const d = angka(p.barangP) > 0 ? angka(p.barangP) : angka(p.paletP);
+  const t = angka(p.tinggiBarang);
+  return { l, d, t, cbm: l * d * t, total: angka(p.tebalPalet) + t };
+}
 
 export function angka(v, def = 0) {
   if (typeof v === 'number') return Number.isFinite(v) ? v : def;
@@ -147,12 +156,12 @@ export function buildRack(params) {
       const px = x0 + gap + k * (lebar + gap);
       const z0 = z + 0.001;
       if (p.tampilkanPalet) {
-        if (p.jenisMuatan === 'polos') box(v(px, yOff, z0), v(px + lebar, yOff + dalam, z0 + p.tebalPalet), 'palet-kayu');
-        else paletKayu(P, px, yOff, z0, lebar, dalam, p.tebalPalet);
+        if (p.jenisMuatan === 'polos') box(v(px, yOff, z0), v(px + lebar, yOff + dalam, z0 + p.tebalPalet), matPalet(p.jenisPalet));
+        else paletKayu(P, px, yOff, z0, lebar, dalam, p.tebalPalet, matPalet(p.jenisPalet));
         // ukuran barang sendiri (di tengah palet); boleh menjorok dari palet selama tidak menabrak barang sebelah
         const slot = (p.panjangBay - 0.02 * (p.paletPerBay + 1)) / p.paletPerBay;
-        const bl = angka(p.barangL) > 0 ? Math.min(angka(p.barangL), slot) : lebar - 0.06;
-        const bp = angka(p.barangP) > 0 ? Math.min(angka(p.barangP), p.kedalaman + 0.3) : dalam - 0.06;
+        const bl = angka(p.barangL) > 0 ? Math.min(angka(p.barangL), slot) : lebar;
+        const bp = angka(p.barangP) > 0 ? Math.min(angka(p.barangP), p.kedalaman + 0.3) : dalam;
         const cx = px + lebar / 2;
         const cy = yOff + dalam / 2;
         isiMuatan(P, jenisKe(p.jenisMuatan, posisi), cx - bl / 2, cy - bp / 2, z0 + p.tebalPalet, cx + bl / 2, cy + bp / 2, z0 + p.tebalPalet + Math.max(0.1, p.tinggiBarang));
@@ -226,6 +235,7 @@ export const BLOK_DEFAULTS = {
   celahDepan: 0.05, // celah antar palet dalam satu lajur
   tinggiMaks: 0,
   jenisMuatan: 'campur',
+  jenisPalet: 'kayu',
 };
 
 export function tingkatBlok(params) {
@@ -246,9 +256,9 @@ export function buildBlockLane(params) {
     const y0 = i * (p.paletP + p.celahDepan);
     for (let k = 0; k < t; k++) {
       const z0 = k * satu + 0.001;
-      if (p.jenisMuatan === 'polos') kotakP(P, 0, y0, z0, p.paletL, y0 + p.paletP, z0 + p.tebalPalet, 'palet-kayu');
-      else paletKayu(P, 0, y0, z0, p.paletL, p.paletP, p.tebalPalet);
-      isiMuatan(P, jenisKe(p.jenisMuatan, i), 0.03, y0 + 0.03, z0 + p.tebalPalet, p.paletL - 0.03, y0 + p.paletP - 0.03, z0 + satu - 0.02);
+      if (p.jenisMuatan === 'polos') kotakP(P, 0, y0, z0, p.paletL, y0 + p.paletP, z0 + p.tebalPalet, matPalet(p.jenisPalet));
+      else paletKayu(P, 0, y0, z0, p.paletL, p.paletP, p.tebalPalet, matPalet(p.jenisPalet));
+      isiMuatan(P, jenisKe(p.jenisMuatan, i), 0, y0, z0 + p.tebalPalet, p.paletL, y0 + p.paletP, z0 + satu - 0.003); // celah 3 mm agar bidang tidak berimpit
     }
   }
   m.addPolysFast(P);

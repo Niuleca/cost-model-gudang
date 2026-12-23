@@ -22,10 +22,18 @@ export function buildMenuBar(root, menus) {
       el.innerHTML = `<span class="menu-check">${check}</span><span class="menu-label">${it.label}</span><span class="menu-key">${it.key || (it.items ? '▸' : '')}</span>`;
       if (it.items) {
         el.classList.add('has-sub');
-        const sub = document.createElement('div');
-        sub.className = 'menu-list sub';
-        renderItems(sub, it.items);
-        el.appendChild(sub);
+        if (!disabled) {
+          const sub = document.createElement('div');
+          sub.className = 'menu-list sub';
+          renderItems(sub, typeof it.items === 'function' ? it.items() : it.items);
+          el.appendChild(sub);
+          // daftar panjang digeser ke atas supaya tidak keluar layar
+          el.addEventListener('mouseenter', () => {
+            sub.style.top = '';
+            const lebih = sub.getBoundingClientRect().bottom - window.innerHeight + 6;
+            if (lebih > 0) sub.style.top = `${-6 - lebih}px`;
+          });
+        }
       } else if (!disabled) {
         el.addEventListener('click', (e) => {
           e.stopPropagation();

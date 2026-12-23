@@ -1,12 +1,13 @@
 // Fitur gudang di aplikasi: rak palet (tunggal & massal), blok tumpuk, grid kolom.
 // Dipasang sebagai metode App (lihat akhir app.js).
 import * as THREE from 'three';
-import { JENIS_MUATAN } from './muatan.js';
-import { buildRack, buildBlockLane, buildColumn, hitungLevel, tingkatBlok, daftarAngka, daftarBulat, RACK_DEFAULTS, BLOK_DEFAULTS } from './rack.js';
+import { JENIS_MUATAN, JENIS_PALET } from './muatan.js';
+import { buildRack, buildBlockLane, buildColumn, hitungLevel, tingkatBlok, isiPalet, daftarAngka, daftarBulat, RACK_DEFAULTS, BLOK_DEFAULTS } from './rack.js';
 import { tataRak, tataBlok, matriksKotak, arahDalam, TATA_DEFAULTS } from './tata.js';
 import { showDialog } from './dialog.js';
 
 const f2 = (v) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const f3 = (v) => (+v).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
 const nf = (v) => Math.round(v).toLocaleString('id-ID');
 
 // ---------- isian ----------
@@ -36,6 +37,7 @@ function isianRak(last, { tunggal }) {
     { key: 'tinggiUnderpass', label: 'Tinggi bebas underpass', type: 'number', value: last.tinggiUnderpass, satuan: 'm', min: 1.8, max: 12 },
     { key: 'tampilkanPalet', label: 'Tampilkan palet & barang', type: 'checkbox', value: last.tampilkanPalet },
     { key: 'jenisMuatan', label: 'Bentuk muatan', type: 'select', value: last.jenisMuatan, options: JENIS_MUATAN },
+    { key: 'jenisPalet', label: 'Jenis palet', type: 'select', value: last.jenisPalet, options: JENIS_PALET },
   ];
   return F;
 }
@@ -59,6 +61,12 @@ function isianTata(last, { blok }) {
   ];
 }
 
+// "1 palet = 1,30 CBM (barang 1,00 × 1,20 × 1,09 m), tinggi total 1,25 m"
+export function teksIsiPalet(v) {
+  const i = isiPalet(v);
+  return `1 palet: <b>${f2(i.cbm)} CBM</b> (barang ${f2(i.l)} × ${f2(i.d)} × ${f3(i.t)} m) · tinggi total dengan palet <b>${f3(i.total)} m</b>`;
+}
+
 // ringkasan level rak untuk kotak info
 function infoLevel(v) {
   const lv = hitungLevel(v);
@@ -69,7 +77,7 @@ function infoLevel(v) {
   const top = e[e.length - 1];
   let html = `Beam to beam: <b>${b2b} m</b> (otomatis = palet ${f2(v.tebalPalet)} + barang ${f2(v.tinggiBarang)} + clearance ${f2(v.clearance)} + balok ${f2(v.tinggiBalok)} = ${f2(lv.ruangLevel)} m)<br>`;
   html += `Atas balok tiap level: <b>${e.map(f2).join(' · ')}</b> m · ${tingkat} tingkat palet${v.lantaiDasar ? ' (termasuk lantai)' : ''}<br>`;
-  html += `Puncak barang level teratas: <b>${f2(top + lv.muatan)} m</b>`;
+  html += `Puncak barang level teratas: <b>${f2(top + lv.muatan)} m</b><br>${teksIsiPalet(v)}`;
   const lebarPerlu = v.paletPerBay * v.paletL + 0.1 * (v.paletPerBay + 1);
   if (lebarPerlu > v.panjangBay + 1e-6) html += `<br><span class="warn">${v.paletPerBay} palet × ${f2(v.paletL)} m butuh balok ≥ ${f2(lebarPerlu)} m (celah 0,1 m).</span>`;
   if (v.tinggiMaks > 0 && v.level > 0 && e.length < v.level) html += `<br><span class="warn">Hanya ${e.length} dari ${v.level} level muat di bawah ${f2(v.tinggiMaks)} m.</span>`;
@@ -292,6 +300,7 @@ export const GUDANG = {
         { key: 'tebalPalet', label: 'Tebal palet', type: 'number', value: last.tebalPalet, satuan: 'm', min: 0.05, max: 0.5 },
         { key: 'tinggiBarang', label: 'Tinggi barang di atas palet', type: 'number', value: last.tinggiBarang, satuan: 'm', min: 0.1, max: 5 },
         { key: 'jenisMuatan', label: 'Bentuk muatan', type: 'select', value: last.jenisMuatan, options: JENIS_MUATAN },
+        { key: 'jenisPalet', label: 'Jenis palet', type: 'select', value: last.jenisPalet, options: JENIS_PALET },
         { key: 'tingkat', label: 'Jumlah tumpukan (tingkat)', type: 'number', value: last.tingkat, min: 1, max: 10, integer: true },
         { key: 'tinggiMaks', label: 'Tinggi maks. tumpukan (0 = bebas)', type: 'number', value: last.tinggiMaks, satuan: 'm', min: 0, max: 30 },
         { key: 'dalam', label: 'Palet ke dalam per lajur', type: 'number', value: last.dalam, min: 1, max: 60, integer: true },
@@ -307,6 +316,7 @@ export const GUDANG = {
         let html = `<b>${nf(h.lajur.length)} lajur</b> (${nf(penuh)} penuh, ${nf(h.lajur.length - penuh)} dipendekkan) · ${s.tingkat} tingkat · <b>${nf(h.total)} posisi palet</b>`;
         html += `<br>Tinggi tumpukan: <b>${f2(s.tingkat * (v.tebalPalet + v.tinggiBarang))} m</b>`;
         if (s.tingkat < v.tingkat) html += ` <span class="warn">(dibatasi tinggi maks.: ${s.tingkat} dari ${v.tingkat} tingkat)</span>`;
+        html += `<br>${teksIsiPalet(v)}`;
         return html;
       },
       ok: 'Buat Blok Tumpuk',

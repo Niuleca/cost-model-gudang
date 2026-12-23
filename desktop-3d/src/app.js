@@ -9,6 +9,8 @@ import { formatLength, formatArea, setUnit, getUnit, UNITS } from './units.js';
 import { LIBRARY, materialInfo, materialName, swatchStyle } from './materials.js';
 import { buildMenuBar } from './menu.js';
 import { GUDANG } from './gudang.js';
+import { daftarTersembunyi } from './sembunyi.js';
+import { RACK_DEFAULTS, isiPalet } from './rack.js';
 import { PUSTAKA } from './pustaka.js';
 import { showDialog } from './dialog.js';
 import * as THREE from 'three';
@@ -140,7 +142,7 @@ class App {
       ['Spasi', 'Pilih'], ['L', 'Garis'], ['R', 'Persegi'], ['P', 'Push/Pull'], ['Ctrl / Alt (Push/Pull)', 'Bidang asal tetap / Stretch'], ['Klik 2x (Push/Pull)', 'Ulangi jarak'], ['M', 'Pindah'], ['Ctrl', 'Salin (saat pindah)'],
       ['E', 'Hapus'], ['T', 'Meteran'], ['D', 'Ukuran (dimensi)'], ['B', 'Cat (Alt = ambil)'], ['O / H / Z', 'Orbit / Geser / Zoom'], ['Tengah / kanan + seret', 'Orbit (di titik kursor)'],
       ['Shift + tengah/kanan', 'Geser'], ['Roda', 'Zoom'], ['Shift+Z', 'Zoom semua'], ['V', 'Paralel / perspektif'], ['Shift+T', 'Denah'], ['→ ← ↑', 'Kunci sumbu X/Y/Z'],
-      ['Shift', 'Kunci arah'], ['Ketik + Enter', 'Ukuran tepat'], ['x5', 'Larik 5 salinan'], ['Del', 'Hapus pilihan'], ['Esc', 'Batal'], ['Esc 2x', 'Kembali ke Pilih'], ['Ctrl+G', 'Grup (juga rak)'],
+      ['Shift', 'Kunci arah'], ['Ketik + Enter', 'Ukuran tepat'], ['x5', 'Larik 5 salinan'], ['Del', 'Hapus pilihan'], ['Esc', 'Batal'], ['Esc 2x', 'Kembali ke Pilih'], ['Ctrl+G', 'Grup (juga rak)'], ['Ctrl+H', 'Sembunyikan pilihan'], ['Ctrl+Shift+H', 'Tampilkan semua'],
     ];
     document.getElementById('shortcuts').innerHTML = sc.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('');
     this.buildMaterialPanel();
@@ -191,8 +193,9 @@ class App {
         { label: 'Pilih Semua', key: 'Ctrl+A', action: () => this.selectAll() },
         { label: 'Batalkan Pilihan', key: 'Ctrl+T', action: () => this.clearSelection() },
         '-',
-        { label: 'Sembunyikan', action: () => this.setHidden(true), enabled: instSel },
-        { label: 'Tampilkan Semua', action: () => this.unhideAll(), enabled: () => [...this.root.instances.values()].some((i) => i.hidden) },
+        { label: 'Sembunyikan', key: 'Ctrl+H', action: () => this.setHidden(true), enabled: instSel },
+        { label: 'Tampilkan', items: () => this.menuTampilkan(), enabled: () => this.adaTersembunyi() },
+        { label: 'Tampilkan Semua', key: 'Ctrl+Shift+H', action: () => this.unhideAll(), enabled: () => this.adaTersembunyi() },
         { label: 'Kunci', action: () => this.setLocked(true), enabled: instSel },
         { label: 'Buka Kunci', action: () => this.setLocked(false), enabled: instSel },
         '-',
@@ -327,7 +330,7 @@ class App {
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.13.0\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
+        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.14.0\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
       ] },
     ];
   }
@@ -972,10 +975,17 @@ class App {
       items.push({ label: 'Buat Grup', key: 'Ctrl+G', action: () => this.makeDefinition('group') });
       items.push({ label: 'Buat Komponen…', key: 'G', action: () => this.makeDefinition('component') });
     }
-    if (one) {
+    // berlaku untuk satu benda, satu grup, maupun hasil blok banyak benda
+    if (nInst) {
       if (items.length) items.push('-');
-      items.push({ label: one.locked ? 'Buka kunci' : 'Kunci', action: () => this.setLocked(!one.locked) });
-      items.push({ label: 'Sembunyikan', action: () => this.setHidden(true) });
+      const terkunci = [...sel.instances].every((id) => this.root.instances.get(id)?.locked);
+      const jml = nInst > 1 ? ` (${nInst} objek)` : '';
+      items.push({ label: 'Sembunyikan' + jml, key: 'Ctrl+H', action: () => this.setHidden(true) });
+      items.push({ label: (terkunci ? 'Buka kunci' : 'Kunci') + jml, action: () => this.setLocked(!terkunci) });
+    }
+    if (!this.ctx && this.adaTersembunyi()) {
+      if (items.length && !nInst) items.push('-');
+      items.push({ label: 'Tampilkan', items: this.menuTampilkan() });
     }
     if (sel.faces.size) {
       if (items.length) items.push('-');
@@ -998,7 +1008,7 @@ class App {
       if (items.length) items.push('-');
       items.push({ label: 'Keluar dari grup/komponen', key: 'Esc', action: () => this.exitEdit() });
     }
-    if (!items.length) items.push({ label: 'Buat Rak…', action: () => this.createRack() }, { label: 'Zoom Semua', action: () => this.zoomAll() });
+    if (!items.length || (items.length === 1 && items[0].items)) items.push({ label: 'Buat Rak…', action: () => this.createRack() }, { label: 'Zoom Semua', action: () => this.zoomAll() }); // klik di tempat kosong
     showContextMenuAt(items, clientX, clientY);
   }
 
@@ -1097,19 +1107,56 @@ class App {
     if (!ids.length) return this.flash('Sembunyikan berlaku untuk grup/komponen. Jadikan grup dulu (Ctrl+G).');
     const before = this.root.snapshot();
     for (const id of ids) this.root.instances.get(id).hidden = hidden;
+    if (hidden) this.terakhirSembunyi = ids;
+    this.openKel = null;
     this.clearSelection(false);
     this.commit(before);
-    this.flash(`${ids.length} grup/komponen disembunyikan. Edit › Tampilkan Semua untuk memunculkan.`, 4000);
+    this.flash(`${ids.length} objek disembunyikan. Klik kanan › Tampilkan untuk memunculkannya lagi.`, 4000);
+  }
+
+  adaTersembunyi() {
+    for (const i of this.root.instances.values()) if (i.hidden) return true;
+    return false;
+  }
+
+  // isi submenu "Tampilkan": semua, yang terakhir, lalu satu baris per grup / jenis benda
+  menuTampilkan() {
+    const list = daftarTersembunyi(this.root);
+    const total = list.reduce((s, x) => s + x.ids.length, 0);
+    const items = [{ label: `Tampilkan semua (${total} objek)`, key: 'Ctrl+Shift+H', action: () => this.unhideAll() }];
+    const akhir = (this.terakhirSembunyi || []).filter((id) => this.root.instances.get(id)?.hidden);
+    if (akhir.length && akhir.length < total) items.push({ label: `Yang terakhir disembunyikan (${akhir.length})`, action: () => this.tampilkan(akhir) });
+    if (list.length > 1) {
+      items.push('-');
+      for (const x of list.slice(0, 14)) items.push({ label: esc(x.nama) + (x.ids.length > 1 ? ` (${x.ids.length})` : ''), action: () => this.tampilkan(x.ids) });
+      if (list.length > 14) items.push({ label: `… dan ${list.length - 14} jenis lagi: pakai Tampilkan semua`, action: () => this.unhideAll() });
+    }
+    return items;
+  }
+
+  // munculkan objek tertentu, lalu pilih supaya mudah dikenali
+  tampilkan(ids) {
+    ids = ids.filter((id) => this.root.instances.get(id)?.hidden);
+    if (!ids.length) return;
+    if (this.ctx) this.exitEdit(false);
+    const before = this.root.snapshot();
+    for (const id of ids) this.root.instances.get(id).hidden = false;
+    this.openKel = null;
+    this.clearSelection(false);
+    for (const id of ids) this.sel.instances.add(id);
+    this.expandKelompok();
+    this.commit(before);
+    this.flash(`${ids.length} objek ditampilkan lagi`);
   }
 
   unhideAll() {
     const hid = [...this.root.instances.values()].filter((i) => i.hidden);
-    if (!hid.length) return;
+    if (!hid.length) return this.flash('Tidak ada objek yang tersembunyi');
     if (this.ctx) this.exitEdit(false);
     const before = this.root.snapshot();
     hid.forEach((i) => (i.hidden = false));
     this.commit(before);
-    this.flash(`${hid.length} grup/komponen ditampilkan lagi`);
+    this.flash(`${hid.length} objek ditampilkan lagi`);
   }
 
   setLocked(locked) {
@@ -1146,7 +1193,7 @@ class App {
       for (const id of sel.instances) {
         const i = this.root.instances.get(id);
         const d = this.root.defs.get(i.defId);
-        instances.push({ defId: i.defId, m: [...i.m], mat: i.mat || null, kel: i.kel || null, def: { name: d.name, type: d.type, meta: d.meta, geo: d.model.toJSON() } });
+        instances.push({ defId: i.defId, m: [...i.m], mat: i.mat || null, kel: i.kel || null, hidden: !!i.hidden, def: { name: d.name, type: d.type, meta: d.meta, geo: d.model.toJSON() } });
       }
     }
     const b = new THREE.Box3();
@@ -1200,6 +1247,7 @@ class App {
         }
         const M = new THREE.Matrix4().makeTranslation(delta.x, delta.y, delta.z).multiply(new THREE.Matrix4().fromArray(ci.m));
         const nid = this.root.addInstance(defId, M, ci.mat);
+        if (ci.hidden) this.root.instances.get(nid).hidden = true;
         if (ci.kel) {
           if (!kelBaru.has(ci.kel)) kelBaru.set(ci.kel, this.root.newId());
           this.root.instances.get(nid).kel = kelBaru.get(ci.kel);
@@ -1554,7 +1602,16 @@ class App {
     for (const id of [...this.sel.dims]) if (!this.model.dims.has(id)) this.sel.dims.delete(id);
     for (const id of [...this.sel.guides]) if (!this.model.guides.has(id)) this.sel.guides.delete(id);
     for (const id of [...this.sel.labels]) if (!this.model.labels.has(id)) this.sel.labels.delete(id);
-    for (const id of [...this.sel.instances]) if (this.root.instances.get(id)?.hidden) this.sel.instances.delete(id);
+    // yang tersembunyi tidak ikut terpilih, kecuali anggota grup yang bagian lainnya terlihat: ikut pindah/terhapus bersama grupnya
+    const kelTampak = new Set();
+    for (const id of this.sel.instances) {
+      const i = this.root.instances.get(id);
+      if (i.kel && !i.hidden && i.kel !== this.openKel) kelTampak.add(i.kel);
+    }
+    for (const id of [...this.sel.instances]) {
+      const i = this.root.instances.get(id);
+      if (i.hidden && !kelTampak.has(i.kel)) this.sel.instances.delete(id);
+    }
     const hl = highlight || this.sel;
     this.dimHighlight = hl.dims || new Set();
     this.labelHighlight = hl.labels || new Set();
@@ -1563,6 +1620,12 @@ class App {
     this.viewer.rebuild(this.model, hl, this.hoverFace);
     this.updateInfo();
     this.updateComponentPanel();
+  }
+
+  barisIsiPalet(meta) {
+    const i = isiPalet({ ...RACK_DEFAULTS, ...meta });
+    const a = (v, d) => v.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: d });
+    return `<div class="row"><span>Isi 1 palet</span><span>${a(i.cbm, 2)} CBM · tinggi total ${a(i.total, 3)} m</span></div>`;
   }
 
   updateInfo() {
@@ -1581,13 +1644,13 @@ class App {
         if (b) html += row('Posisi', `${formatLength(b.min.x, false)}; ${formatLength(b.min.y, false)}; ${formatLength(b.min.z, false)}`) + row('Ukuran (X×Y×Z)', dims(b));
         if (inst.mat) html += row('Warna', materialName(inst.mat));
         if (d.meta && d.meta.jenis === 'rak') {
-          html += row('Posisi palet', d.meta.posisiPalet);
+          html += row('Posisi palet', d.meta.posisiPalet) + this.barisIsiPalet(d.meta);
           if (d.meta.elevasi?.length) html += row('Atas balok', d.meta.elevasi.map((z) => formatLength(z, false)).join(' · '));
           if (d.meta.beamToBeamHitung?.length) html += row('Beam to beam', [...new Set(d.meta.beamToBeamHitung.map((z) => formatLength(z, false)))].join(' / '));
           if (d.meta.tinggiBarang) html += row('Tinggi barang', formatLength(d.meta.tinggiBarang));
           if (d.meta.bayUnderpass?.length) html += row('Bay underpass', d.meta.bayUnderpass.join(', '));
         }
-        if (d.meta?.jenis === 'blok') html += row('Posisi palet', d.meta.posisiPalet) + row('Susunan', `${d.meta.dalam} dalam × ${d.meta.tingkat} tingkat`);
+        if (d.meta?.jenis === 'blok') html += row('Posisi palet', d.meta.posisiPalet) + row('Susunan', `${d.meta.dalam} dalam × ${d.meta.tingkat} tingkat`) + this.barisIsiPalet(d.meta);
         if (d.meta?.jenis === 'orang') html += row('Tinggi badan', formatLength(d.meta.tinggi)) + row('Tinggi mata', formatLength(d.meta.tinggiMata)) + row('Pose', POSE[d.meta.pose] || d.meta.pose);
         if (d.meta?.jenis === 'lampu') html += row('Cahaya', `${d.meta.lumen.toLocaleString('id-ID')} lm · ${d.meta.suhu} K`) + row('Tinggi pasang', formatLength(d.meta.tinggi));
         if (d.meta?.jenis === 'barang') html += row('Kategori', esc(d.meta.kategori)) + row('Ukuran P×L×T', d.meta.ukuran.map((x) => formatLength(x)).join(' × ')) + (d.meta.watt ? row('Daya', `${d.meta.watt.toLocaleString('id-ID')} W`) : '');
@@ -2037,7 +2100,7 @@ class App {
     hideContextMenu();
     if (e.ctrlKey || e.metaKey) {
       const lower = k.toLowerCase();
-      const map = { z: () => (e.shiftKey ? this.redo() : this.undo()), y: () => this.redo(), s: () => this.saveFile(e.shiftKey), o: () => this.openFile(), n: () => this.newFile(), a: () => this.selectAll(), t: () => this.clearSelection(), g: () => this.makeDefinition('group'), c: () => this.copySelection(), x: () => this.cutSelection(), v: () => this.paste(e.shiftKey), p: () => this.printView() };
+      const map = { z: () => (e.shiftKey ? this.redo() : this.undo()), y: () => this.redo(), s: () => this.saveFile(e.shiftKey), o: () => this.openFile(), n: () => this.newFile(), a: () => this.selectAll(), t: () => this.clearSelection(), g: () => this.makeDefinition('group'), c: () => this.copySelection(), x: () => this.cutSelection(), v: () => this.paste(e.shiftKey), p: () => this.printView(), h: () => (e.shiftKey ? this.unhideAll() : this.setHidden(true)) };
       if (map[lower]) {
         e.preventDefault();
         map[lower]();
@@ -2186,7 +2249,7 @@ function showContextMenuAt(items, x, y) {
           }
           const r2 = document.createElement('div');
           r2.className = 'menu-item';
-          r2.innerHTML = `<span class="menu-check"></span><span class="menu-label">${c.label}</span><span class="menu-key"></span>`;
+          r2.innerHTML = `<span class="menu-check"></span><span class="menu-label">${c.label}</span><span class="menu-key">${c.key || ''}</span>`;
           r2.addEventListener('click', () => {
             hideContextMenu();
             c.action();

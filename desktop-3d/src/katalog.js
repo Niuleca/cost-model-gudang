@@ -5,7 +5,7 @@ import { Vector3 } from 'three';
 import { Model } from './model.js';
 import { Builder, buildPerson, buildLamp } from './people.js';
 import { BENTUK } from './rack.js';
-import { palet, muatan } from './muatan.js';
+import { palet, muatan, matPalet } from './muatan.js';
 import { forklift, reachTruck, palletMover, handPallet } from './alatangkut.js';
 import { kursiKantor, mejaLaci, laptop, komputerPC } from './bentuk.js';
 
@@ -37,7 +37,55 @@ function alat(B) {
   return { box, tab, roda };
 }
 
-function truk(B, p, l, t, { kabin = 0.22, warnaKabin = BIRU, box = PUTIH, sumbu = 2, wing = false, tanpaBak = false } = {}) {
+// palet + barang: luas barang = luas palet, t = tinggi total. Palet kayu 15 cm, palet plastik 16,5 cm.
+export const TEBAL_PALET = { kayu: 0.15, plastik: 0.165 };
+function paletIsi(B, jenis, p, l, t, { jenisPalet = 'kayu' } = {}) {
+  const P = [];
+  const h = TEBAL_PALET[jenisPalet] || 0.15;
+  palet(P, -p / 2, -l / 2, 0, p, l, h, jenisPalet === 'plastik' ? matPalet('plastik') : KAYU);
+  muatan(P, jenis, -p / 2, -l / 2, h, p / 2, l / 2, Math.max(h + 0.05, t));
+  B.parts.push({ polys: P });
+}
+
+// warna armada: kepala putih, boks & kontainer merah
+const BOKS = '#AA2D2A', GARIS_WING = '#8a2320';
+
+// kepala truk (kabin) dipakai semua truk boks, wingbox, dan trailer supaya bentuknya sama.
+// depan = x muka kabin, pk = panjang kabin, r = jari-jari roda
+function kepalaTruk(B, depan, l, t, { pk, r, warna = PUTIH }) {
+  const { box: k, roda } = alat(B);
+  const xk = depan - pk; // batas belakang kabin
+  const alas = r * 1.6;
+  const tk = Math.min(t * 0.86, 2.9);
+  // kabin: profil miring di depan
+  const profil = (prof, hw, c) => B.loft([[-hw, 0.05], [-hw + 0.06, 0], [hw - 0.06, 0], [hw, 0.05]].map(([y, m]) => {
+    const tx = prof.reduce((a, q) => a + q[0], 0) / prof.length;
+    const tz = prof.reduce((a, q) => a + q[1], 0) / prof.length;
+    return prof.map(([x, z]) => V(x - Math.sign(x - tx) * m, y, z - Math.sign(z - tz) * m));
+  }), c);
+  const bahu = tk * 0.6;
+  profil([[xk + 0.05, alas * 0.8], [depan, alas * 0.8], [depan, bahu], [xk + 0.05, bahu]], l * 0.47, warna);
+  profil([[xk + 0.05, bahu], [depan - 0.01, bahu], [depan - pk * 0.14, tk], [xk + 0.05, tk]], l * 0.455, warna);
+  // kaca depan miring
+  const kacaX = (z) => depan - 0.01 - ((z - bahu) / (tk - bahu)) * (pk * 0.14 - 0.01) + 0.012;
+  B.parts.push({ polys: [{ mat: KACA, pts: [V(kacaX(bahu + 0.08), -l * 0.4, bahu + 0.08), V(kacaX(bahu + 0.08), l * 0.4, bahu + 0.08), V(kacaX(tk - 0.14), l * 0.4, tk - 0.14), V(kacaX(tk - 0.14), -l * 0.4, tk - 0.14)] }] });
+  for (const s of [-1, 1]) {
+    const y = s * l * 0.458;
+    k(xk + 0.25, y, bahu + 0.06, depan - pk * 0.24, y + s * 0.006, tk - 0.16, KACA); // jendela pintu
+    for (const x of [xk + 0.18, depan - pk * 0.18]) k(x, s * l * 0.47, alas, x + 0.012, s * l * 0.474, bahu, TUA); // garis pintu
+    k(xk + 0.3, s * l * 0.47, bahu - 0.16, xk + 0.46, s * l * 0.49, bahu - 0.11, HITAM); // gagang
+    k(depan - 0.12, s * l * 0.5, bahu + 0.02, depan - 0.04, s * (l * 0.5 + 0.14), bahu + 0.42, HITAM); // spion
+    k(depan - 0.1, s * l * 0.46, bahu + 0.18, depan - 0.06, s * l * 0.5, bahu + 0.23, HITAM);
+    k(depan + 0.001, s * l * 0.28, alas * 0.95, depan + 0.02, s * l * 0.42, alas * 0.95 + 0.14, '#cfe4f5'); // lampu
+  }
+  k(depan, -l * 0.47, alas * 0.55, depan + 0.06, l * 0.47, alas * 0.85, TUA); // bumper
+  for (let i = 0; i < 3; i++) k(depan + 0.001, -l * 0.24, alas * 1.05 + i * 0.09, depan + 0.015, l * 0.24, alas * 1.05 + i * 0.09 + 0.045, HITAM); // gril
+  if (tk > 2.2) profil([[xk + 0.1, tk], [depan - pk * 0.3, tk], [depan - pk * 0.55, Math.min(t * 0.98, tk + 0.4)], [xk + 0.1, Math.min(t * 0.98, tk + 0.4)]], l * 0.38, warna); // spoiler atap
+  // roda depan: sisi luar ban di luar pintu supaya terlihat utuh
+  for (const s of [-1, 1]) roda(depan - pk * 0.55, s * (l / 2 - r * 0.3), r, r * 0.6);
+}
+
+function truk(B, p, l, t, { kabin = 0.22, box = BOKS, sumbu = 2, wing = false, tanpaBak = false } = {}) {
   const { box: k, roda } = alat(B);
   const awal = B.parts.length;
   p -= 0.07; // bumper depan ikut dalam panjang total
@@ -48,44 +96,20 @@ function truk(B, p, l, t, { kabin = 0.22, warnaKabin = BIRU, box = PUTIH, sumbu 
   const pk = Math.max(1.3, p * kabin);
   const xk = p / 2 - pk; // batas belakang kabin
   const alas = r * 1.6;
-  const tk = Math.min(t * 0.86, 2.9);
   // sasis
   k(-p / 2 + 0.1, -l * 0.3, r, p / 2 - 0.15, l * 0.3, alas, TUA);
-  // kabin: profil miring di depan
-  const profil = (prof, hw, c) => B.loft([[-hw, 0.05], [-hw + 0.06, 0], [hw - 0.06, 0], [hw, 0.05]].map(([y, m]) => {
-    const tx = prof.reduce((a, q) => a + q[0], 0) / prof.length;
-    const tz = prof.reduce((a, q) => a + q[1], 0) / prof.length;
-    return prof.map(([x, z]) => V(x - Math.sign(x - tx) * m, y, z - Math.sign(z - tz) * m));
-  }), c);
-  const bahu = tk * 0.6;
-  profil([[xk + 0.05, alas * 0.8], [p / 2, alas * 0.8], [p / 2, bahu], [xk + 0.05, bahu]], l * 0.47, warnaKabin);
-  profil([[xk + 0.05, bahu], [p / 2 - 0.01, bahu], [p / 2 - pk * 0.14, tk], [xk + 0.05, tk]], l * 0.455, warnaKabin);
-  // kaca depan miring
-  const kacaX = (z) => p / 2 - 0.01 - ((z - bahu) / (tk - bahu)) * (pk * 0.14 - 0.01) + 0.012;
-  B.parts.push({ polys: [{ mat: KACA, pts: [V(kacaX(bahu + 0.08), -l * 0.4, bahu + 0.08), V(kacaX(bahu + 0.08), l * 0.4, bahu + 0.08), V(kacaX(tk - 0.14), l * 0.4, tk - 0.14), V(kacaX(tk - 0.14), -l * 0.4, tk - 0.14)] }] });
-  for (const s of [-1, 1]) {
-    const y = s * l * 0.458;
-    k(xk + 0.25, y, bahu + 0.06, p / 2 - pk * 0.24, y + s * 0.006, tk - 0.16, KACA); // jendela pintu
-    for (const x of [xk + 0.18, p / 2 - pk * 0.18]) k(x, s * l * 0.47, alas, x + 0.012, s * l * 0.474, bahu, TUA); // garis pintu
-    k(xk + 0.3, s * l * 0.47, bahu - 0.16, xk + 0.46, s * l * 0.49, bahu - 0.11, HITAM); // gagang
-    k(p / 2 - 0.12, s * l * 0.5, bahu + 0.02, p / 2 - 0.04, s * (l * 0.5 + 0.14), bahu + 0.42, HITAM); // spion
-    k(p / 2 - 0.1, s * l * 0.46, bahu + 0.18, p / 2 - 0.06, s * l * 0.5, bahu + 0.23, HITAM);
-    k(p / 2 + 0.001, s * l * 0.28, alas * 0.95, p / 2 + 0.02, s * l * 0.42, alas * 0.95 + 0.14, '#cfe4f5'); // lampu
-  }
-  k(p / 2, -l * 0.47, alas * 0.55, p / 2 + 0.06, l * 0.47, alas * 0.85, TUA); // bumper
-  for (let i = 0; i < 3; i++) k(p / 2 + 0.001, -l * 0.24, alas * 1.05 + i * 0.09, p / 2 + 0.015, l * 0.24, alas * 1.05 + i * 0.09 + 0.045, HITAM); // gril
-  if (tk > 2.2) profil([[xk + 0.1, tk], [p / 2 - pk * 0.3, tk], [p / 2 - pk * 0.55, Math.min(t * 0.98, tk + 0.4)], [xk + 0.1, Math.min(t * 0.98, tk + 0.4)]], l * 0.38, warnaKabin); // spoiler atap
+  kepalaTruk(B, p / 2, l, t, { pk, r });
   if (tanpaBak) {
-    for (const x of [p / 2 - pk * 0.55, -p / 2 + 0.6]) for (const s of [-1, 1]) roda(x, s * (l / 2 - r * 0.45), 0.52, 0.34);
+    for (const s of [-1, 1]) roda(-p / 2 + 0.6, s * (l / 2 - r * 0.45), 0.52, 0.34);
     return geser();
   }
   // bak boks
   const x1 = xk - 0.1;
   k(-p / 2, -l / 2, alas, x1, l / 2, t, box);
-  if (wing) for (const s of [-1, 1]) k(-p / 2 + 0.05, s * (l / 2), t * 0.62, x1 - 0.05, s * (l / 2 + 0.012), t * 0.65, ORANYE);
+  if (wing) for (const s of [-1, 1]) k(-p / 2 + 0.05, s * (l / 2), t * 0.62, x1 - 0.05, s * (l / 2 + 0.012), t * 0.65, GARIS_WING);
   k(-p / 2 - 0.012, -0.02, alas + 0.05, -p / 2, 0.02, t - 0.05, TUA);
   // roda
-  const xs = [p / 2 - pk * 0.55];
+  const xs = [];
   for (let i = 0; i < sumbu - 1; i++) xs.push(-p / 2 + p * 0.18 + i * r * 2.3);
   for (const x of xs) for (const s of [-1, 1]) roda(x, s * (l / 2 - r * 0.45), r, r * 0.6);
   geser();
@@ -104,22 +128,21 @@ function kontainer(B, p, l, t, warna, z0 = 0) {
 
 function trailer(B, p, l, t, panjangPeti) {
   const { box, roda } = alat(B);
-  const r = 0.52;
-  const depan = p / 2;
-  // kepala
-  box(depan - 2.3, -l * 0.48, 0.85, depan, l * 0.48, 3.0, MERAH);
-  box(depan, -l * 0.42, 1.9, depan + 0.012, l * 0.42, 2.75, KACA);
-  box(depan - 4.2, -l * 0.28, r, depan - 0.2, l * 0.28, 1.1, TUA);
+  const r = 0.54;
+  const depan = p / 2 - 0.07; // bumper ikut dalam panjang total
+  const pk = 2.267; // sama dengan kepala truk wingbox 12 m
+  kepalaTruk(B, depan, l, t, { pk, r });
+  box(depan - 4.2, -l * 0.28, r, depan - 0.15, l * 0.28, 1.04, TUA); // sasis kepala
   // sasis gandeng & peti
   box(-p / 2, -l * 0.36, 1.05, depan - 2.6, l * 0.36, 1.35, TUA);
   const B2 = new Builder();
-  kontainer(B2, panjangPeti, l * 0.976, Math.min(2.591, t - 1.36), BIRU, 1.36);
+  kontainer(B2, panjangPeti, l * 0.976, Math.min(2.591, t - 1.36), BOKS, 1.36);
   const geser = -p / 2 + panjangPeti / 2 + 0.05;
   for (const part of B2.parts) {
     for (const q of part.polys) for (const v of q.pts) v.x += geser;
     B.parts.push(part);
   }
-  for (const x of [depan - 1.1, depan - 3.0, depan - 4.3, -p / 2 + 1.1, -p / 2 + 2.45, -p / 2 + 3.8]) for (const s of [-1, 1]) roda(x, s * (l / 2 - 0.25), r, 0.34);
+  for (const x of [depan - 3.0, depan - 4.3, -p / 2 + 1.1, -p / 2 + 2.45, -p / 2 + 3.8]) for (const s of [-1, 1]) roda(x, s * (l / 2 - r * 0.45), r, r * 0.6);
 }
 
 function meja(B, p, l, t, { warna = KREM, laci = false } = {}) {
@@ -161,24 +184,9 @@ export const KATALOG = [
     palet(P, -p / 2, -l / 2, 0, p, l, t, KAYU);
     B.parts.push({ polys: P });
   }, { keras: true }),
-  item('muatan-kardus', 'Palet + kardus bersusun', 'Racking', [1.2, 1, 1.4], (B, p, l, t) => {
-    const P = [];
-    palet(P, -p / 2, -l / 2, 0, p, l, 0.15, KAYU);
-    muatan(P, 'kardus', -p / 2 + 0.03, -l / 2 + 0.03, 0.15, p / 2 - 0.03, l / 2 - 0.03, t - 0.01);
-    B.parts.push({ polys: P });
-  }, { keras: true, rab: false }),
-  item('muatan-strap', 'Palet + kardus strap (fragile)', 'Racking', [1.2, 1, 1.4], (B, p, l, t) => {
-    const P = [];
-    palet(P, -p / 2, -l / 2, 0, p, l, 0.15, KAYU);
-    muatan(P, 'strap', -p / 2 + 0.03, -l / 2 + 0.03, 0.15, p / 2 - 0.03, l / 2 - 0.03, t - 0.01);
-    B.parts.push({ polys: P });
-  }, { keras: true, rab: false }),
-  item('muatan-wrap', 'Palet + muatan wrapping', 'Racking', [1.2, 1, 1.4], (B, p, l, t) => {
-    const P = [];
-    palet(P, -p / 2, -l / 2, 0, p, l, 0.15, KAYU);
-    muatan(P, 'wrap', -p / 2 + 0.03, -l / 2 + 0.03, 0.15, p / 2 - 0.03, l / 2 - 0.03, t - 0.01);
-    B.parts.push({ polys: P });
-  }, { keras: true, rab: false }),
+  item('muatan-kardus', 'Palet + kardus bersusun', 'Racking', [1.2, 1, 1.4], (B, p, l, t, opsi) => paletIsi(B, 'kardus', p, l, t, opsi), { keras: true, rab: false, berpalet: true }),
+  item('muatan-strap', 'Palet + kardus strap (fragile)', 'Racking', [1.2, 1, 1.4], (B, p, l, t, opsi) => paletIsi(B, 'strap', p, l, t, opsi), { keras: true, rab: false, berpalet: true }),
+  item('muatan-wrap', 'Palet + muatan wrapping', 'Racking', [1.2, 1, 1.4], (B, p, l, t, opsi) => paletIsi(B, 'wrap', p, l, t, opsi), { keras: true, rab: false, berpalet: true }),
 
   item('forklift-cb', 'Forklift counter balance 2,5 t', 'Material Handling', [3.6, 1.17, 2.15], forklift),
   item('reach-truck', 'Reach truck', 'Material Handling', [2.45, 1.27, 3.2], reachTruck),
@@ -224,7 +232,7 @@ export const KATALOG = [
     const { box, roda } = alat(B);
     const depan = p / 2;
     const B2 = new Builder();
-    truk(B2, 4.2, l * 0.98, 3.2, { kabin: 0.55, warnaKabin: PUTIH, tanpaBak: true });
+    truk(B2, 4.2, l * 0.98, 3.2, { kabin: 0.55, tanpaBak: true });
     for (const part of B2.parts) {
       for (const q of part.polys) for (const v of q.pts) v.x += depan - 2.1;
       B.parts.push(part);
@@ -263,14 +271,14 @@ export const KATALOG = [
     box(p / 2 - 0.55, -l * 0.45, t * 0.58, p / 2 - 0.35, l * 0.45, t * 0.9, KACA);
     for (const x of [p / 2 - 0.65, -p / 2 + 0.7]) for (const s of [-1, 1]) roda(x, s * (l / 2 - 0.08), 0.3, 0.18);
   }, { rab: false }),
-  item('l300', 'Pickup boks L300', 'Kendaraan & Kontainer', [4.2, 1.7, 2.35], (B, p, l, t) => truk(B, p, l, t, { kabin: 0.33, warnaKabin: TUA }), { rab: false }),
-  item('cde', 'Truk CDE boks', 'Kendaraan & Kontainer', [4.8, 1.85, 2.5], (B, p, l, t) => truk(B, p, l, t, { kabin: 0.3, warnaKabin: KUNING }), { rab: false }),
-  item('cdd', 'Truk CDD boks', 'Kendaraan & Kontainer', [6.9, 2.1, 3], (B, p, l, t) => truk(B, p, l, t, { kabin: 0.24, warnaKabin: KUNING }), { rab: false }),
-  item('fuso', 'Truk Fuso boks', 'Kendaraan & Kontainer', [8.5, 2.45, 3.5], (B, p, l, t) => truk(B, p, l, t, { kabin: 0.23, warnaKabin: ORANYE }), { rab: false }),
-  item('tronton', 'Truk Tronton boks', 'Kendaraan & Kontainer', [11.5, 2.5, 3.9], (B, p, l, t) => truk(B, p, l, t, { kabin: 0.19, warnaKabin: HIJAU, sumbu: 3 }), { rab: false }),
-  item('wingbox', 'Truk Wingbox', 'Kendaraan & Kontainer', [12, 2.5, 4], (B, p, l, t) => truk(B, p, l, t, { kabin: 0.19, warnaKabin: BIRU, sumbu: 3, wing: true }), { rab: false }),
-  item('kontainer-20', 'Kontainer 20 ft (ISO)', 'Kendaraan & Kontainer', [6.058, 2.438, 2.591], (B, p, l, t) => kontainer(B, p, l, t, MERAH), { rab: false }),
-  item('kontainer-40', 'Kontainer 40 ft (ISO)', 'Kendaraan & Kontainer', [12.192, 2.438, 2.591], (B, p, l, t) => kontainer(B, p, l, t, BIRU), { rab: false }),
+  item('l300', 'Pickup boks L300', 'Kendaraan & Kontainer', [4.2, 1.7, 2.35], (B, p, l, t) => truk(B, p, l, t, { kabin: 0.33 }), { rab: false }),
+  item('cde', 'Truk CDE boks', 'Kendaraan & Kontainer', [4.8, 1.85, 2.5], (B, p, l, t) => truk(B, p, l, t, { kabin: 0.3 }), { rab: false }),
+  item('cdd', 'Truk CDD boks', 'Kendaraan & Kontainer', [6.9, 2.1, 3], (B, p, l, t) => truk(B, p, l, t, { kabin: 0.24 }), { rab: false }),
+  item('fuso', 'Truk Fuso boks', 'Kendaraan & Kontainer', [8.5, 2.45, 3.5], (B, p, l, t) => truk(B, p, l, t, { kabin: 0.23 }), { rab: false }),
+  item('tronton', 'Truk Tronton boks', 'Kendaraan & Kontainer', [11.5, 2.5, 3.9], (B, p, l, t) => truk(B, p, l, t, { kabin: 0.19, sumbu: 3 }), { rab: false }),
+  item('wingbox', 'Truk Wingbox', 'Kendaraan & Kontainer', [12, 2.5, 4], (B, p, l, t) => truk(B, p, l, t, { kabin: 0.19, sumbu: 3, wing: true }), { rab: false }),
+  item('kontainer-20', 'Kontainer 20 ft (ISO)', 'Kendaraan & Kontainer', [6.058, 2.438, 2.591], (B, p, l, t) => kontainer(B, p, l, t, BOKS), { rab: false }),
+  item('kontainer-40', 'Kontainer 40 ft (ISO)', 'Kendaraan & Kontainer', [12.192, 2.438, 2.591], (B, p, l, t) => kontainer(B, p, l, t, BOKS), { rab: false }),
   item('trailer-20', 'Truk trailer + kontainer 20 ft', 'Kendaraan & Kontainer', [11, 2.5, 3.95], (B, p, l, t) => trailer(B, p, l, t, 6.058), { rab: false }),
   item('trailer-40', 'Truk trailer + kontainer 40 ft', 'Kendaraan & Kontainer', [16.2, 2.5, 3.95], (B, p, l, t) => trailer(B, p, l, t, 12.192), { rab: false }),
 
@@ -608,7 +616,7 @@ export function buildBarang(id, opts = {}) {
   const pasang = it.pasang === undefined ? 0 : Math.max(0, Number.isFinite(+opts.pasang) ? +opts.pasang : it.pasang);
   const dasar = {
     jenis: 'barang', barang: id, bentuk: BENTUK, kategori: it.kat, namaBarang: it.nama, ukuran: d, watt: it.watt || 0, jam: it.jam || 0,
-    ...(it.pasang !== undefined ? { pasang } : {}), rab: it.rab !== false, harga: 0, link: '', label: true, pegangan: 'tengah', snap: 'kotak',
+    ...(it.pasang !== undefined ? { pasang } : {}), ...(it.berpalet ? { jenisPalet: opts.jenisPalet === 'plastik' ? 'plastik' : 'kayu' } : {}), rab: it.rab !== false, harga: 0, link: '', label: true, pegangan: 'tengah', snap: 'kotak',
   };
   const nama = `${it.nama} · ${d.map(fmt).join('×')} m`;
   if (it.orang) {
@@ -623,7 +631,7 @@ export function buildBarang(id, opts = {}) {
   }
   const B = new Builder();
   B.pasang = pasang;
-  it.make(B, ...d);
+  it.make(B, ...d, dasar);
   const model = new Model();
   model.addPolysFast(B.polys(), it.keras ? 0 : 40); // 'keras': garis antar kardus tetap digambar
   return { model, meta: dasar, nama };

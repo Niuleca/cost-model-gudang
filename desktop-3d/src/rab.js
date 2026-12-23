@@ -26,6 +26,22 @@ export function daftarBarang(root) {
   return out.sort((a, b) => urut(a.kategori) - urut(b.kategori) || a.nama.localeCompare(b.nama));
 }
 
+// jumlah palet untuk mengisi penuh rak & blok, dipisah menurut jenis dan ukurannya
+export function kebutuhanPalet(root) {
+  const peta = new Map();
+  for (const i of root.instances.values()) {
+    const m = root.defs.get(i.defId)?.meta;
+    if (!(m?.posisiPalet > 0)) continue;
+    const mm = (v) => Math.round(v * 1000).toLocaleString('id-ID');
+    const jenis = m.jenisPalet === 'plastik' ? 'plastik' : 'kayu';
+    const ukuran = m.paletP && m.paletL ? `${mm(m.paletP)}×${mm(m.paletL)}${m.tebalPalet ? '×' + mm(m.tebalPalet) : ''} mm` : '';
+    const k = jenis + ukuran;
+    if (!peta.has(k)) peta.set(k, { jenis, ukuran, qty: 0 });
+    peta.get(k).qty += m.posisiPalet;
+  }
+  return [...peta.values()];
+}
+
 export function totalRab(rows) {
   return rows.filter((r) => r.rab).reduce((s, r) => s + r.qty * r.harga, 0);
 }
@@ -65,12 +81,11 @@ export function kebutuhan(root, luas, asumsi = ASUMSI) {
 }
 
 // ---------- lembar Excel ----------
-export function lembarRab(wb, root, { judul, lantai, rep, ringkas, barisRingkas, gaya }) {
+export function lembarRab(wb, root, { judul, lantai, ringkas, barisRingkas, gaya }) {
   const { title, header, fill, thin, NAVY, PEACH, PEACH_SOFT, LANTAI } = gaya;
   const rows = daftarBarang(root);
   const rab = rows.filter((r) => r.rab);
-  const pp = rep.totals.posisiPalet + rep.totals.posisiBlok;
-  if (pp > 0) rab.push({ nama: 'Palet kayu (sesuai kapasitas penuh rak + blok)', kategori: 'Racking', qty: pp, satuan: 'palet', harga: 0, link: '' });
+  for (const p of kebutuhanPalet(root)) rab.push({ nama: `Palet ${p.jenis} ${p.ukuran} (sesuai kapasitas penuh rak + blok)`, kategori: 'Racking', qty: p.qty, satuan: 'palet', harga: 0, link: '' });
   const urut = (k) => (KATEGORI.indexOf(k) + 1) || 99;
   rab.sort((a, b) => urut(a.kategori) - urut(b.kategori));
 
