@@ -176,6 +176,7 @@ class App {
           { label: 'Gambar Pandangan (PNG)…', action: () => this.exportImage() },
           '-',
           { label: 'Rak & Palet ke Excel…', action: () => this.exportExcel() },
+          { label: 'Mapping PP & CBM ke Excel…', action: () => this.eksporMapping() },
         ] },
         { label: 'Cetak…', key: 'Ctrl+P', action: () => this.printView() },
         '-',
@@ -312,6 +313,7 @@ class App {
         { label: 'Hitung Kebutuhan (WiFi, CCTV, Listrik)…', action: () => this.hitungKebutuhan() },
         { label: 'Tampilkan Label Harga', action: () => this.setLabelHarga(!this.labelHarga), checked: () => !!this.labelHarga },
         '-',
+        { label: 'Ekspor Mapping PP & CBM ke Excel…', action: () => this.eksporMapping() },
         { label: 'Ekspor Rak, RAB & Utilitas ke Excel…', action: () => this.exportExcel() },
       ] },
       { label: 'Render', items: [
@@ -331,7 +333,7 @@ class App {
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.14.1\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
+        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.15.0\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
       ] },
     ];
   }
@@ -899,7 +901,7 @@ class App {
     const sig = JSON.stringify(defs.map((d) => [d.id, d.name, this.root.instanceCount(d.id)])) + (this.ctx?.defId || '');
     if (sig === this.compSig) return;
     this.compSig = sig;
-    let html = '<div class="comp-top"><button class="mat-btn wide" data-act="rack">+ Buat Rak…</button><button class="mat-btn wide" data-act="excel" title="Ekspor jumlah rak & posisi palet ke Excel">Ekspor Excel</button></div>';
+    let html = '<div class="comp-top"><button class="mat-btn wide" data-act="rack">+ Buat Rak…</button><button class="mat-btn wide" data-act="excel" title="Ekspor jumlah rak & posisi palet ke Excel">Ekspor Excel</button><button class="mat-btn wide" data-act="mapping" title="Peta rak per bay, jumlah PP dan CBM, dan rencana inbound per bulan">Mapping PP &amp; CBM</button></div>';
     if (!defs.length) html += '<div class="empty small">Belum ada komponen. Pilih geometri lalu tekan G, atau buat rak.</div>';
     for (const d of defs) {
       const n = this.root.instanceCount(d.id);
@@ -919,6 +921,7 @@ class App {
         ({
           rack: () => this.createRack(),
           excel: () => this.exportExcel(),
+          mapping: () => this.eksporMapping(),
           place: () => this.startPlacing(id),
           select: () => this.selectInstancesOf(id),
           rename: () => this.renameDefinition(id),
@@ -1840,6 +1843,7 @@ class App {
     this.undoStack = [];
     this.redoStack = [];
     this.filePath = null;
+    this.mapping = null;
     this.clearSelection(false);
     this.setDirty(false);
     this.refresh();
@@ -1900,6 +1904,7 @@ class App {
       if (j.kamera) this.setCameraState(j.kamera);
       else this.viewer.zoomExtents(this.model);
       this.renderSettings = renderSettings(j.render);
+      this.mapping = j.mapping || null;
       this.studio.result = null;
       this.viewer.grid.scale.setScalar(1);
       return true;

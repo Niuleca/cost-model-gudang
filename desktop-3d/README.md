@@ -6,6 +6,14 @@ Aplikasi pemodelan 3D untuk Windows yang berjalan **offline**. Cara kerjanya men
 pemodelan "tarik-dorong" (push/pull) yang umum, dengan tampilan, ikon, dan nama sendiri.
 Dibuat khusus untuk merancang layout gudang dan nantinya dihubungkan ke perhitungan biaya.
 
+## 0.15.0
+
+- **Mapping PP & CBM ke Excel** (menu Gudang, Berkas › Ekspor, atau tombol di panel Komponen & Rak). Peta rak dari atas, satu sel = satu bay, berisi PP dan CBM; dilengkapi denah, kop gambar, target CBM, dan rencana inbound per bulan dengan warna per bulan. Rumusnya hidup: ubah sel kuning (CBM per PP, palet, level, rencana, target) dan angka lain ikut berubah. Tiap grup rak menjadi satu lembar, atau semua digabung dalam satu lembar.
+- **Rak Massal memakai standar jarak gudang**: gangway rak ke rak bawaan 3,3 m (umumnya 3,3 / 3,4 / 3,5) dan row spacer 0,3 m (umumnya 0,3 / 0,5). Row spacer melebar sendiri hanya di pasangan rak yang memuat pilar.
+- Info langsung di dialog menampilkan PP = CBM, lebar gangway, dan row spacer hasil susunan, serta peringatan bila ada pilar di gangway.
+- Rak Massal bisa dijalankan di dalam bangunan utuh: atap, mezzanine, dan bangunan besar tidak lagi dianggap penghalang; yang dihitung hanya bagian yang benar-benar ada di lantai rak.
+- Perbaikan: baris rak tepi yang tidak terjangkau dari gangway tidak lagi dibuat, tiang dinding membuat baris tepi maju sedikit (bukan bergeser jauh), dan underpass tetap lurus walau ada baris yang terpotong pilar.
+
 ## 0.14.1
 
 - Lantai polos: grid kotak-kotak tidak lagi tampil saat Esa dibuka. Bila perlu, nyalakan lewat Tampilan › Grid lantai (kotak-kotak); pilihan ini diingat.
@@ -144,6 +152,10 @@ Panel Ringkasan Model menampilkan **jumlah rak** dan **total posisi palet**.
 - **Per Jenis**: jumlah rak per jenis dan total posisi palet (rumus COUNTIF/SUM ke Daftar Rak).
 - **Denah**: gambar tampak atas dengan nomor rak yang sama dengan kolom No.
 
+**Mapping PP & CBM ke Excel** (menu Gudang / Berkas › Ekspor, atau tombol *Mapping PP & CBM*): isi CBM per PP,
+nama area, target, dan rencana inbound per bulan (mis. `3000;3000;2000`). Isian area tersimpan di berkas `.esa`;
+nama perusahaan, penggambar, divisi, dan pimpinan diingat di komputer ini.
+
 **Berkas:** format `.esa` (menyimpan material, ukuran, kamera, proyeksi, dan satuan) dan ekspor `.obj`.
 Berkas lama `.rancang` tetap bisa dibuka.
 
@@ -202,11 +214,11 @@ Alat Persegi (R) kini bisa menggambar persegi tegak seperti di SketchUp:
 **Rak Massal di Area…** — pilih bidang lantai lalu jalankan, atau klik dua pojok area (bisa ketik
 `panjang;lebar` + Enter). Mengisi seluruh area sekaligus:
 
-- Arah baris X/Y, **back-to-back** atau tunggal, lebar lorong, celah antar-rak (flue), jarak ke tepi,
+- Arah baris X/Y, **back-to-back** atau tunggal, lebar gangway (rak ke rak), row spacer, jarak ke tepi,
   gang potong (tiap N bay), dan **underpass tiap N bay**.
 - **Menyesuaikan kolom/pilar:** kolom, dinding, dan benda di area terdeteksi otomatis. Cara penyesuaian:
   *Otomatis* (pilih yang posisi paletnya paling banyak), *Kolom di celah back-to-back* (modul digeser supaya
-  pilar jatuh di flue), atau *Potong baris di sekitar kolom*. Kolom di lorong dihindari.
+  pilar jatuh di row spacer), atau *Potong baris di sekitar kolom*. Kolom di gangway dihindari.
 - Pratinjau biru tampil di belakang dialog dan berubah saat isian diubah, lengkap dengan jumlah rak, bay,
   dan posisi palet. Hasilnya satu grup (Ctrl+Z membatalkan semuanya); *Rak Massal di area terakhir*
   membuka ulang dialog di area yang sama.
@@ -311,7 +323,8 @@ Batasan: render memakai GPU (WebGL), belum ada mode CPU/path tracing dan pass re
 - `build/icon.ico`, `assets/logo.png`: ikon dan logo Esa
 - `src/rack.js`: pembuat rak palet selektif, blok tumpuk, kolom
 - `src/tata.js`: penataan rak massal & blok tumpuk di area (menghindari kolom)
-- `src/gudang.js`: dialog Rak Massal, Blok Tumpuk, Grid Kolom
+- `src/gudang.js`: dialog Rak Massal, Blok Tumpuk, Grid Kolom, Mapping PP & CBM
+- `src/mapping.js`: data & Excel mapping PP/CBM per bay
 - `src/excel.js`: ekspor jumlah rak & posisi palet ke .xlsx (ExcelJS, offline)
 - `src/menu.js`, `src/dialog.js`: baris menu dan kotak dialog
 - `src/people.js`: orang prosedural & lampu

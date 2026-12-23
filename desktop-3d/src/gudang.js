@@ -5,9 +5,11 @@ import { JENIS_MUATAN, JENIS_PALET } from './muatan.js';
 import { buildRack, buildBlockLane, buildColumn, hitungLevel, tingkatBlok, isiPalet, daftarAngka, daftarBulat, RACK_DEFAULTS, BLOK_DEFAULTS } from './rack.js';
 import { tataRak, tataBlok, matriksKotak, arahDalam, TATA_DEFAULTS } from './tata.js';
 import { showDialog } from './dialog.js';
+import { dataMapping, buildMappingWorkbook, daftarRencana, NAMA_BULAN } from './mapping.js';
 
 const f2 = (v) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const f3 = (v) => (+v).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+const bulat2 = (v) => Math.round(v * 100) / 100;
 const nf = (v) => Math.round(v).toLocaleString('id-ID');
 
 // ---------- isian ----------
@@ -48,8 +50,8 @@ function isianTata(last, { blok }) {
     { key: 'arah', label: blok ? 'Lorong sejajar sumbu' : 'Baris rak sejajar sumbu', type: 'select', value: last.arah, options: [{ value: 'X', label: 'X (merah)' }, { value: 'Y', label: 'Y (hijau)' }] },
     { key: 'konfig', label: 'Konfigurasi', type: 'select', value: last.konfig, options: blok ? [{ value: 'b2b', label: 'Dua blok saling membelakangi' }, { value: 'tunggal', label: 'Satu blok per lorong' }] : [{ value: 'b2b', label: 'Back-to-back (dua baris)' }, { value: 'tunggal', label: 'Baris tunggal' }] },
     { key: 'tepiTunggal', label: blok ? 'Blok tunggal menempel di kedua tepi area' : 'Baris tunggal menempel di kedua tepi (dinding)', type: 'checkbox', value: last.tepiTunggal },
-    { key: 'lorong', label: 'Lebar lorong kerja (aisle)', type: 'number', value: last.lorong, satuan: 'm', min: 0.8, max: 10 },
-    { key: 'celah', label: blok ? 'Celah antar blok (belakang)' : 'Celah back-to-back (flue)', type: 'number', value: last.celah, satuan: 'm', min: 0, max: 3 },
+    { key: 'lorong', label: blok ? 'Lebar lorong kerja (aisle)' : 'Lebar gangway, rak ke rak (umumnya 3,3 / 3,4 / 3,5)', type: 'number', value: last.lorong, satuan: 'm', min: 0.8, max: 10 },
+    { key: 'celah', label: blok ? 'Celah antar blok (belakang)' : 'Row spacer back-to-back (umumnya 0,3 / 0,5)', type: 'number', value: last.celah, satuan: 'm', min: 0, max: 3 },
     { key: 'jarakTepi', label: 'Jarak bebas dari tepi/dinding', type: 'number', value: last.jarakTepi, satuan: 'm', min: 0, max: 10 },
     { key: 'jarakUjung', label: blok ? 'Jarak bebas ujung lorong' : 'Jarak bebas ujung baris', type: 'number', value: last.jarakUjung, satuan: 'm', min: 0, max: 20 },
     { key: 'gangTiap', label: blok ? 'Gang potong tiap … lajur (0 = tidak ada)' : 'Gang potong tiap … bay (0 = tidak ada)', type: 'number', value: last.gangTiap, min: 0, max: 500, integer: true },
@@ -57,7 +59,7 @@ function isianTata(last, { blok }) {
     { type: 'section', label: 'Kolom / pilar & benda di area' },
     { key: 'hindari', label: 'Hindari kolom, dinding & benda di area', type: 'checkbox', value: last.hindari },
     { key: 'jarakKolom', label: 'Kelonggaran dari kolom', type: 'number', value: last.jarakKolom, satuan: 'm', min: 0, max: 2 },
-    ...(blok ? [] : [{ key: 'modeKolom', label: 'Penyesuaian kolom', type: 'select', value: last.modeKolom, options: [{ value: 'otomatis', label: 'Otomatis (posisi palet terbanyak)' }, { value: 'celah', label: 'Kolom di celah back-to-back' }, { value: 'potong', label: 'Potong baris di sekitar kolom' }] }]),
+    ...(blok ? [] : [{ key: 'modeKolom', label: 'Penyesuaian kolom', type: 'select', value: last.modeKolom, options: [{ value: 'otomatis', label: 'Otomatis (posisi palet terbanyak)' }, { value: 'celah', label: 'Row spacer menyesuaikan pilar' }, { value: 'potong', label: 'Potong baris di sekitar kolom' }] }]),
   ];
 }
 
@@ -181,6 +183,11 @@ export const GUDANG = {
       if (meta?.faceMe || meta?.jenis === 'orang') continue;
       const b = root.instanceBounds(inst.id);
       if (!b || b.min.z >= 2.0 || b.max.z <= 0.05) continue;
+      if ((b.max.x - b.min.x) * (b.max.y - b.min.y) >= luasArea * 0.25 && kena({ x0: b.min.x, y0: b.min.y, x1: b.max.x, y1: b.max.y })) {
+        // komponen sebesar bangunan (dinding, rangka): yang menghalangi hanya bagiannya, bukan seluruh kotaknya
+        bidangHalangan(root.defs.get(inst.defId).model, new THREE.Matrix4().fromArray(inst.m), kena).forEach((r) => tambah(r));
+        continue;
+      }
       tambah({ x0: b.min.x, y0: b.min.y, x1: b.max.x, y1: b.max.y }, meta?.jenis === 'kolom' ? true : undefined);
     }
     return out;
@@ -240,8 +247,10 @@ export const GUDANG = {
         const nRak = hasil.rak.length;
         const bay = hasil.rak.reduce((s, x) => s + x.bay, 0);
         const up = hasil.rak.reduce((s, x) => s + x.underpass.length, 0);
-        let html = `<b>${nf(nRak)} rak</b> di ${hasil.rows} baris · ${nf(bay)} bay${up ? ` (${up} underpass)` : ''} · <b>${nf(hasil.total)} posisi palet</b>`;
-        if (halangan.length && v.hindari) html += ` · cara kolom: ${hasil.mode === 'celah' ? 'kolom di celah back-to-back' : 'baris dipotong di sekitar kolom'}`;
+        let html = `<b>${nf(nRak)} rak</b> di ${hasil.rows} baris · ${nf(bay)} bay${up ? ` (${up} underpass)` : ''} · <b>${nf(hasil.total)} PP</b> = <b>${nf(hasil.total * bulat2(isiPalet(v).cbm))} CBM</b>`;
+        html += `<br>Gangway <b>${teksJarak(hasil.gangway)}</b> · row spacer <b>${teksJarak(hasil.spacer)}</b>`;
+        if (halangan.length && v.hindari) html += ` · ${hasil.mode === 'celah' ? 'row spacer menyesuaikan pilar' : 'baris dipotong di sekitar pilar'}`;
+        if (hasil.diLorong) html += `<br><span class="warn">${hasil.diLorong} pilar/benda berada di gangway. Coba ubah lebar gangway atau row spacer.</span>`;
         return html + '<br>' + infoLevel(v);
       },
       ok: 'Buat Rak',
@@ -349,6 +358,147 @@ export const GUDANG = {
     this.flash(`${ids.length} lajur blok tumpuk dibuat (${nf(h.total)} posisi palet).`, 5000);
   },
 
+  // ---------- mapping PP & CBM ke Excel ----------
+  async eksporMapping() {
+    if (this.ctx) this.exitEdit();
+    this.tool.cancel();
+    const awal = dataMapping(this.root, 'grup');
+    if (!awal.area.length) return this.flash('Belum ada rak di model. Buat dulu lewat Gudang › Rak Massal di Area.', 5000);
+    const pisahAwal = dataMapping(this.root).cara;
+    const pilihan = { grup: awal, satu: awal.bisaPisah ? dataMapping(this.root, 'satu') : awal };
+    // kop gambar diingat di komputer ini; rencana & nama area disimpan bersama berkas .esa
+    const kop = bacaSetelan('esa.mapping');
+    const doc = this.mapping || {};
+    const b = this.root.bounds();
+    const judul = this.filePath ? this.filePath.split(/[\\/]/).pop().replace(/\.[^.]+$/, '') : 'Tanpa judul';
+    const ppSemua = awal.area.reduce((s, a) => s + a.pp, 0);
+    const cbmModel = bulat2(awal.area.reduce((s, a) => s + a.pp * a.cbm, 0) / (ppSemua || 1));
+    const tinggi = b ? Math.round(b.max.z * 10) / 10 : 0;
+    const nA = awal.area.length;
+    const fields = [
+      { type: 'section', label: 'Isi palet & rencana' },
+      { key: 'cbm', label: 'CBM per PP (dari model: ' + f2(cbmModel) + ')', type: 'number', value: doc.cbm && Math.abs(doc.cbmModel - cbmModel) < 1e-6 ? doc.cbm : cbmModel, satuan: 'CBM', min: 0.01, max: 20 },
+      { key: 'bulanAwal', label: 'Bulan pertama rencana', type: 'select', value: doc.bulanAwal ?? new Date().getMonth(), options: NAMA_BULAN.map((x, i) => ({ value: i, label: x })) },
+      ...(awal.bisaPisah ? [{ key: 'cara', label: 'Lembar Excel', type: 'select', penuh: true, value: doc.cara || pisahAwal, options: [{ value: 'grup', label: `Satu lembar per grup rak (${nA} area)` }, { value: 'satu', label: 'Semua rak di satu lembar' }] }] : []),
+      ...awal.area.flatMap((a, i) => {
+        const d = doc.area?.[i] || {};
+        return [
+          { type: 'section', label: nA > 1 ? `Area ${i + 1} dari kiri · ${nf(a.baris)} baris, ${nf(a.pp)} PP` : 'Area' },
+          { key: 'nama' + i, label: 'Nama area', type: 'text', value: d.nama || (nA > 1 ? `Area ${i + 1}` : judul) },
+          { key: 'target' + i, label: 'Target CBM (0 = tanpa target)', type: 'number', value: d.target || 0, satuan: 'CBM', min: 0, max: 1e7 },
+          { key: 'rencana' + i, label: 'Rencana inbound per bulan, CBM (mis. 3000;3000;2000)', type: 'text', penuh: true, value: d.rencana || '' },
+        ];
+      }),
+      { type: 'section', label: 'Ukuran gudang (tabel di Excel)' },
+      { key: 'tinggiTepi', label: 'Tinggi gudang di tepi', type: 'number', value: doc.tinggiTepi ?? tinggi, satuan: 'm', min: 0, max: 100 },
+      { key: 'tinggiTengah', label: 'Tinggi gudang di tengah', type: 'number', value: doc.tinggiTengah ?? tinggi, satuan: 'm', min: 0, max: 100 },
+      { key: 'dock', label: 'Lebar loading dock (0 = tidak ada)', type: 'number', value: doc.dock ?? 0, satuan: 'm', min: 0, max: 100 },
+      { type: 'section', label: 'Kop gambar (boleh dikosongkan)' },
+      ...[['perusahaan', 'Nama perusahaan'], ['dokumen', 'Nomor dokumen'], ['customer', 'Nama customer'], ['lokasi', 'Lokasi proyek'], ['digambar', 'Digambar oleh'], ['divisi', 'Divisi'], ['pimpinan', 'Leads by'], ['revisi', 'Nomor revisi']].map(([key, label]) => ({ key, label, type: 'text', value: (['dokumen', 'customer', 'lokasi', 'revisi'].includes(key) ? doc.kop?.[key] : doc.kop?.[key] ?? kop[key]) || '' })),
+    ];
+    const susun = (v) => {
+      const cara = awal.bisaPisah ? v.cara : 'satu';
+      const data = pilihan[cara] || awal;
+      let area = awal.area.map((_, i) => ({ nama: v['nama' + i], target: v['target' + i], rencana: daftarRencana(v['rencana' + i]) }));
+      if (cara === 'satu' && awal.bisaPisah) {
+        // satu lembar: rencana & target semua area dijumlahkan
+        const n = Math.max(0, ...area.map((a) => a.rencana.length));
+        const satu = { nama: 'Semua area', target: area.reduce((s, a) => s + a.target, 0), rencana: Array.from({ length: n }, (_, k) => area.reduce((s, a) => s + (a.rencana[k] || 0), 0)) };
+        area = data.area.map((_, i) => (i ? { nama: `Semua area ${i + 1}`, target: 0, rencana: [] } : satu));
+      }
+      return { data, area };
+    };
+    const r = await showDialog({
+      title: 'Ekspor Mapping PP & CBM',
+      note: 'Peta rak dari atas (satu sel = satu bay) dengan jumlah PP dan CBM, denah, serta rencana inbound per bulan. Rumusnya tetap hidup di Excel.',
+      wide: true,
+      fields,
+      live: (v) => {
+        const { data, area } = susun(v);
+        const baris = data.area.map((a, i) => {
+          const cbm = a.pp * v.cbm;
+          const o = area[i];
+          const plan = o.rencana.reduce((s, x) => s + x, 0);
+          const beda = (nama, x) => (x > 0 ? ` · ${cbm >= x ? 'lebih' : '<span class="warn">kurang'} <b>${nf(Math.abs(cbm - x))}</b> dari ${nama} ${nf(x)}${cbm >= x ? '' : '</span>'}` : '');
+          return `<b>${amanHtml(o.nama || 'Area ' + (i + 1))}</b>: ${nf(a.baris)} baris · ${nf(a.jumlahBay)} bay · <b>${nf(a.pp)} PP</b> × ${f2(v.cbm)} = <b>${nf(cbm)} CBM</b>${beda('target', o.target)}${beda('rencana', plan)}<br><small>Gangway ${teksJarak(a.gangway)} · row spacer ${teksJarak(a.spacer)}</small>`;
+        });
+        if (awal.blok) baris.push(`<small>Blok tumpuk ${nf(awal.blok)} PP tidak ikut dipetakan.</small>`);
+        return baris.join('<br>');
+      },
+      ok: 'Ekspor ke Excel',
+    });
+    if (!r) return;
+    const { data, area } = susun(r);
+    const isiKop = Object.fromEntries(['perusahaan', 'dokumen', 'customer', 'lokasi', 'digambar', 'divisi', 'pimpinan', 'revisi'].map((k) => [k, r[k]]));
+    simpanSetelan('esa.mapping', { perusahaan: r.perusahaan, digambar: r.digambar, divisi: r.divisi, pimpinan: r.pimpinan });
+    const baru = { cbm: r.cbm, cbmModel, bulanAwal: Number(r.bulanAwal), cara: r.cara, tinggiTepi: r.tinggiTepi, tinggiTengah: r.tinggiTengah, dock: r.dock, kop: isiKop, area: awal.area.map((_, i) => ({ nama: r['nama' + i], target: r['target' + i], rencana: r['rencana' + i] })) };
+    if (JSON.stringify(baru) !== JSON.stringify(this.mapping)) {
+      this.mapping = baru;
+      this.setDirty(true);
+    }
+    this.flash('Menyiapkan Excel mapping…');
+    const gambar = this.denahMapping(data.area);
+    const { data: isi, lembar } = await buildMappingWorkbook(data, {
+      judul,
+      cbm: r.cbm,
+      bulanAwal: Number(r.bulanAwal),
+      tinggiTepi: r.tinggiTepi,
+      tinggiTengah: r.tinggiTengah,
+      dock: r.dock,
+      kop: isiKop,
+      area: area.map((a, i) => ({ ...a, gambar: gambar[i] })),
+    });
+    const pp = lembar.reduce((s, x) => s + x.pp, 0);
+    const pesan = `${nf(pp)} PP · ${nf(pp * r.cbm)} CBM`;
+    const nama = `${judul} - mapping PP & CBM.xlsx`;
+    if (window.esa) {
+      const res = await window.esa.exportFile({ data: isi, ext: 'xlsx', name: 'Excel', defaultName: nama });
+      if (res) this.flash(`Mapping tersimpan: ${res.split(/[\\/]/).pop()} (${pesan})`, 5000);
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([isi], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      a.download = nama;
+      a.click();
+      this.flash(`Mapping diunduh (${pesan})`, 5000);
+    }
+  },
+
+  // potongan denah per area tanpa atap/rangka, sorotan pilihan, dan label tulisan
+  denahMapping(daftar) {
+    const root = this.root;
+    const kunci = ['faces', 'edges', 'instances', 'dims', 'guides', 'labels'];
+    const pilih = Object.fromEntries(kunci.map((k) => [k, [...this.sel[k]]]));
+    const label = root.labels;
+    const disembunyikan = [];
+    const hasil = [];
+    try {
+      this.clearSelection(false);
+      root.labels = new Map();
+      for (const i of root.instances.values()) {
+        if (i.hidden || root.defs.get(i.defId)?.meta?.jenis === 'rak') continue;
+        const b = root.instanceBounds(i.id);
+        if (b && b.min.z >= 3) {
+          i.hidden = true;
+          disembunyikan.push(i);
+        }
+      }
+      this.refresh();
+      for (const a of daftar) {
+        const k = a.kotak;
+        const tepi = 0.2;
+        hasil.push(this.viewer.snapshotPlan(root, [], 2, { x0: k.x0 - tepi, y0: k.y0 - tepi, x1: k.x1 + tepi, y1: k.y1 + tepi }));
+      }
+    } catch (err) {
+      console.warn('denah mapping gagal dibuat', err);
+    } finally {
+      disembunyikan.forEach((i) => (i.hidden = false));
+      root.labels = label;
+      for (const k of kunci) pilih[k].forEach((id) => this.sel[k].add(id));
+      this.refresh();
+    }
+    return hasil;
+  },
+
   // ---------- grid kolom ----------
   async gridKolom() {
     if (this.ctx) this.exitEdit();
@@ -433,6 +583,63 @@ export const GUDANG = {
     }
   },
 };
+
+const amanHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+function bacaSetelan(kunci) {
+  try {
+    return JSON.parse(localStorage.getItem(kunci) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+function simpanSetelan(kunci, isi) {
+  try {
+    localStorage.setItem(kunci, JSON.stringify(isi));
+  } catch {}
+}
+
+// persegi denah dari bidang-bidang sebuah komponen besar yang berada setinggi orang/forklift (0,3–2 m)
+function bidangHalangan(model, M, kena, out = []) {
+  const v = new THREE.Vector3();
+  for (const f of model.faces.values()) {
+    const r = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    let z0 = Infinity;
+    let z1 = -Infinity;
+    for (const i of f.loop) {
+      v.copy(model.pos(i)).applyMatrix4(M);
+      r.x0 = Math.min(r.x0, v.x);
+      r.x1 = Math.max(r.x1, v.x);
+      r.y0 = Math.min(r.y0, v.y);
+      r.y1 = Math.max(r.y1, v.y);
+      z0 = Math.min(z0, v.z);
+      z1 = Math.max(z1, v.z);
+    }
+    if (z1 <= 0.3 || z0 >= 2.0 || !kena(r)) continue;
+    // bidang-bidang satu tiang digabung menjadi satu persegi
+    const t = out.find((o) => r.x0 < o.x1 + 0.02 && r.x1 > o.x0 - 0.02 && r.y0 < o.y1 + 0.02 && r.y1 > o.y0 - 0.02 && Math.max(o.x1, r.x1) - Math.min(o.x0, r.x0) < 2.5 && Math.max(o.y1, r.y1) - Math.min(o.y0, r.y0) < 2.5);
+    if (t) Object.assign(t, { x0: Math.min(t.x0, r.x0), y0: Math.min(t.y0, r.y0), x1: Math.max(t.x1, r.x1), y1: Math.max(t.y1, r.y1) });
+    else out.push(r);
+  }
+  for (const i of model.instances.values()) {
+    const d = !i.hidden && model.defs.get(i.defId);
+    if (d) bidangHalangan(d.model, M.clone().multiply(new THREE.Matrix4().fromArray(i.m)), kena, out);
+  }
+  return out;
+}
+
+// "3,30 m" atau "3,30–3,43 m (terlebar 6,24 m)"
+function teksJarak(l) {
+  if (!l.length) return '-';
+  const a = [...l].sort((x, y) => x - y);
+  const lo = a[0];
+  const hi = a[a.length - 1];
+  const tengah = a[Math.floor(a.length / 2)];
+  if (hi - lo < 0.005) return `${f2(lo)} m`;
+  const biasa = a.filter((x) => x <= tengah * 1.2);
+  const b = biasa[biasa.length - 1];
+  const teks = b - lo < 0.005 ? `${f2(lo)} m` : `${f2(lo)}–${f2(b)} m`;
+  return hi > b + 0.005 ? `${teks} (terlebar ${f2(hi)} m)` : teks;
+}
 
 // jumlah posisi palet satu rak dari isian (untuk kotak info)
 function buildRackInfo(v) {

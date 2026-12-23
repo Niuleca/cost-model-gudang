@@ -144,6 +144,7 @@ body.no-panel #panel { display: none; }
 .modal-live .warn { color: #ffb36b; }
 .modal-field { display: grid; grid-template-columns: 1fr 150px; align-items: center; gap: 10px; }
 .modal-field > span:first-child { color: var(--panel-text); }
+.modal.wide .modal-field.penuh { grid-column: 1 / -1; grid-template-columns: 1fr minmax(150px, 60%); }
 .modal-input { display: flex; align-items: center; gap: 6px; }
 .modal-input input { width: 100%; background: #11172a; border: 1px solid var(--line); border-radius: 6px; color: #fff; padding: 6px 8px; font: inherit; }
 .modal-input input:focus { outline: none; border-color: var(--accent); }
@@ -170,6 +171,7 @@ body.no-panel #panel { display: none; }
 #dims .preview .tick, #dims .preview .dl { stroke-dasharray: none; }
 .comp-top { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
 .comp-top .mat-btn { margin: 0; }
+.comp-top [data-act="mapping"] { grid-column: 1 / -1; }
 .marker-guidepoint .marker-dot { background: #fff; border: 2px solid #5b6b8c; transform: rotate(45deg) scale(0.9); box-shadow: 0 0 0 1px var(--ink); }
 .marker-guide .marker-dot { border: 2px dashed #5b6b8c; border-radius: 50%; background: #fff; }
 

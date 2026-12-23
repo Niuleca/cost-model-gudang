@@ -21,7 +21,7 @@ export const AWAL = {
   },
 
   dataDokumen() {
-    return JSON.stringify({ ...this.root.toJSON(), kamera: this.cameraState(), satuan: getUnit(), render: this.renderSettings });
+    return JSON.stringify({ ...this.root.toJSON(), kamera: this.cameraState(), satuan: getUnit(), render: this.renderSettings, ...(this.mapping ? { mapping: this.mapping } : {}) });
   },
 
   // salinan cadangan terpisah: berkas milik pengguna tidak pernah ditimpa tanpa Ctrl+S

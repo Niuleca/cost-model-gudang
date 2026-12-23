@@ -9,8 +9,8 @@ export const TATA_DEFAULTS = {
   arah: 'X', // baris sejajar sumbu X atau Y
   konfig: 'b2b', // b2b = dua baris saling membelakangi; tunggal = satu baris per lorong
   tepiTunggal: true, // baris tunggal menempel di kedua tepi area (dinding)
-  lorong: 3.0, // lebar lorong kerja (aisle)
-  celah: 0.3, // celah antar baris back-to-back (flue)
+  lorong: 3.3, // lebar gangway / lorong kerja, muka rak ke muka rak (umumnya 3,3 / 3,4 / 3,5)
+  celah: 0.3, // row spacer: celah antar baris back-to-back (umumnya 0,3 / 0,5; di pilar mengikuti pilar)
   jarakTepi: 0.2, // jarak bebas dari tepi area di sisi melintang (dinding)
   jarakUjung: 1.0, // jarak bebas ujung baris (sepanjang baris)
   gangTiap: 0, // gang potong (cross aisle) tiap N bay / lajur (0 = tidak ada)
@@ -53,15 +53,20 @@ export function kurangiSelang(a, b, blok) {
 // ---------- susunan baris melintang ----------
 // Menghasilkan baris: { v, d, hadap } dengan hadap = +1 (lorong di sisi v besar) / -1 (lorong di sisi v kecil).
 // pilar: [{c, w}] posisi tengah & lebar kolom di arah v (untuk mode "celah").
-export function susunBaris({ v0, v1, d, celah, lorong, konfig, tepiTunggal, pilar = [], modeCelah = false, jarakKolom = 0.1 }) {
+// geser: baris setelah baris tepi digeser sejauh ini (baris tepi tetap menempel dinding).
+// maju: [awal, akhir] jarak baris tepi dari dinding bila di dinding itu ada penghalang (tiang dinding, panel).
+export function susunBaris({ v0, v1, d, celah, lorong, konfig, tepiTunggal, pilar = [], modeCelah = false, jarakKolom = 0.1, geser = 0, maju = [0, 0] }) {
   const rows = [];
-  let y = v0;
-  const end = v1;
+  let y = v0 + (tepiTunggal ? maju[0] : 0);
+  const end = v1 - (tepiTunggal ? maju[1] : 0);
   const muat = (a, b) => b <= end + EPS && a >= v0 - EPS;
   if (tepiTunggal && muat(y, y + d)) {
     rows.push({ v: y, d, hadap: +1 });
     y += d + lorong;
   }
+  y += geser;
+  // tepi = dinding: baris luar pasangan terakhir harus tetap punya gangway, kalau tidak paletnya tak terjangkau
+  const perluLorong = tepiTunggal ? lorong : 0;
   if (konfig === 'b2b') {
     for (let guard = 0; guard < 2000; guard++) {
       let fw = celah;
@@ -73,13 +78,13 @@ export function susunBaris({ v0, v1, d, celah, lorong, konfig, tepiTunggal, pila
         if (p) {
           const lebar = Math.max(celah, p.w + 2 * jarakKolom);
           const y2 = p.c - lebar / 2 - d;
-          if (y2 >= yy - EPS && muat(y2, y2 + 2 * d + lebar)) {
+          if (y2 >= yy - EPS && muat(y2, y2 + 2 * d + lebar + perluLorong)) {
             yy = y2;
             fw = lebar;
           }
         }
       }
-      if (!muat(yy, yy + 2 * d + fw)) break;
+      if (!muat(yy, yy + 2 * d + fw + perluLorong)) break;
       rows.push({ v: yy, d, hadap: -1 });
       rows.push({ v: yy + d + fw, d, hadap: +1 });
       y = yy + 2 * d + fw + lorong;
@@ -101,6 +106,18 @@ export function susunBaris({ v0, v1, d, celah, lorong, konfig, tepiTunggal, pila
   return rows;
 }
 
+// lebar gangway & row spacer yang benar-benar terjadi antar baris (muka rak ke muka rak)
+export function ukurJarak(rows) {
+  const r = [...rows].sort((a, b) => a.v - b.v);
+  const gangway = [];
+  const spacer = [];
+  for (let i = 1; i < r.length; i++) {
+    const g = +(r[i].v - r[i - 1].v - r[i - 1].d).toFixed(3);
+    (r[i - 1].hadap < 0 && r[i].hadap > 0 ? spacer : gangway).push(g);
+  }
+  return { gangway, spacer };
+}
+
 // kolom/benda yang berada di lorong kerja (menghalangi forklift) -> dihindari sebisa mungkin
 function kolomDiLorong(rows, lorong, uA, uB, obs, kel) {
   const band = new Map();
@@ -118,7 +135,18 @@ function kolomDiLorong(rows, lorong, uA, uB, obs, kel) {
   }
   return n;
 }
-const lebihBaik = (r, best) => r.diLorong < best.diLorong || (r.diLorong === best.diLorong && r.total > best.total + EPS);
+// hasil sama banyak: pilih yang sisa ruangnya terkumpul di satu gangway (berguna untuk jalur pejalan kaki)
+const terlebar = (r) => Math.max(0, ...r.gangway);
+const lebihBaik = (r, best) =>
+  r.diLorong < best.diLorong || (r.diLorong === best.diLorong && (r.total > best.total + EPS || (r.total > best.total - EPS && terlebar(r) > terlebar(best) + 1e-3)));
+
+// baris tepi menempel dinding; bila terhalang tiang dinding/benda, dicoba juga maju sedikit (paling jauh 0,8 m)
+function pilihanTepi(A, o, d, obs) {
+  const kena = (a, b) => o.tepiTunggal && obs.some((h) => tumpang(h.u0, h.u1, A.u0, A.u1) && tumpang(h.v0 - o.jarakKolom, h.v1 + o.jarakKolom, a, b));
+  const awal = kena(A.v0 + o.jarakTepi, A.v0 + o.jarakTepi + d);
+  const akhir = kena(A.v1 - o.jarakTepi - d, A.v1 - o.jarakTepi);
+  return [0, ...(awal || akhir ? [0.2, 0.4, 0.6, 0.8] : [])].map((m) => [awal ? m : 0, akhir ? m : 0]);
+}
 
 // ---------- isi baris sepanjang u ----------
 // blokU: selang u yang dipakai (sudah dipotong gang potong), obs: halangan uv
@@ -161,8 +189,8 @@ export function tataRak(area, spek, opsi = {}, halangan = []) {
   const d = spek.kedalaman;
   const pitch = spek.pitch;
   const pilar = obs.filter((h) => h.kecil).map((h) => ({ c: (h.v0 + h.v1) / 2, w: h.v1 - h.v0 })).sort((a, b) => a.c - b.c);
-  const coba = (offV, offU, modeCelah) => {
-    const rows = susunBaris({ v0: A.v0 + o.jarakTepi + offV, v1: A.v1 - o.jarakTepi, d, celah: o.celah, lorong: o.lorong, konfig: o.konfig, tepiTunggal: o.tepiTunggal, pilar, modeCelah, jarakKolom: o.jarakKolom });
+  const coba = (geser, offU, modeCelah, maju) => {
+    const rows = susunBaris({ v0: A.v0 + o.jarakTepi, v1: A.v1 - o.jarakTepi, d, celah: o.celah, lorong: o.lorong, konfig: o.konfig, tepiTunggal: o.tepiTunggal, pilar, modeCelah, jarakKolom: o.jarakKolom, geser, maju });
     const uA = A.u0 + o.jarakUjung + offU;
     const uB = A.u1 - o.jarakUjung;
     const gang = selangGang(uA, uB, pitch, o.gangTiap, o.lebarGang, TIANG);
@@ -170,7 +198,9 @@ export function tataRak(area, spek, opsi = {}, halangan = []) {
     let total = 0;
     for (const row of rows) {
       const bebas = potong(selangBaris(row, uA, uB, obs, o.jarakKolom), gang);
-      for (const [a, b] of bebas) {
+      for (const [a0, b] of bebas) {
+        // ada underpass: potongan baris mengikuti pembagian bay yang sama agar terowongannya lurus
+        const a = o.underpassTiap > 0 && !(o.gangTiap > 0) ? uA + Math.ceil((a0 - uA) / pitch - 1e-4) * pitch : a0;
         const nb = Math.floor((b - a - TIANG + EPS) / pitch);
         if (nb < 1) continue;
         const up = [];
@@ -185,18 +215,20 @@ export function tataRak(area, spek, opsi = {}, halangan = []) {
         rak.push({ u0: a, u1: a + nb * pitch + TIANG, v0: row.v, v1: row.v + d, bay: nb, underpass: up, hadap: row.hadap, posisi: pos });
       }
     }
-    return { rak, total, rows: rows.length, offV, offU, mode: modeCelah ? 'celah' : 'potong', diLorong: kolomDiLorong(rows, o.lorong, uA, uB, obs, o.jarakKolom) };
+    return { rak, total, rows: rows.length, ...ukurJarak(rows), mode: modeCelah ? 'celah' : 'potong', diLorong: kolomDiLorong(rows, o.lorong, uA, uB, obs, o.jarakKolom) };
   };
   let best = coba(0, 0, false);
   if (obs.length) {
     const modul = o.konfig === 'b2b' ? 2 * d + o.celah + o.lorong : d + o.lorong;
     const modes = o.modeKolom === 'celah' ? [true] : o.modeKolom === 'potong' ? [false] : [false, true];
     if (o.modeKolom === 'celah') best = coba(0, 0, true);
-    for (const mc of modes) {
-      for (let ov = 0; ov < modul - EPS; ov += 0.1) {
-        for (let ou = 0; ou < pitch - EPS; ou += 0.15) {
-          const r = coba(+ov.toFixed(3), +ou.toFixed(3), mc);
-          if (lebihBaik(r, best)) best = r;
+    for (const maju of pilihanTepi(A, o, d, obs)) {
+      for (const mc of modes) {
+        for (let ov = 0; ov < modul - EPS; ov += 0.1) {
+          for (let ou = 0; ou < pitch - EPS; ou += 0.15) {
+            const r = coba(+ov.toFixed(3), +ou.toFixed(3), mc, maju);
+            if (lebihBaik(r, best)) best = r;
+          }
         }
       }
     }
@@ -215,8 +247,8 @@ export function tataBlok(area, spek, opsi = {}, halangan = []) {
   const d = spek.dalam * langkahV - spek.celahDepan;
   const lebarLajur = spek.paletL + spek.celahSamping;
   const kel = o.jarakKolom;
-  const coba = (offV, offU) => {
-    const rows = susunBaris({ v0: A.v0 + o.jarakTepi + offV, v1: A.v1 - o.jarakTepi, d, celah: o.celah, lorong: o.lorong, konfig: o.konfig, tepiTunggal: o.tepiTunggal });
+  const coba = (geser, offU, maju) => {
+    const rows = susunBaris({ v0: A.v0 + o.jarakTepi, v1: A.v1 - o.jarakTepi, d, celah: o.celah, lorong: o.lorong, konfig: o.konfig, tepiTunggal: o.tepiTunggal, geser, maju });
     const uA = A.u0 + o.jarakUjung + offU;
     const uB = A.u1 - o.jarakUjung;
     const gang = selangGang(uA, uB, lebarLajur, o.gangTiap, o.lebarGang, -spek.celahSamping);
@@ -240,15 +272,17 @@ export function tataBlok(area, spek, opsi = {}, halangan = []) {
         }
       }
     }
-    return { lajur, total, rows: rows.length, offV, offU, diLorong: kolomDiLorong(rows, o.lorong, uA, uB, obs, kel) };
+    return { lajur, total, rows: rows.length, ...ukurJarak(rows), diLorong: kolomDiLorong(rows, o.lorong, uA, uB, obs, kel) };
   };
   let best = coba(0, 0);
   if (obs.length) {
     const modul = o.konfig === 'b2b' ? 2 * d + o.celah + o.lorong : d + o.lorong;
-    for (let ov = 0; ov < modul - EPS; ov += 0.1) {
-      for (let ou = 0; ou < lebarLajur - EPS; ou += 0.1) {
-        const r = coba(+ov.toFixed(3), +ou.toFixed(3));
-        if (lebihBaik(r, best)) best = r;
+    for (const maju of pilihanTepi(A, o, d, obs)) {
+      for (let ov = 0; ov < modul - EPS; ov += 0.1) {
+        for (let ou = 0; ou < lebarLajur - EPS; ou += 0.1) {
+          const r = coba(+ov.toFixed(3), +ou.toFixed(3), maju);
+          if (lebihBaik(r, best)) best = r;
+        }
       }
     }
   }

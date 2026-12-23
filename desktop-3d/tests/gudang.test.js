@@ -52,14 +52,16 @@ test('rak massal tanpa kolom: baris back-to-back dengan baris tunggal di dinding
   const area = { x0: 0, y0: 0, x1: 30, y1: 20 };
   const spek = { pitch: 2.79, kedalaman: 1.1, posBay: 10, posBayUp: 4 };
   const h = tataRak(area, spek, { lorong: 3, celah: 0.3, jarakTepi: 0.2, jarakUjung: 1 });
-  // tunggal 0,2–1,3 | lorong | b2b 4,3–6,8 | lorong | b2b 9,8–12,3 | lorong | b2b 15,3–17,8
-  // (sisa 2 m sampai dinding tidak cukup untuk lorong + baris tunggal)
+  // tunggal 0,2–1,3 | lorong | b2b 4,3–6,8 | lorong | b2b 9,8–12,3 | lorong | tunggal di dinding 18,7–19,8
+  // (b2b di 15,3–17,8 muat, tetapi baris luarnya hanya berjarak 2 m dari dinding sehingga tak terjangkau)
   const vs = [...new Set(h.rak.map((r) => +r.y0.toFixed(2)))];
-  assert.deepEqual(vs, [0.2, 4.3, 5.7, 9.8, 11.2, 15.3, 16.7]);
+  assert.deepEqual(vs, [0.2, 4.3, 5.7, 9.8, 11.2, 18.7]);
   const nb = Math.floor((28 - 0.09) / 2.79);
   assert.ok(h.rak.every((r) => r.bay === nb));
-  assert.equal(h.total, 7 * nb * 10);
-  // area 22,5 m: b2b berikutnya tidak muat, tetapi baris tunggal di dinding seberang muat
+  assert.equal(h.total, 6 * nb * 10);
+  assert.deepEqual(h.spacer, [0.3, 0.3]);
+  assert.ok(h.gangway.every((g) => g >= 3 - 1e-6), 'gangway ' + h.gangway);
+  // area 22,5 m: b2b ketiga muat beserta gangway dan baris tunggal di dinding seberang
   const h2 = tataRak({ x0: 0, y0: 0, x1: 30, y1: 22.5 }, spek, { lorong: 3, celah: 0.3, jarakTepi: 0.2, jarakUjung: 1 });
   assert.deepEqual([...new Set(h2.rak.map((r) => +r.y0.toFixed(2)))], [0.2, 4.3, 5.7, 9.8, 11.2, 15.3, 16.7, 21.2]);
   // lorong antar baris tidak pernah kurang dari 3 m
@@ -68,6 +70,47 @@ test('rak massal tanpa kolom: baris back-to-back dengan baris tunggal di dinding
     const gap = rows[i] - (rows[i - 1] + 1.1);
     assert.ok(gap > 0.29, 'celah ' + gap);
   }
+});
+
+test('rak massal: baris tepi menempel dinding, row spacer mengikuti pilar, gangway sesuai standar', () => {
+  // pilar 0,575 x 0,45 m tiap 18 m, 9 m dari dinding kiri
+  const pilar = [];
+  for (let x = 9; x <= 99; x += 18) for (const y of [12.5, 42.5]) pilar.push({ x0: x - 0.2875, x1: x + 0.2875, y0: y - 0.225, y1: y + 0.225, kecil: true });
+  const area = { x0: 0.28, x1: 113.64, y0: 0, y1: 64.64 };
+  const spek = { pitch: 2.39, kedalaman: 1.1, posBay: 14, posBayUp: 8 };
+  const o = { arah: 'Y', lorong: 3.3, celah: 0.3, jarakTepi: 0, jarakUjung: 0, underpassTiap: 13, jarakKolom: 0.1125 };
+  const h = tataRak(area, spek, o, pilar);
+  assert.equal(h.rows, 36);
+  assert.equal(h.diLorong, 0);
+  assert.equal(h.total, 36 * (26 * 14 + 8));
+  const xs = [...new Set(h.rak.map((r) => +r.x0.toFixed(2)))].sort((a, b) => a - b);
+  assert.equal(xs[0], 0.28);
+  assert.ok(dekat(xs[xs.length - 1] + 1.1, 113.64, 0.011));
+  assert.ok(h.gangway.every((g) => g >= 3.3 - 1e-6));
+  assert.deepEqual([...new Set(h.spacer)].sort(), [0.3, 0.8]);
+  for (const r of h.rak) for (const k of pilar) assert.ok(r.x1 <= k.x0 - 0.11 || r.x0 >= k.x1 + 0.11 || r.y1 <= k.y0 || r.y0 >= k.y1);
+  // terowongan lurus: bay underpass semua baris di posisi yang sama, juga bila baris terpotong pilar
+  for (const lorong of [3.3, 3.5]) {
+    const t = tataRak(area, spek, { ...o, lorong }, pilar);
+    const pos = new Set(t.rak.flatMap((r) => r.underpass.map((b) => (r.y0 + (b - 1) * 2.39).toFixed(2))));
+    assert.equal(pos.size, 1, [...pos].join(' '));
+  }
+});
+
+test('rak massal: tiang dinding membuat baris tepi maju sedikit, bukan bergeser jauh', () => {
+  const area = { x0: 0, x1: 40, y0: 0, y1: 48 };
+  const tiang = [];
+  for (let y = 6; y < 48; y += 6) for (const x of [0, 40]) tiang.push({ x0: x - 0.25, x1: x + 0.25, y0: y - 0.2, y1: y + 0.2, kecil: true });
+  const spek = { pitch: 2.39, kedalaman: 1.1, posBay: 14, posBayUp: 8 };
+  const o = { arah: 'Y', lorong: 3.3, celah: 0.3, jarakTepi: 0, jarakUjung: 0 };
+  const h = tataRak(area, spek, o, tiang);
+  const xs = [...new Set(h.rak.map((r) => +r.x0.toFixed(2)))].sort((a, b) => a - b);
+  assert.ok(xs[0] >= 0.35 - 1e-6 && xs[0] <= 0.45, 'baris tepi di ' + xs[0]);
+  assert.equal(h.total, h.rows * 20 * 14); // tidak ada baris yang terpotong tiang
+  assert.ok(h.gangway.every((g) => g >= 3.3 - 1e-6));
+  // satu benda kecil di dinding (panel): tetap satu susunan, baris tepi tidak pindah ke tengah
+  const p = tataRak(area, spek, o, [{ x0: 0.2, x1: 0.45, y0: 13, y1: 14.2, kecil: true }]);
+  assert.ok(Math.min(...p.rak.map((r) => r.x0)) <= 0.81);
 });
 
 test('rak massal menyesuaikan kolom: tidak ada rak menabrak kolom (+kelonggaran)', () => {

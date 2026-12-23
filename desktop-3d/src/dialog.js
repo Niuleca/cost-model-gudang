@@ -1,7 +1,7 @@
 // Kotak dialog sederhana (pengganti prompt(), yang tidak tersedia di aplikasi desktop).
 // fields: [{ key, label, type: 'text'|'number'|'checkbox'|'select', value, satuan, min, max, step, options: [{value, label}] }]
 // type 'section' = judul kelompok isian. live(values) -> html: kotak info yang diperbarui saat isian berubah.
-// wide: dialog lebar dua kolom (untuk isian panjang).
+// wide: dialog lebar dua kolom (untuk isian panjang); isian dengan penuh: true memakai selebar dialog.
 export function showDialog({ title, fields, ok = 'OK', cancel = 'Batal', note = '', live = null, wide = false }) {
   return new Promise((resolve) => {
     const back = document.createElement('div');
@@ -11,13 +11,13 @@ export function showDialog({ title, fields, ok = 'OK', cancel = 'Batal', note = 
         if (f.type === 'section') return `<div class="modal-section">${f.label}</div>`;
         if (f.type === 'select') {
           const opts = f.options.map((o) => `<option value="${escapeAttr(o.value)}" ${String(o.value) === String(f.value) ? 'selected' : ''}>${o.label}</option>`).join('');
-          return `<label class="modal-field"><span>${f.label}</span><span class="modal-input"><select data-key="${f.key}">${opts}</select></span></label>`;
+          return `<label class="modal-field${f.penuh ? ' penuh' : ''}"><span>${f.label}</span><span class="modal-input"><select data-key="${f.key}">${opts}</select></span></label>`;
         }
         if (f.type === 'checkbox') {
           return `<label class="modal-check"><input type="checkbox" data-key="${f.key}" ${f.value ? 'checked' : ''}/> ${f.label}</label>`;
         }
         const v = f.type === 'number' ? String(f.value).replace('.', ',') : f.value ?? '';
-        return `<label class="modal-field"><span>${f.label}</span><span class="modal-input"><input type="text" data-key="${f.key}" data-type="${f.type || 'text'}" value="${escapeAttr(v)}" />${f.satuan ? `<em>${f.satuan}</em>` : ''}</span></label>`;
+        return `<label class="modal-field${f.penuh ? ' penuh' : ''}"><span>${f.label}</span><span class="modal-input"><input type="text" data-key="${f.key}" data-type="${f.type || 'text'}" value="${escapeAttr(v)}" />${f.satuan ? `<em>${f.satuan}</em>` : ''}</span></label>`;
       })
       .join('');
     back.innerHTML = `<form class="modal${wide ? ' wide' : ''}"><h2>${title}</h2>${note ? `<p class="modal-note">${note}</p>` : ''}<div class="modal-body">${rows}</div>${live ? '<div class="modal-live"></div>' : ''}<div class="modal-error"></div><div class="modal-actions"><button type="button" class="modal-cancel">${cancel}</button><button type="submit" class="modal-ok">${ok}</button></div></form>`;

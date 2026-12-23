@@ -1001,14 +1001,15 @@ export class Viewer {
 
   // gambar denah (atas + paralel) sebagai PNG, lalu kamera dikembalikan seperti semula.
   // labels: [{p: Vector3, text}] digambar sebagai nomor di atas gambar.
-  snapshotPlan(model, labels = [], pixelRatio = 2) {
+  // kotak {x0,y0,x1,y1}: hanya bagian denah ini yang diambil (gambar dipotong pas di tepinya).
+  snapshotPlan(model, labels = [], pixelRatio = 2, kotak = null) {
     const saved = { pos: this.persp.position.clone(), target: this.target.clone(), parallel: this.parallel, pr: this.renderer.getPixelRatio() };
     this.parallel = true;
     const top = new THREE.Vector3(0, -0.0005, 1).normalize();
     const dist = this.persp.position.distanceTo(this.target);
     this.persp.position.copy(this.target).addScaledVector(top, dist);
     this.persp.lookAt(this.target);
-    this.zoomExtents(model);
+    this.zoomExtents(kotak ? { bounds: () => ({ min: new THREE.Vector3(kotak.x0, kotak.y0, 0), max: new THREE.Vector3(kotak.x1, kotak.y1, 0) }) } : model);
     this.syncOrtho();
     const w = this.width;
     const h = this.height;
@@ -1023,18 +1024,28 @@ export class Viewer {
     this.bgDome.visible = domeVis;
     this.renderer.setClearColor(clear);
     const out = document.createElement('canvas');
+    const k = this.canvas.width / w;
+    let ox = 0;
+    let oy = 0;
     out.width = this.canvas.width;
     out.height = this.canvas.height;
+    if (kotak) {
+      const a = this.toScreen(new THREE.Vector3(kotak.x0, kotak.y1, 0));
+      const b = this.toScreen(new THREE.Vector3(kotak.x1, kotak.y0, 0));
+      ox = Math.max(0, Math.floor(Math.min(a.x, b.x) * k));
+      oy = Math.max(0, Math.floor(Math.min(a.y, b.y) * k));
+      out.width = Math.max(1, Math.min(this.canvas.width - ox, Math.ceil(Math.abs(b.x - a.x) * k)));
+      out.height = Math.max(1, Math.min(this.canvas.height - oy, Math.ceil(Math.abs(b.y - a.y) * k)));
+    }
     const g = out.getContext('2d');
-    g.drawImage(this.canvas, 0, 0);
-    const k = out.width / w;
+    g.drawImage(this.canvas, -ox, -oy);
     g.font = `600 ${Math.round(12 * k)}px "Segoe UI", system-ui, sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     for (const l of labels) {
       const sc = this.toScreen(l.p);
-      const x = sc.x * k;
-      const y = sc.y * k;
+      const x = sc.x * k - ox;
+      const y = sc.y * k - oy;
       const r = Math.max(10 * k, g.measureText(l.text).width / 2 + 5 * k);
       g.fillStyle = 'rgba(29,36,54,0.88)';
       g.beginPath();
