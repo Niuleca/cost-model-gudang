@@ -119,20 +119,25 @@ await page.screenshot({ path: join(OUT, '11-tarik-3d.png') });
 // ---- 6. Sorot seleksi benar-benar tergambar ----
 await page.getByRole('group', { name: 'Tampilan' }).getByText('2D').click();
 await page.waitForTimeout(500);
-const hasHighlight = await page.evaluate(() => {
-  const c = document.querySelector('canvas.view');
-  const gl = c.getContext('webgl2') ?? c.getContext('webgl');
-  const w = gl.drawingBufferWidth;
-  const h = gl.drawingBufferHeight;
-  const px = new Uint8Array(w * h * 4);
-  gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+// Dibaca dari tangkapan layar: isi kanvas WebGL tidak disimpan setelah digambar.
+const viewPng = (await page.locator('canvas.view').screenshot()).toString('base64');
+const hasHighlight = await page.evaluate(async (d) => {
+  const i = new Image();
+  i.src = 'data:image/png;base64,' + d;
+  await i.decode();
+  const c = document.createElement('canvas');
+  c.width = i.width;
+  c.height = i.height;
+  const g = c.getContext('2d');
+  g.drawImage(i, 0, 0);
+  const px = g.getImageData(0, 0, c.width, c.height).data;
   // Warna sorot seleksi #ff3b1f: merah kuat, hijau dan biru rendah.
   let n = 0;
-  for (let i = 0; i < px.length; i += 4) {
-    if (px[i] > 200 && px[i + 1] < 130 && px[i + 2] < 110) n++;
+  for (let k = 0; k < px.length; k += 4) {
+    if (px[k] > 200 && px[k + 1] < 130 && px[k + 2] < 110) n++;
   }
   return n;
-});
+}, viewPng);
 check('piksel garis sorot seleksi terlihat', hasHighlight > 50, 'true');
 
 console.log(results.join('\n'));

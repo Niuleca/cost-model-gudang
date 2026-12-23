@@ -575,6 +575,17 @@ canvas.view {
   user-select: text;
 }
 
+.gllost {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: var(--panel);
+  color: var(--text);
+  text-align: center;
+}
+
 .selbox {
   position: absolute;
   border: 1px solid var(--accent);

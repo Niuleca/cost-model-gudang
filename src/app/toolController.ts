@@ -261,14 +261,7 @@ export class ToolController {
         const delta = sub(cursor, this.phase.start);
         this.ui.set({ cursor });
         this.setHint(`Geser: ${formatLength(delta.x)} , ${formatLength(delta.y)}`);
-        const ids = new Set(this.phase.ids);
-        const p = this.project;
-        const objects: Record<string, SceneObject> = { ...p.objects };
-        for (const id of ids) {
-          const o = p.objects[id];
-          if (o) objects[id] = translateObject(o, delta);
-        }
-        this.store.setPreview({ ...p, objects });
+        this.viewport.setDrag(this.phase.ids, delta);
         return;
       }
       case 'pushpull': {
@@ -371,7 +364,7 @@ export class ToolController {
         const delta = sub(cursor, this.phase.start);
         const ids = this.phase.ids;
         this.phase = { kind: 'idle' };
-        this.store.setPreview(null);
+        this.viewport.endDrag();
         if (!clicked && (delta.x !== 0 || delta.y !== 0)) this.store.dispatch(moveObjects(ids, delta));
         this.setHint('');
         return;
@@ -499,7 +492,8 @@ export class ToolController {
   }
 
   cancel(): void {
-    if (this.phase.kind === 'move' || this.phase.kind === 'pushpull') this.store.setPreview(null);
+    if (this.phase.kind === 'move') this.viewport.endDrag();
+    if (this.phase.kind === 'pushpull') this.store.setPreview(null);
     this.phase = { kind: 'idle' };
     this.clearGhost();
     this.setHint('');

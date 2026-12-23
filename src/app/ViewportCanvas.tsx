@@ -17,12 +17,17 @@ interface Props {
   store: ProjectStore;
   ui: UiStore;
   onEngine: (engine: Engine | null) => void;
+  /** Meminta kanvas dibuat ulang karena GPU tidak pulih sendiri. */
+  onReset: () => void;
 }
+
+/** Lama menunggu GPU pulih sendiri sebelum kanvas dibuat ulang. */
+const GL_RETRY_MS = 2500;
 
 /** Tombol tetikus tengah atau kanan, atau tombol spasi: selalu menggeser/memutar tampilan. */
 type NavMode = 'none' | 'pan' | 'orbit';
 
-export function ViewportCanvas({ store, ui, onEngine }: Props) {
+export function ViewportCanvas({ store, ui, onEngine, onReset }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<Engine | null>(null);
@@ -31,6 +36,7 @@ export function ViewportCanvas({ store, ui, onEngine }: Props) {
   const touchRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const gestureRef = useRef<{ dist: number; mid: { x: number; y: number } } | null>(null);
   const [, forceDraw] = useState(0);
+  const [glLost, setGlLost] = useState(false);
   const [glError, setGlError] = useState<string | null>(null);
 
   const state = useProject(store);
@@ -66,8 +72,22 @@ export function ViewportCanvas({ store, ui, onEngine }: Props) {
     ro.observe(wrap);
     const r = wrap.getBoundingClientRect();
     viewport.setSize(r.width, r.height, window.devicePixelRatio);
+    // Kanvas yang dibuat ulang setelah GPU gagal langsung menampilkan proyek yang terbuka.
+    const open = store.getState().project;
+    if (open.order.length > 0) viewport.zoomToFit(projectBounds(open));
+
+    // GPU bisa melepas gambar kapan saja (memori habis, aplikasi lama di latar).
+    // Biasanya pulih sendiri; kalau tidak, kanvas dibuat ulang. Proyek ada di store, jadi aman.
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    viewport.onContextChange = (lost) => {
+      clearTimeout(retry);
+      controller.cancel();
+      setGlLost(lost);
+      if (lost) retry = setTimeout(onReset, GL_RETRY_MS);
+    };
 
     return () => {
+      clearTimeout(retry);
       ro.disconnect();
       onEngine(null);
       engineRef.current = null;
@@ -252,6 +272,11 @@ export function ViewportCanvas({ store, ui, onEngine }: Props) {
         <span>{view === '2d' ? 'Tampak atas' : 'Tampak 3D'}</span>
         <span>mm · Z ke atas</span>
       </div>
+      {glLost && (
+        <div className="gllost" role="status">
+          Memulihkan tampilan… Pekerjaan Anda aman.
+        </div>
+      )}
       {typed && <div className="typedbadge">{typed}</div>}
     </div>
   );

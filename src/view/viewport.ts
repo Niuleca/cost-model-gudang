@@ -13,6 +13,8 @@ export type ViewMode = '2d' | '3d';
 
 const MIN_VIEW_MM = 500; // zoom paling dekat: layar menampilkan 0,5 m
 const MAX_VIEW_MM = 2_000_000; // zoom paling jauh: 2 km
+/** Titik lantai terjauh di tampak 3D, sebagai kelipatan jarak kamera ke target. */
+const MAX_REACH = 3;
 const GROUND = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
 
 /**
@@ -149,6 +151,15 @@ export class Viewport {
   private elevation = 20; // derajat di atas bidang lantai
 
   private content: SceneBuild | null = null;
+  /** Bahan untuk membangun isi scene; dibangun paling banyak sekali per gambar. */
+  private source: { project: Project; opts: Omit<BuildOptions, 'flat'> } | null = null;
+  private contentDirty = false;
+  /** Bagian yang sedang diseret: dibangun sekali, lalu hanya digeser posisinya. */
+  private dragBuild: SceneBuild | null = null;
+  private dragIds: readonly string[] | null = null;
+  private dragDelta: Vec2 = { x: 0, y: 0 };
+  /** Dipanggil saat GPU melepas (true) atau memulihkan (false) konteks gambar. */
+  onContextChange: ((lost: boolean) => void) | null = null;
   private ghost: SceneBuild | null = null;
   private grid: THREE.Group;
   private sky: THREE.Mesh;
@@ -162,10 +173,12 @@ export class Viewport {
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
-      // preserveDrawingBuffer: ekspor PNG membaca isi buffer setelah render.
-      preserveDrawingBuffer: true,
+      // Ekspor PNG menggambar lalu langsung membaca, jadi buffer tidak perlu disimpan
+      // (preserveDrawingBuffer memboroskan memori GPU ponsel).
     });
     this.renderer.setClearColor(hex(COLOR.bgView), 1);
+    canvas.addEventListener('webglcontextlost', this.handleLost);
+    canvas.addEventListener('webglcontextrestored', this.handleRestored);
     this.scene.background = new THREE.Color(hex(COLOR.bgView));
 
     this.ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 1_000_000);
@@ -215,6 +228,7 @@ export class Viewport {
       this.updateOrtho();
     }
     this.mode = mode;
+    this.contentDirty = true; // material 2D dan 3D berbeda
     this.grid.visible = true;
     this.requestRender();
   }
@@ -255,12 +269,75 @@ export class Viewport {
   // ---- Isi scene ----
 
   setContent(project: Project, opts: Omit<BuildOptions, 'flat'>): void {
-    this.content?.dispose();
-    if (this.content) this.scene.remove(this.content.group);
-    this.content = buildScene(project, { ...opts, flat: this.mode === '2d' });
-    this.scene.add(this.content.group);
+    this.source = { project, opts };
+    this.dragIds = null;
+    this.invalidateContent();
+  }
+
+  /**
+   * Menggeser objek sementara tanpa membangun ulang isinya: ribuan pallet cukup
+   * dikirim ke GPU sekali, setelah itu hanya posisi grupnya yang berubah.
+   */
+  setDrag(ids: readonly string[], delta: Vec2): void {
+    if (!this.dragIds) {
+      this.dragIds = [...ids];
+      this.contentDirty = true;
+    }
+    this.dragDelta = delta;
     this.requestRender();
   }
+
+  /** Selesai atau batal menyeret: isi digambar lagi dari proyek. */
+  endDrag(): void {
+    if (!this.dragIds) return;
+    this.dragIds = null;
+    this.invalidateContent();
+  }
+
+  private invalidateContent(): void {
+    this.contentDirty = true;
+    this.requestRender();
+  }
+
+  private rebuildContent(): void {
+    this.contentDirty = false;
+    for (const b of [this.content, this.dragBuild]) {
+      if (!b) continue;
+      this.scene.remove(b.group);
+      b.dispose();
+    }
+    this.content = null;
+    this.dragBuild = null;
+    if (!this.source) return;
+    const { project } = this.source;
+    const opts = { ...this.source.opts, flat: this.mode === '2d' };
+    if (this.dragIds) {
+      const moving = new Set(this.dragIds);
+      const part = (keep: boolean): Project => ({
+        ...project,
+        order: project.order.filter((id) => moving.has(id) === keep),
+      });
+      this.content = buildScene(part(false), opts);
+      this.dragBuild = buildScene(part(true), opts);
+      this.scene.add(this.content.group, this.dragBuild.group);
+    } else {
+      this.content = buildScene(project, opts);
+      this.scene.add(this.content.group);
+    }
+  }
+
+  // ---- Pemulihan GPU ----
+
+  private handleLost = (e: Event): void => {
+    // Tanpa preventDefault, browser tidak akan pernah memulihkan konteksnya.
+    e.preventDefault();
+    this.onContextChange?.(true);
+  };
+
+  private handleRestored = (): void => {
+    this.invalidateContent();
+    this.onContextChange?.(false);
+  };
 
   /** Objek sementara saat menggambar (belum masuk model). */
   setGhost(objects: readonly SceneObject[] | null, project: Project): void {
@@ -290,9 +367,15 @@ export class Viewport {
     const ndc = new THREE.Vector2((px / this.width) * 2 - 1, -(py / this.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
     const hit = new THREE.Vector3();
+    const { origin, direction } = this.raycaster.ray;
     const ok = this.raycaster.ray.intersectPlane(GROUND, hit);
-    if (!ok) return { x: this.center.x, y: this.center.y };
-    return { x: hit.x, y: hit.y };
+    if (this.mode === '2d') return ok ? { x: hit.x, y: hit.y } : { ...this.center };
+    // Di dekat cakrawala, geseran satu piksel bisa berarti ratusan meter, dan di langit
+    // tidak ada titik lantai sama sekali. Jaraknya dibatasi supaya objek tidak terlempar.
+    const reach = this.distance * MAX_REACH;
+    if (ok && Math.hypot(hit.x - origin.x, hit.y - origin.y) <= reach) return { x: hit.x, y: hit.y };
+    const len = Math.hypot(direction.x, direction.y) || 1;
+    return { x: origin.x + (direction.x / len) * reach, y: origin.y + (direction.y / len) * reach };
   }
 
   worldToScreen(v: Vec2, z = 0): { x: number; y: number } {
@@ -382,6 +465,8 @@ export class Viewport {
 
   /** Menyiapkan kamera dan memindahkan kubah langit mengikuti kamera. */
   private prepareFrame(): void {
+    if (this.contentDirty) this.rebuildContent();
+    this.dragBuild?.group.position.set(this.dragDelta.x, this.dragDelta.y, 0);
     if (this.mode === '2d') this.updateOrtho();
     else this.updatePersp();
     const cam = this.camera as THREE.Camera & { position: THREE.Vector3 };
@@ -410,7 +495,11 @@ export class Viewport {
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.frame);
+    const canvas = this.renderer.domElement;
+    canvas.removeEventListener('webglcontextlost', this.handleLost);
+    canvas.removeEventListener('webglcontextrestored', this.handleRestored);
     this.content?.dispose();
+    this.dragBuild?.dispose();
     this.ghost?.dispose();
     this.grid.traverse((o) => {
       if (o instanceof THREE.LineSegments) {

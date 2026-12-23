@@ -5,6 +5,7 @@ import { cloneWithNewIds, copyObjects, hasClipboard, pasteObjects } from '../cor
 import { addObjects } from '../core/commands';
 import { projectBounds } from '../core/model';
 import { ProjectStore } from '../core/store';
+import { ErrorBoundary } from './ErrorBoundary';
 import { FirstRun } from './FirstRun';
 import { HelpDialog } from './HelpDialog';
 import { RightPanel } from './RightPanel';
@@ -25,6 +26,9 @@ export function App() {
   const ui = useMemo(() => new UiStore(), []);
   const engineRef = useRef<Engine | null>(null);
   const [, setEngineReady] = useState(0);
+  /** Diganti untuk membuang kanvas lama dan membuat yang baru; proyek tetap di store. */
+  const [canvasKey, setCanvasKey] = useState(0);
+  const resetCanvas = useCallback(() => setCanvasKey((n) => n + 1), []);
   const fileOps = useMemo(
     () => new FileOps(store, ui, () => engineRef.current?.viewport ?? null),
     [store, ui],
@@ -263,7 +267,13 @@ export function App() {
     <div className="app">
       <TopBar store={store} ui={ui} run={run} />
       <Toolbar ui={ui} />
-      <ViewportCanvas store={store} ui={ui} onEngine={onEngine} />
+      <ErrorBoundary
+        key={canvasKey}
+        message="Pekerjaan Anda masih ada. Tekan Coba lagi untuk menampilkannya kembali."
+        onRetry={resetCanvas}
+      >
+        <ViewportCanvas store={store} ui={ui} onEngine={onEngine} onReset={resetCanvas} />
+      </ErrorBoundary>
       <RightPanel store={store} ui={ui} onDuplicate={duplicate} />
       <StatusBar ui={ui} />
 

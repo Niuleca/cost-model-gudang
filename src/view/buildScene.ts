@@ -46,11 +46,36 @@ interface BoxInstance {
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 
+/**
+ * Material dipakai ulang dan sengaja tidak pernah dibuang. Membuang material terakhir
+ * membuat Three.js membuang shader-nya juga, lalu mengompilasinya lagi di gambar
+ * berikutnya. Saat menggeser objek itu terjadi ratusan kali dan bisa menjatuhkan GPU ponsel.
+ */
+const MATERIALS = new Map<string, THREE.Material>();
+
+function shared<T extends THREE.Material>(key: string, make: () => T): T {
+  let m = MATERIALS.get(key);
+  if (!m) {
+    m = make();
+    MATERIALS.set(key, m);
+  }
+  return m as T;
+}
+
 function materialFor(color: string, flat: boolean, opacity = 1): THREE.Material {
-  const common = { color: hex(color), transparent: opacity < 1, opacity };
-  return flat
-    ? new THREE.MeshBasicMaterial(common)
-    : new THREE.MeshLambertMaterial({ ...common, emissive: hex(color), emissiveIntensity: 0.08 });
+  return shared(`box|${color}|${flat}|${opacity}`, () => {
+    const common = { color: hex(color), transparent: opacity < 1, opacity };
+    return flat
+      ? new THREE.MeshBasicMaterial(common)
+      : new THREE.MeshLambertMaterial({ ...common, emissive: hex(color), emissiveIntensity: 0.08 });
+  });
+}
+
+function lineMaterial(color: string, onTop = false): THREE.LineBasicMaterial {
+  return shared(
+    `line|${color}|${onTop}`,
+    () => new THREE.LineBasicMaterial({ color: hex(color), depthTest: !onTop }),
+  );
 }
 
 /** Satu InstancedMesh untuk banyak balok sejenis: ribuan pallet tetap ringan. */
@@ -220,9 +245,11 @@ function shapeMesh(s: ShapeObject, flat: boolean): THREE.Mesh | null {
     s.height > 0
       ? new THREE.ExtrudeGeometry(path, { depth: s.height, bevelEnabled: false, curveSegments: 1 })
       : new THREE.ShapeGeometry(path);
-  const material = flat
-    ? new THREE.MeshBasicMaterial({ color: hex(s.color), transparent: true, opacity: 0.55, side: THREE.DoubleSide })
-    : new THREE.MeshLambertMaterial({ color: hex(s.color), side: THREE.DoubleSide });
+  const material = shared<THREE.Material>(`shape|${s.color}|${flat}`, () =>
+    flat
+      ? new THREE.MeshBasicMaterial({ color: hex(s.color), transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+      : new THREE.MeshLambertMaterial({ color: hex(s.color), side: THREE.DoubleSide }),
+  );
   const mesh = new THREE.Mesh(geometry, material);
   mesh.position.z = s.baseZ + (s.height > 0 ? 0 : 3);
   return mesh;
@@ -256,38 +283,38 @@ export function buildScene(project: Project, opts: BuildOptions): SceneBuild {
     const path = new THREE.Shape(w.points.map((p) => new THREE.Vector2(p.x, p.y)));
     const mesh = new THREE.Mesh(
       new THREE.ShapeGeometry(path),
-      new THREE.MeshBasicMaterial({ color: hex(COLOR.floor), side: THREE.DoubleSide }),
+      shared('floor', () => new THREE.MeshBasicMaterial({ color: hex(COLOR.floor), side: THREE.DoubleSide })),
     );
     mesh.position.z = -10; // sedikit di bawah lantai supaya tidak beradu dengan objek
-    disposables.push(mesh.geometry, mesh.material as THREE.Material);
+    disposables.push(mesh.geometry);
     group.add(mesh);
   }
 
   // Dinding. Di tampak atas digambar gelap supaya terbaca di atas tanah terang;
   // di tampak 3D dibuat tembus pandang supaya isi gudang tetap terlihat.
   const wallInstances = walls.flatMap(wallBoxes);
-  const wallMat = track(
-    opts.flat ? materialFor(COLOR.wall2d, true, 0.95) : materialFor(COLOR.wall, false, 0.2),
-  );
+  const wallMat = opts.flat ? materialFor(COLOR.wall2d, true, 0.95) : materialFor(COLOR.wall, false, 0.2);
   const wallMesh = instancedBoxes(wallInstances, wallMat);
   if (wallMesh) group.add(track(wallMesh));
 
   // Kolom
   const columns = objects.filter((o): o is ColumnObject => o.type === 'column');
-  const colMat = track(materialFor(COLOR.column, opts.flat));
+  const colMat = materialFor(COLOR.column, opts.flat);
   const colMesh = instancedBoxes(columns.map(columnBox), colMat);
   if (colMesh) group.add(track(colMesh));
 
   // Area (bidang tipis di lantai)
   for (const a of objects.filter((o): o is AreaObject => o.type === 'area')) {
-    const mat = track(
-      new THREE.MeshBasicMaterial({
-        color: hex(AREA_COLOR[a.kind]),
-        transparent: true,
-        opacity: 0.3,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      }),
+    const mat = shared(
+      `area|${a.kind}`,
+      () =>
+        new THREE.MeshBasicMaterial({
+          color: hex(AREA_COLOR[a.kind]),
+          transparent: true,
+          opacity: 0.3,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
     );
     const plane = areaPlane(a, mat);
     disposables.push(plane.geometry);
@@ -305,21 +332,21 @@ export function buildScene(project: Project, opts: BuildOptions): SceneBuild {
     allBeams.push(...parts.beams);
     allPallets.push(...parts.pallets);
   }
-  const frameMesh = instancedBoxes(allUprights, track(materialFor(COLOR.rackFrame, opts.flat)));
+  const frameMesh = instancedBoxes(allUprights, materialFor(COLOR.rackFrame, opts.flat));
   if (frameMesh) group.add(track(frameMesh));
-  const beamMesh = instancedBoxes(allBeams, track(materialFor(COLOR.rackBeam, opts.flat)));
+  const beamMesh = instancedBoxes(allBeams, materialFor(COLOR.rackBeam, opts.flat));
   if (beamMesh) group.add(track(beamMesh));
-  const palletMesh = instancedBoxes(allPallets, track(materialFor(COLOR.pallet, opts.flat)));
+  const palletMesh = instancedBoxes(allPallets, materialFor(COLOR.pallet, opts.flat));
   if (palletMesh) group.add(track(palletMesh));
 
   // Bentuk Mode Modeling (masing-masing punya warna sendiri, jadi tidak bisa di-instance).
   for (const s of objects.filter((o): o is ShapeObject => o.type === 'shape')) {
     const mesh = shapeMesh(s, opts.flat);
     if (!mesh) continue;
-    disposables.push(mesh.geometry, mesh.material as THREE.Material);
+    disposables.push(mesh.geometry);
     group.add(mesh);
     // Garis tepi supaya bidang datar tetap terbaca di tampak atas.
-    const edgeMat = track(new THREE.LineBasicMaterial({ color: hex(s.color) }));
+    const edgeMat = lineMaterial(s.color);
     const loop = outlineLoop(s.points, s.baseZ + s.height + 2, edgeMat);
     disposables.push(loop.geometry);
     group.add(loop);
@@ -327,7 +354,7 @@ export function buildScene(project: Project, opts: BuildOptions): SceneBuild {
 
   // Garis sorot objek terpilih, digambar di atas yang lain.
   if (opts.selection.size > 0) {
-    const selMat = track(new THREE.LineBasicMaterial({ color: hex(COLOR.selection), depthTest: false }));
+    const selMat = lineMaterial(COLOR.selection, true);
     for (const o of objects) {
       if (!opts.selection.has(o.id)) continue;
       const pts = objectOutline(o);
