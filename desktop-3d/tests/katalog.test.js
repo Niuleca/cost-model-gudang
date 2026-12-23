@@ -73,3 +73,10 @@ test('bentuk muatan tidak mengubah hitungan palet; polos paling ringan; muatan t
     assert.ok(Math.abs(b.min.z) < 1e-6, id);
   }
 });
+
+test('pilar H-beam & kotak mengikuti ukuran yang diatur', () => {
+  for (const id of ['pilar-hbeam', 'pilar-kotak']) {
+    const b = buildBarang(id, { ukuran: [0.5, 0.25, 9] }).model.bounds();
+    assert.ok(Math.abs(b.max.x - b.min.x - 0.5) < 1e-6 && Math.abs(b.max.y - b.min.y - 0.25) < 1e-6 && Math.abs(b.max.z - b.min.z - 9) < 1e-6, id);
+  }
+});

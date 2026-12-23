@@ -6,6 +6,12 @@ Aplikasi pemodelan 3D untuk Windows yang berjalan **offline**. Cara kerjanya men
 pemodelan "tarik-dorong" (push/pull) yang umum, dengan tampilan, ikon, dan nama sendiri.
 Dibuat khusus untuk merancang layout gudang dan nantinya dihubungkan ke perhitungan biaya.
 
+## 0.13.0
+
+- **Layar hitam saat menggeser banyak benda diperbaiki**: memori kartu grafis tidak lagi menumpuk setiap gerakan mouse, dan benda tidak terlempar jauh bila kursor mendekati cakrawala.
+- **Kursor mengikuti alat**: ikon Geser, Putar, Hapus, Cat, dan lainnya tampil di samping tanda bidik.
+- **Pilar H-beam** dan **pilar kotak** di Pustaka › Bangunan & Pintu; panjang, lebar, dan tinggi diatur dari Pengaturan komponen.
+
 ## 0.12.0
 
 - **Layar awal**: pilih templat Meter, Sentimeter, atau Milimeter (satuan, jarak kamera, dan grid menyesuaikan), buka berkas terakhir, atau buka berkas lain. Muncul saat aplikasi dibuka dan setiap **Baru** (Ctrl+N). Esc untuk menutup.

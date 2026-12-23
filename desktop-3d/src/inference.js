@@ -26,6 +26,11 @@ const LABELS = {
  *   plane      : THREE.Plane bidang gambar cadangan
  *   exclude    : Set id titik yang diabaikan (mis. sedang dipindah)
  */
+// Kursor dekat cakrawala memberi titik ratusan meter jauhnya; benda yang digeser ke sana seolah hilang.
+export function jangkauan(viewer) {
+  return Math.min(3000, Math.max(150, viewer.persp.position.distanceTo(viewer.target) * 5));
+}
+
 export function infer(viewer, model, sx, sy, opts = {}) {
   const ray = viewer.ray(sx, sy);
   let vtx = viewer.pickVertex(model, sx, sy, 12, opts.exclude);
@@ -126,7 +131,7 @@ export function infer(viewer, model, sx, sy, opts = {}) {
 
   const plane = opts.plane || new THREE.Plane(new THREE.Vector3(0, 0, 1), opts.start ? -opts.start.z : 0);
   const p = ray.intersectPlane(plane, new THREE.Vector3());
-  if (p && p.distanceTo(viewer.persp.position) < 3000) {
+  if (p && p.distanceTo(viewer.persp.position) < jangkauan(viewer)) {
     return { point: p, type: 'ground', label: opts.plane ? '' : LABELS.ground, face: null };
   }
   return null;

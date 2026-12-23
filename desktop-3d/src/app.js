@@ -4,6 +4,7 @@ import { Viewer } from './viewer.js';
 import { drawMarker } from './inference.js';
 import { ICONS } from './icons.js';
 import { AWAL } from './awal.js';
+import { kursorAlat } from './kursor.js';
 import { formatLength, formatArea, setUnit, getUnit, UNITS } from './units.js';
 import { LIBRARY, materialInfo, materialName, swatchStyle } from './materials.js';
 import { buildMenuBar } from './menu.js';
@@ -326,7 +327,7 @@ class App {
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.12.0\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
+        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.13.0\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
       ] },
     ];
   }
@@ -853,7 +854,7 @@ class App {
 
   toggleSoft() {
     this.viewer.showSoft = !this.viewer.showSoft;
-    this.viewer.defCache = new WeakMap();
+    this.viewer.lupakanSemuaDef();
     this.refresh();
   }
 
@@ -1356,6 +1357,7 @@ class App {
   setTool(name) {
     if (this.tool) this.tool.deactivate();
     this.tool = this.tools[name];
+    document.getElementById('viewport').style.setProperty('--kursor', kursorAlat(name));
     this.clearVCB();
     this.tool.activate();
     document.querySelectorAll('#toolbar button').forEach((b) => b.classList.toggle('active', b.dataset.tool === name));

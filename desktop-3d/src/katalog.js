@@ -326,6 +326,19 @@ export const KATALOG = [
     }
   }),
 
+  item('pilar-hbeam', 'Pilar H-beam baja', 'Bangunan & Pintu', [0.3, 0.3, 6], (B, p, l, t) => {
+    const { box } = alat(B);
+    // dua sayap (sejajar X) dan satu badan di tengah
+    const sayap = Math.min(Math.max(l * 0.05, 0.008), l / 4);
+    const badan = Math.min(Math.max(p * 0.035, 0.006), p / 3);
+    box(-p / 2, -l / 2, 0, p / 2, -l / 2 + sayap, t, ABU);
+    box(-p / 2, l / 2 - sayap, 0, p / 2, l / 2, t, ABU);
+    box(-badan / 2, -l / 2 + sayap, 0, badan / 2, l / 2 - sayap, t, ABU);
+  }, { keras: true }),
+  item('pilar-kotak', 'Pilar kotak / beton', 'Bangunan & Pintu', [0.4, 0.4, 6], (B, p, l, t) => {
+    const { box } = alat(B);
+    box(-p / 2, -l / 2, 0, p / 2, l / 2, t, '#b9bcb8');
+  }, { keras: true }),
   item('gate-gudang', 'Gate gudang (rolling door)', 'Bangunan & Pintu', [4, 0.3, 4.5], (B, p, l, t) => {
     const { box } = alat(B);
     for (const s of [-1, 1]) box(s * (p / 2), -l / 4, 0, s * (p / 2 - 0.12), l / 4, t - 0.4, TUA);

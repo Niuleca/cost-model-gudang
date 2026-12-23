@@ -125,6 +125,7 @@ export class Viewer {
     this.instMeshes = [];
     this.faceMeGroups = [];
     this.defCache = new WeakMap();
+    this.defById = new Map(); // id definisi -> geometri di kartu grafis (harus dibuang sendiri)
     this.showSoft = false; // tampilkan garis halus (putus-putus)
 
     this.buildGrid();
@@ -406,13 +407,17 @@ export class Viewer {
 
   // geometri definisi (disimpan sementara per objek model)
   defGeometry(def, force = false) {
-    const cached = this.defCache.get(def.model);
+    let cached = this.defCache.get(def.model);
     const key = force || !cached ? JSON.stringify(def.model.toJSON()) : null;
     if (cached && (!key || cached.key === key)) return cached;
-    if (cached) {
-      cached.geo.dispose();
-      cached.edgeGeo.dispose();
+    // model dimuat ulang (mis. saat menggeser) tetapi isinya sama: pakai geometri yang sudah ada
+    const lama = this.defById.get(def.id);
+    if (lama && lama.key === key) {
+      this.defCache.set(def.model, lama);
+      return lama;
     }
+    this.buangGeometri(lama);
+    this.buangGeometri(cached);
     const m = def.model;
     const groups = new Map(); // mat -> {pos, uv}
     for (const f of m.faces.values()) {
@@ -491,11 +496,26 @@ export class Viewer {
     const mArr = flat(mids);
     const out = { key: key || JSON.stringify(m.toJSON()), geo, edgeGeo, keys, verts, mids, vArr, mArr, vBlok: blok(vArr), mBlok: blok(mArr), bounds: bb };
     this.defCache.set(def.model, out);
+    this.defById.set(def.id, out);
     return out;
   }
 
+  buangGeometri(g) {
+    g?.geo.dispose();
+    g?.edgeGeo.dispose();
+  }
+
   forgetDef(model) {
+    const g = this.defCache.get(model);
     this.defCache.delete(model);
+    for (const [id, x] of this.defById) if (x === g) this.defById.delete(id);
+    this.buangGeometri(g);
+  }
+
+  lupakanSemuaDef() {
+    for (const g of this.defById.values()) this.buangGeometri(g);
+    this.defById.clear();
+    this.defCache = new WeakMap();
   }
 
   boxLines(b, mat) {
@@ -509,6 +529,7 @@ export class Viewer {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(c, 3));
     const l = new THREE.LineSegments(geo, mat);
+    l.userData.own = true;
     if (mat.isLineDashedMaterial) l.computeLineDistances();
     l.renderOrder = 4;
     return l;
@@ -635,6 +656,12 @@ export class Viewer {
       lines.frustumCulled = false;
       lines.userData.own = true;
       this.instGroup.add(lines);
+    }
+    // definisi yang sudah tidak ada: bebaskan memorinya
+    for (const [id, g] of this.defById) {
+      if (root.defs.has(id)) continue;
+      this.buangGeometri(g);
+      this.defById.delete(id);
     }
     this.scene.updateMatrixWorld(true);
     this.render();

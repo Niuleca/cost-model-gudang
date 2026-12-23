@@ -1,6 +1,6 @@
 // Alat-alat pemodelan.
 import * as THREE from 'three';
-import { infer, AXES } from './inference.js';
+import { infer, AXES, jangkauan } from './inference.js';
 import { closestOnLineToRay, THEME } from './viewer.js';
 import { parseLength, formatLength, formatArea } from './units.js';
 
@@ -685,6 +685,7 @@ export class MoveTool extends Tool {
     this.lastInf = inf;
     this.app.showInference(inf);
     if (!this.active || !inf) return;
+    if (inf.point.distanceTo(this.base) > jangkauan(this.viewer)) return;
     this.delta = inf.point.clone().sub(this.base);
     this.apply(this.delta);
     this.viewer.clearOverlay();
