@@ -83,6 +83,7 @@ class App {
     setUnit((localStorage.getItem('esa.satuan') || localStorage.getItem('rancang.satuan')) || 'm');
     this.viewer.balikOrbit = localStorage.getItem('esa.balikOrbit') === '1';
     this.viewer.setBackdrop(localStorage.getItem('esa.latar') || 'langit-putih');
+    this.tampilGrid(localStorage.getItem('esa.grid') === '1'); // lantai polos kecuali pengguna menyalakan grid
     this.buildUI();
     this.bindEvents();
     this.setTool('select');
@@ -217,7 +218,7 @@ class App {
         { label: 'Tegaskan Garis', action: () => this.softenSelected(false), enabled: () => this.sel.edges.size > 0 },
       ] },
       { label: 'Tampilan', items: [
-        { label: 'Grid lantai', action: () => this.toggleGrid('grid'), checked: () => this.viewer.grid.children[0].visible },
+        { label: 'Grid lantai (kotak-kotak)', action: () => this.toggleGrid('grid'), checked: () => this.viewer.grid.children[0].visible },
         { label: 'Sumbu', action: () => this.toggleGrid('axes'), checked: () => this.viewer.grid.children[2].visible },
         { label: 'Garis bantu', action: () => this.toggleGuides(), checked: () => this.viewer.guidesVisible },
         { label: 'Garis halus (tersembunyi)', action: () => this.toggleSoft(), checked: () => this.viewer.showSoft },
@@ -330,7 +331,7 @@ class App {
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.14.0\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
+        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.14.1\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
       ] },
     ];
   }
@@ -1028,11 +1029,18 @@ class App {
     this.flash('Denah: pandangan atas, proyeksi paralel');
   }
 
+  // grid kotak-kotak di lantai; awalnya mati, pilihan pengguna diingat
+  tampilGrid(on) {
+    this.viewer.grid.children.slice(0, 2).forEach((c) => (c.visible = on));
+    this.viewer.render();
+  }
+
   toggleGrid(which) {
     const kids = this.viewer.grid.children;
     const list = which === 'grid' ? kids.slice(0, 2) : kids.slice(2);
     const vis = !list[0].visible;
     list.forEach((c) => (c.visible = vis));
+    if (which === 'grid') { try { localStorage.setItem('esa.grid', vis ? '1' : '0'); } catch {} }
     this.viewer.render();
   }
 

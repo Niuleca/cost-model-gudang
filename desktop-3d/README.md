@@ -6,6 +6,10 @@ Aplikasi pemodelan 3D untuk Windows yang berjalan **offline**. Cara kerjanya men
 pemodelan "tarik-dorong" (push/pull) yang umum, dengan tampilan, ikon, dan nama sendiri.
 Dibuat khusus untuk merancang layout gudang dan nantinya dihubungkan ke perhitungan biaya.
 
+## 0.14.1
+
+- Lantai polos: grid kotak-kotak tidak lagi tampil saat Esa dibuka. Bila perlu, nyalakan lewat Tampilan › Grid lantai (kotak-kotak); pilihan ini diingat.
+
 ## 0.14.0
 
 - **Sembunyikan & Tampilkan di klik kanan** untuk satu benda, satu grup, maupun hasil blok (Ctrl+H). **Tampilkan ▸** berisi daftar benda tersembunyi menurut nama, jadi bisa dimunculkan satu per satu, yang terakhir saja, atau semuanya (Ctrl+Shift+H). Kunci/Buka kunci juga berlaku untuk grup.
