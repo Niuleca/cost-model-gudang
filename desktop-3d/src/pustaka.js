@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { KATALOG, KATEGORI, BARANG, buildBarang } from './katalog.js';
 import { JENIS_MUATAN, JENIS_PALET } from './muatan.js';
 import { teksIsiPalet } from './gudang.js';
-import { BENTUK, RACK_DEFAULTS, buildRack, hitungLevel, angka, daftarBulat } from './rack.js';
+import { BENTUK, RACK_DEFAULTS, buildRack, hitungLevel, angka, daftarBulat, butuhLevel, sesuaikanLevel, ruangBebas } from './rack.js';
 import { daftarBarang, totalRab, kebutuhan } from './rab.js';
 import { floorArea } from './excel.js';
 import { materialInfo } from './materials.js';
@@ -271,13 +271,38 @@ export const PUSTAKA = {
     this.flash('Pengaturan disimpan');
   },
 
+  // clearance, beam, palet & barang dari satu rak dipakai semua rak lain; jumlah bay, level, dan lebar bay masing-masing tetap
+  samakanRak(p, kecuali) {
+    let n = 0;
+    for (const [id, d] of [...this.root.defs]) {
+      if (id === kecuali || d.meta?.jenis !== 'rak') continue;
+      const ids = [...this.root.instances.values()].filter((i) => i.defId === id).map((i) => i.id);
+      if (!ids.length) continue;
+      const m = { ...RACK_DEFAULTS, ...d.meta };
+      const lv = m.elevasi?.length ? m.elevasi : hitungLevel(m).elevasi;
+      const baru = { ...m };
+      for (const k of ['tebalPalet', 'tinggiBarang', 'clearance', 'tinggiBalok', 'paletP', 'paletL', 'barangP', 'barangL', 'jenisPalet', 'jenisMuatan', 'tampilkanPalet']) if (p[k] !== undefined) baru[k] = p[k];
+      const h = sesuaikanLevel(lv.map((z, i) => +(i ? z - lv[i - 1] : z).toFixed(4)), m.lantaiDasar, butuhLevel(m), butuhLevel(baru));
+      const atas = h.reduce((s, x) => s + x, 0);
+      if (baru.tinggiTiang > 0 && baru.tinggiTiang < atas) baru.tinggiTiang = Math.ceil((atas + 0.2) * 10 - 1e-6) / 10;
+      const r = buildRack({ ...baru, level: h.length, level1: h[0], beamToBeam: h.slice(1).join(';'), tinggiMaks: 0, tinggi: 0 });
+      r.meta.asli = false;
+      this.gantiDef(id, r.model, r.meta, r.nama, ids);
+      n += ids.length;
+    }
+    return n;
+  },
+
   // dialog rak: tinggi tiap level diisi sendiri-sendiri
   pengaturanRak(iid) {
     const inst = this.root.instances.get(iid);
     const d = this.root.defs.get(inst.defId);
     const m = { ...RACK_DEFAULTS, ...d.meta };
     const lv = m.elevasi?.length ? m.elevasi : hitungLevel(m).elevasi;
-    const tinggi = lv.map((z, i) => +(i ? z - lv[i - 1] : z).toFixed(3));
+    const dasar = lv.map((z, i) => +(i ? z - lv[i - 1] : z).toFixed(3)); // tinggi level sebelum disesuaikan
+    const perluAwal = butuhLevel(m);
+    let tinggi = [...dasar];
+    const rakLain = [...this.root.instances.values()].filter((i) => i.defId !== d.id && this.root.defs.get(i.defId)?.meta?.jenis === 'rak').length;
     const jumlah = this.root.instanceCount(d.id);
     const back = document.createElement('div');
     back.className = 'modal-backdrop';
@@ -310,6 +335,7 @@ export const PUSTAKA = {
       ${isian('harga', 'Harga per rak (Rp)', m.harga ? nf(m.harga) : '', '')}${isian('link', 'Link pembelian', m.link || '', '')}
       ${cek('label', 'Tampilkan label harga rak ini', m.label !== false)}
       ${jumlah > 1 ? cek('semua', `Terapkan ukuran ke semua ${jumlah} rak sejenis`, false) : ''}
+      ${rakLain ? cek('semuaRak', `Samakan clearance, beam, pallet & barang di semua ${rakLain + jumlah} rak (jumlah bay dan level tetap)`, false) : ''}
       </div><div class="modal-live"></div><div class="modal-error"></div>
       <div class="modal-actions"><button type="button" class="modal-cancel">Batal</button><button type="submit" class="modal-ok">Terapkan</button></div></form>`;
     document.body.appendChild(back);
@@ -338,6 +364,7 @@ export const PUSTAKA = {
       v.harga = angkaHarga(el('harga').value);
       v.link = linkSah(el('link').value);
       v.semua = !!el('semua')?.checked;
+      v.semuaRak = !!el('semuaRak')?.checked;
       v.h = tinggi.map((h) => (typeof h === 'number' ? h : bersih(h)));
       return v;
     };
@@ -359,37 +386,67 @@ export const PUSTAKA = {
       const v = baca();
       const box = back.querySelector('.modal-live');
       const err = salah(v);
-      if (err) return (box.textContent = err);
+      if (err) return (box.textContent = box.dataset.isi = err);
       const p = params(v);
       const lvl = hitungLevel(p).elevasi;
       const tingkat = lvl.length + (v.lantaiDasar ? 1 : 0);
-      const perlu = v.tebalPalet + v.tinggiBarang + v.clearance + v.tinggiBalok;
-      const sempit = [];
-      v.h.forEach((h, i) => {
-        // ruang di bawah beam ke-(i+1) harus muat palet + barang di lantai / level sebelumnya
-        if (v.tampilkanPalet && (i > 0 || v.lantaiDasar) && h + 1e-6 < perlu) sempit.push(`level ${i + 1} butuh minimal ${nf(perlu, 2)} m`);
-      });
+      // ruang di bawah beam ke-(i+1) harus muat palet + barang di lantai / level sebelumnya
+      const bebas = ruangBebas(v.h, v);
+      const nomor = (f) => bebas.map((x, i) => (x !== null && f(x) ? i + 1 : 0)).filter(Boolean).join(', ');
+      const tabrak = nomor((x) => x < -1e-6);
+      const kurang = nomor((x) => x >= -1e-6 && x < v.clearance - 1e-6);
+      const ada = bebas.filter((x) => x !== null);
+      const [bMin, bMaks] = [Math.min(...ada), Math.max(...ada)];
+      const pendek = v.tinggiTiang > 0 && v.tinggiTiang < lvl[lvl.length - 1] - 1e-6;
+      const masalah = [
+        tabrak && `Barang menabrak beam di level ${tabrak}`,
+        kurang && `Jarak di atas barang kurang dari ${nf(v.clearance, 2)} m di level ${kurang}`,
+        pendek && `Tiang ${nf(v.tinggiTiang, 2)} m lebih rendah dari beam teratas ${nf(lvl[lvl.length - 1], 2)} m`,
+      ].filter(Boolean);
       const muatLebar = v.paletPerBay * v.paletL <= v.panjangBay + 1e-6;
       const up = new Set(daftarBulat(v.underpass).filter((x) => x >= 1 && x <= v.bay)).size;
       const atas = lvl.filter((z) => z - v.tinggiBalok >= v.tinggiUnderpass - 1e-6).length;
       const pp = v.bay * v.paletPerBay * tingkat - up * v.paletPerBay * (tingkat - atas);
-      box.innerHTML = `Atas beam: <b>${lvl.map((z) => nf(z, 2)).join(' · ')}</b> m · tinggi tiang ${nf(v.tinggiTiang > 0 ? v.tinggiTiang : lvl[lvl.length - 1] + 0.5, 2)} m<br>Panjang rak ${nf(v.bay * (v.panjangBay + 0.09) + 0.09, 2)} m · <b>${nf(pp)} posisi palet</b>${v.harga ? ` · ${rp(v.harga)} per rak` : ''}
+      const html = `Atas beam: <b>${lvl.map((z) => nf(z, 2)).join(' · ')}</b> m · tinggi tiang ${nf(v.tinggiTiang > 0 ? v.tinggiTiang : lvl[lvl.length - 1] + 0.5, 2)} m<br>Panjang rak ${nf(v.bay * (v.panjangBay + 0.09) + 0.09, 2)} m · <b>${nf(pp)} posisi palet</b>${v.harga ? ` · ${rp(v.harga)} per rak` : ''}
         <br>${teksIsiPalet(p)}
-        ${sempit.length ? `<br><span class="warn">Barang menabrak beam: ${sempit.join('; ')}.</span>` : ''}${muatLebar ? '' : `<br><span class="warn">${v.paletPerBay} pallet selebar ${nf(v.paletL, 2)} m tidak muat di beam ${nf(v.panjangBay, 2)} m.</span>`}`;
+        ${ada.length ? `<br>Jarak barang ke beam di atasnya: <b>${bMaks - bMin < 5e-4 ? nf(bMin, 3) : `${nf(bMin, 3)}–${nf(bMaks, 3)}`} m</b> · puncak barang teratas ${nf(lvl[lvl.length - 1] + v.tebalPalet + v.tinggiBarang, 2)} m` : ''}
+        ${masalah.length ? `<br><span class="warn">${masalah.join('. ')}.</span> <button type="button" class="level-pas">Sesuaikan otomatis</button>` : ''}${muatLebar ? '' : `<br><span class="warn">${v.paletPerBay} pallet selebar ${nf(v.paletL, 2)} m tidak muat di beam ${nf(v.panjangBay, 2)} m.</span>`}`;
+      // hanya digambar ulang bila isinya berubah, supaya tombol di dalamnya tidak hilang saat sedang diklik
+      if (box.dataset.isi !== html) box.innerHTML = box.dataset.isi = html;
     };
     const tutup = () => back.remove();
+    // tinggi level mengikuti isian pallet, barang, clearance, dan beam
+    const ikutkan = () => {
+      const v = baca();
+      const perlu = butuhLevel(v);
+      if (![v.tebalPalet, v.tinggiBarang, v.clearance, v.tinggiBalok].every((x) => x >= 0) || !(perlu > 0.2 && perlu < 15)) return;
+      tinggi = sesuaikanLevel(dasar.map((h) => (typeof h === 'number' ? h : bersih(h))), v.lantaiDasar, perluAwal, perlu);
+      gambarLevel();
+    };
+    for (const k of ['tebalPalet', 'tinggiBarang', 'clearance', 'tinggiBalok']) el(k).addEventListener('input', ikutkan);
+    el('lantaiDasar').addEventListener('change', ikutkan);
+    back.querySelector('.modal-live').addEventListener('click', (e) => {
+      if (!e.target.classList.contains('level-pas')) return;
+      ikutkan();
+      const v = baca();
+      const atas = v.h.reduce((s, h) => s + h, 0);
+      if (v.tinggiTiang > 0 && v.tinggiTiang < atas) el('tinggiTiang').value = t(Math.ceil((atas + 0.2) * 10 - 1e-6) / 10);
+      info();
+    });
     list.addEventListener('input', (e) => {
-      if (e.target.dataset.level !== undefined) tinggi[+e.target.dataset.level] = e.target.value;
+      if (e.target.dataset.level !== undefined) tinggi[+e.target.dataset.level] = dasar[+e.target.dataset.level] = e.target.value;
     });
     list.addEventListener('click', (e) => {
       const i = e.target.dataset.hapus;
       if (i === undefined) return;
       tinggi.splice(+i, 1);
+      dasar.splice(+i, 1);
       gambarLevel();
       info();
     });
     back.querySelector('.level-tambah').addEventListener('click', () => {
       tinggi.push(tinggi[tinggi.length - 1] ?? 1.6);
+      dasar.push(dasar[dasar.length - 1] ?? 1.6);
       gambarLevel(tinggi.length - 1); // langsung minta tinggi level baru
       info();
     });
@@ -410,19 +467,21 @@ export const PUSTAKA = {
       if (err) return (back.querySelector('.modal-error').textContent = err);
       tutup();
       if (!this.root.instances.has(iid)) return;
-      const { h, semua, ...rest } = v;
+      const { h, semua, semuaRak, ...rest } = v;
       const p = params(v);
       delete p.h;
       delete p.semua;
+      delete p.semuaRak;
       const before = this.root.snapshot();
       const hasil = buildRack(p);
       hasil.meta.asli = false;
       const ids = this.sasaran(iid, semua);
       this.gantiDef(d.id, hasil.model, hasil.meta, hasil.nama, ids);
+      const lain = semuaRak ? this.samakanRak(p, this.root.instances.get(iid).defId) : 0;
       this.lastRack = { ...p, harga: undefined, link: undefined };
       ingat('rak-selective', { harga: rest.harga, link: rest.link });
       this.commit(before);
-      this.flash(`Rak diperbarui: ${nf(hasil.meta.posisiPalet)} posisi palet`);
+      this.flash(lain ? `${nf(lain + ids.length)} rak diperbarui` : `Rak diperbarui: ${nf(hasil.meta.posisiPalet)} posisi palet`);
     });
     gambarLevel();
     info();

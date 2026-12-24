@@ -6,6 +6,14 @@ Aplikasi pemodelan 3D untuk Windows yang berjalan **offline**. Cara kerjanya men
 pemodelan "tarik-dorong" (push/pull) yang umum, dengan tampilan, ikon, dan nama sendiri.
 Dibuat khusus untuk merancang layout gudang dan nantinya dihubungkan ke perhitungan biaya.
 
+## 0.17.0
+
+- **Jarak Otomatis (J):** tunjuk satu permukaan (atas barang, sisi rak, bawah beam, lantai) dan jarak tegak lurus ke benda terdekat di depannya langsung tampil. Klik untuk menyimpan ukurannya. Beam di tepi barang tetap terbaca walau kursor di tengah barang.
+- **Pengaturan Racking:** mengubah clearance, tinggi pallet, tinggi barang, atau profil beam langsung mengubah tinggi tiap level. Level yang sengaja dibuat lebih longgar tidak diubah. Kotak info menampilkan jarak barang ke beam yang sebenarnya, dan tombol "Sesuaikan otomatis" muncul bila ada yang kurang.
+- **Samakan di semua rak:** satu centang untuk memakai clearance, beam, pallet, dan barang yang sama di semua rak; jumlah bay dan level masing-masing tetap.
+- Clearance bawaan rak baru menjadi 0,15 m, dan jarak di gambar persis sama dengan isiannya (dulu selisih 1 mm).
+- Tulisan ukuran pada garis yang pendek tampil mendatar di sampingnya supaya terbaca, dan bisa diklik di tulisannya.
+
 ## 0.16.1
 
 - **Excel mapping dengan lebar bay campuran:** bila ada bay yang lebih lebar (mis. bay underpass 3,5 m untuk 3 palet di antara bay 2,3 m), nomor bay di peta tetap urut, tidak ada garis kosong palsu, dan letaknya sama dengan gambar denah.
@@ -118,6 +126,7 @@ npm run dist:win   # membuat release/Esa-win32-x64 (Esa.exe, dengan ikon Esa)
 | S | Skala | Klik jangkar, titik acuan, tarik. Ketik faktor (`0,5`), ukuran (`150cm`), `-1` = cermin, `2;1;1` per sumbu. Ketik faktor tanpa klik = skala dari dasar tengah pilihan |
 | F | Offset | Klik bidang lalu geser ke dalam/luar, atau ketik jarak (negatif = ke luar) |
 | T | Meteran & garis bantu | Ukur dua titik (ΔX, ΔY, ΔZ) dan beri titik bantu. Klik garis lalu geser = garis bantu sejajar; ketik jarak. Ctrl = hanya mengukur |
+| J | Jarak otomatis | Tunjuk satu permukaan: jarak ke benda di depannya langsung tampil. Klik = simpan ukurannya |
 | — | Teks | Klik titik acuan lalu letak tulisan; isi otomatis koordinat/panjang/luas/nama komponen. Klik 2x untuk mengubah |
 | — | Zoom jendela | Seret kotak area yang ingin diperbesar |
 | — | Tulisan 3D | Isi tulisan, tinggi huruf (m), posisi, dan warna, lalu klik letaknya. Tab = putar. Klik 2x untuk mengubah |

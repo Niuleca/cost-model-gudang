@@ -34,6 +34,7 @@ export const ICONS = {
   iso: svg('<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12L4 7.5M12 12v9"/>'),
   top: svg('<rect x="5" y="5" width="14" height="14"/><path d="M12 9v6M9 12h6"/>'),
   front: svg('<rect x="5" y="7" width="14" height="12"/><path d="M5 7l3-3h14l-3 3"/>'),
+  celah: svg('<path d="M4 4h16M4 20h16"/><path d="M12 6.5v11M9.5 9L12 6.5 14.5 9M9.5 15l2.5 2.5 2.5-2.5"/>'),
   dim: svg('<path d="M4 8v10M20 8v10"/><path d="M4 13h16"/><path d="M2.5 14.5l3-3M18.5 14.5l3-3"/><path d="M9 8.5h6" stroke-width="1.4"/>'),
   parallel: svg('<path d="M4 8l6-4h10l-6 4z"/><path d="M4 8v12h10V8M14 20l6-4V4"/>'),
   side: svg('<path d="M5 7h10v12H5z"/><path d="M15 7l4-3v12l-4 3"/>'),

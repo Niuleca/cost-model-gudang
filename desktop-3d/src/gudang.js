@@ -2,7 +2,7 @@
 // Dipasang sebagai metode App (lihat akhir app.js).
 import * as THREE from 'three';
 import { JENIS_MUATAN, JENIS_PALET } from './muatan.js';
-import { buildRack, buildBlockLane, buildColumn, hitungLevel, tingkatBlok, isiPalet, daftarAngka, daftarBulat, RACK_DEFAULTS, BLOK_DEFAULTS } from './rack.js';
+import { buildRack, buildBlockLane, buildColumn, hitungLevel, tingkatBlok, isiPalet, daftarAngka, daftarBulat, ruangBebas, RACK_DEFAULTS, BLOK_DEFAULTS } from './rack.js';
 import { tataRak, tataBlok, matriksKotak, arahDalam, TATA_DEFAULTS } from './tata.js';
 import { showDialog } from './dialog.js';
 import { dataMapping, buildMappingWorkbook, daftarRencana, NAMA_BULAN } from './mapping.js';
@@ -82,6 +82,8 @@ function infoLevel(v) {
   let html = `Beam to beam: <b>${b2b} m</b> (otomatis = palet ${f2(v.tebalPalet)} + barang ${f2(v.tinggiBarang)} + clearance ${f2(v.clearance)} + balok ${f2(v.tinggiBalok)} = ${f2(lv.ruangLevel)} m)<br>`;
   html += `Atas balok tiap level: <b>${e.map(f2).join(' · ')}</b> m · ${tingkat} tingkat palet${v.lantaiDasar ? ' (termasuk lantai)' : ''}<br>`;
   html += `Puncak barang level teratas: <b>${f2(top + lv.muatan)} m</b><br>${teksIsiPalet(v)}`;
+  const bebas = ruangBebas(e.map((z, i) => (i ? z - e[i - 1] : z)), v).filter((x) => x !== null);
+  if (bebas.length && Math.min(...bebas) < v.clearance - 1e-6) html += `<br><span class="warn">Jarak barang ke balok di atasnya hanya ${f2(Math.min(...bebas))} m karena beam to beam / balok pertama diisi sendiri. Kosongkan isian itu (atau isi ≥ ${f2(lv.ruangLevel)} m) agar clearance ${f2(v.clearance)} m terpenuhi.</span>`;
   const lebarPerlu = v.paletPerBay * v.paletL + 0.1 * (v.paletPerBay + 1);
   if (lebarPerlu > v.panjangBay + 1e-6) html += `<br><span class="warn">${v.paletPerBay} palet × ${f2(v.paletL)} m butuh balok ≥ ${f2(lebarPerlu)} m (celah 0,1 m).</span>`;
   if (v.tinggiMaks > 0 && v.level > 0 && e.length < v.level) html += `<br><span class="warn">Hanya ${e.length} dari ${v.level} level muat di bawah ${f2(v.tinggiMaks)} m.</span>`;

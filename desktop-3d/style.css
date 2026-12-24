@@ -281,3 +281,4 @@ table.kebutuhan th, table.kebutuhan td { border-bottom: 1px solid var(--line); p
 .awal-hapus { width: 34px; }
 .awal-daftar.pulih .awal-buka { border-color: #e8743b; }
 .awal-kosong { opacity: 0.65; margin: 0; }
+.modal-live .level-pas { margin-left: 6px; background: transparent; color: var(--accent); border: 1px solid var(--accent); border-radius: 6px; padding: 1px 8px; font: inherit; cursor: pointer; }

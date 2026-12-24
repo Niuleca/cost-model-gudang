@@ -45,6 +45,7 @@ const TOOLBAR = [
   '-',
   ['tape', 'Meteran & garis bantu', 'T', T.TapeTool],
   ['dim', 'Ukuran (dimensi)', 'D', T.DimTool],
+  ['celah', 'Jarak otomatis (tunjuk satu permukaan)', 'J', T.CelahTool],
   ['text', 'Teks keterangan (label kecil)', '', T2.TextTool],
   ['tulisan', 'Tulisan 3D (ukuran huruf bisa diatur)', '', 'buatTulisan'],
   '-',
@@ -54,7 +55,7 @@ const TOOLBAR = [
   ['zoomwin', 'Zoom jendela', '', T2.ZoomWindowTool],
 ];
 
-const KEYMAP = { ' ': 'select', l: 'line', r: 'rect', p: 'pushpull', m: 'move', e: 'erase', t: 'tape', d: 'dim', b: 'paint', o: 'orbit', h: 'pan', z: 'zoom', a: 'arc', c: 'circle', q: 'rotate', s: 'scale', f: 'offset' };
+const KEYMAP = { ' ': 'select', l: 'line', r: 'rect', p: 'pushpull', m: 'move', e: 'erase', t: 'tape', d: 'dim', j: 'celah', b: 'paint', o: 'orbit', h: 'pan', z: 'zoom', a: 'arc', c: 'circle', q: 'rotate', s: 'scale', f: 'offset' };
 
 class App {
   constructor() {
@@ -143,7 +144,7 @@ class App {
     );
     const sc = [
       ['Spasi', 'Pilih'], ['L', 'Garis'], ['R', 'Persegi'], ['P', 'Push/Pull'], ['Ctrl / Alt (Push/Pull)', 'Bidang asal tetap / Stretch'], ['Klik 2x (Push/Pull)', 'Ulangi jarak'], ['M', 'Pindah'], ['Ctrl', 'Salin (saat pindah)'],
-      ['E', 'Hapus'], ['T', 'Meteran'], ['D', 'Ukuran (dimensi)'], ['B', 'Cat (Alt = ambil)'], ['O / H / Z', 'Orbit / Geser / Zoom'], ['Tengah / kanan + seret', 'Orbit (di titik kursor)'],
+      ['E', 'Hapus'], ['T', 'Meteran'], ['D', 'Ukuran (dimensi)'], ['J', 'Jarak otomatis'], ['B', 'Cat (Alt = ambil)'], ['O / H / Z', 'Orbit / Geser / Zoom'], ['Tengah / kanan + seret', 'Orbit (di titik kursor)'],
       ['Shift + tengah/kanan', 'Geser'], ['Roda', 'Zoom'], ['Shift+Z', 'Zoom semua'], ['V', 'Paralel / perspektif'], ['Shift+T', 'Denah'], ['→ ← ↑', 'Kunci sumbu X/Y/Z'],
       ['Shift', 'Kunci arah'], ['Ketik + Enter', 'Ukuran tepat'], ['x5', 'Larik 5 salinan'], ['Del', 'Hapus pilihan'], ['Esc', 'Batal'], ['Esc 2x', 'Kembali ke Pilih'], ['Ctrl+G', 'Grup (juga rak)'], ['Ctrl+H', 'Sembunyikan pilihan'], ['Ctrl+Shift+H', 'Tampilkan semua'],
     ];
@@ -289,6 +290,7 @@ class App {
         '-',
         tool('tape', 'Meteran & Garis Bantu', 'T'),
         tool('dim', 'Ukuran (Dimensi)', 'D'),
+        tool('celah', 'Jarak Otomatis', 'J'),
         tool('text', 'Teks Keterangan (label)'),
         { label: 'Tulisan 3D…', action: () => this.buatTulisan() },
       ] },
@@ -336,7 +338,7 @@ class App {
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.16.1\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
+        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.17.0\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
       ] },
     ];
   }
@@ -1471,6 +1473,24 @@ class App {
     return { A, B, A2, B2 };
   }
 
+  // letak tulisan ukuran: di atas garisnya; bila garisnya lebih pendek dari tulisan, mendatar di sampingnya agar terbaca
+  dimTeks(A2, B2, text) {
+    const ux = B2.x - A2.x;
+    const uy = B2.y - A2.y;
+    const w = text.length * 6.6 + 10;
+    const mx = (A2.x + B2.x) / 2;
+    const my = (A2.y + B2.y) / 2;
+    if (Math.hypot(ux, uy) < w + 6) {
+      const tegak = Math.abs(uy) > Math.abs(ux);
+      return { x: tegak ? mx + w / 2 + 11 : mx, y: tegak ? my : my - 18, sudut: 0, w };
+    }
+    let sudut = (Math.atan2(uy, ux) * 180) / Math.PI;
+    if (sudut > 90) sudut -= 180;
+    if (sudut < -90) sudut += 180;
+    const r = (sudut * Math.PI) / 180;
+    return { x: mx + Math.sin(r) * 9.5, y: my - Math.cos(r) * 9.5, sudut, w };
+  }
+
   dimSVG(a, b, off, cls) {
     const s = this.dimScreen(a, b, off);
     if (!s) return '';
@@ -1494,14 +1514,9 @@ class App {
     const tx = ((ux - uy) / ul) * 5;
     const ty = ((uy + ux) / ul) * 5;
     for (const P of [A2, B2]) out += `<line class="tick" x1="${f(P.x - tx)}" y1="${f(P.y - ty)}" x2="${f(P.x + tx)}" y2="${f(P.y + ty)}"/><circle class="dot" cx="${f(P.x)}" cy="${f(P.y)}" r="1.8"/>`;
-    let ang = (Math.atan2(uy, ux) * 180) / Math.PI;
-    if (ang > 90) ang -= 180;
-    if (ang < -90) ang += 180;
-    const mx = (A2.x + B2.x) / 2;
-    const my = (A2.y + B2.y) / 2;
-    const text = esc(formatLength(a.distanceTo(b)));
-    const w = text.length * 6.6 + 10;
-    out += `<g transform="translate(${f(mx)} ${f(my)}) rotate(${ang.toFixed(1)})"><rect class="lbl" x="${f(-w / 2)}" y="-17" width="${f(w)}" height="15" rx="3"/><text x="0" y="-6">${text}</text></g>`;
+    const text = formatLength(a.distanceTo(b));
+    const t = this.dimTeks(A2, B2, text);
+    out += `<g transform="translate(${f(t.x)} ${f(t.y)}) rotate(${t.sudut.toFixed(1)})"><rect class="lbl" x="${f(-t.w / 2)}" y="-7.5" width="${f(t.w)}" height="15" rx="3"/><text x="0" y="3.5">${esc(text)}</text></g>`;
     return out + '</g>';
   }
 
@@ -1575,9 +1590,11 @@ class App {
       const t = Math.min(1, Math.max(0, ((sx - A2.x) * dx + (sy - A2.y) * dy) / l2));
       let dist = Math.hypot(A2.x + dx * t - sx, A2.y + dy * t - sy);
       // tulisan berada sedikit di atas garis
-      const mx = (A2.x + B2.x) / 2;
-      const my = (A2.y + B2.y) / 2;
-      if (Math.hypot(sx - mx, sy - my) < 24) dist = Math.min(dist, 3);
+      const L = this.dimTeks(A2, B2, formatLength(a.distanceTo(b)));
+      const r = (L.sudut * Math.PI) / 180;
+      const px = (sx - L.x) * Math.cos(r) + (sy - L.y) * Math.sin(r);
+      const py = (sy - L.y) * Math.cos(r) - (sx - L.x) * Math.sin(r);
+      if (Math.abs(px) < L.w / 2 + 2 && Math.abs(py) < 10) dist = Math.min(dist, 3);
       if (dist < 6 && (!best || dist < best.dist)) best = { id: d.id, dist };
     }
     return best ? best.id : null;

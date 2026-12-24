@@ -157,9 +157,9 @@ test('pembuat rak menghitung posisi palet', async () => {
   assert.equal(r.meta.posisiPalet, 3 * 2 * 5);
   const b = r.model.bounds();
   assert.ok(Math.abs(b.max.x - (3 * (2.7 + 0.09) + 0.09)) < 1e-6);
-  // 4 level otomatis: palet 0,15 + barang 1,25 + clearance 0,1 + balok 0,12 = 1,62 m per level
-  assert.deepEqual(r.meta.elevasi, [1.62, 3.24, 4.86, 6.48]);
-  assert.ok(Math.abs(r.meta.tinggi - 6.98) < 1e-9);
+  // 4 level otomatis: palet 0,15 + barang 1,25 + clearance 0,15 + balok 0,12 = 1,67 m per level
+  assert.deepEqual(r.meta.elevasi, [1.67, 3.34, 5.01, 6.68]);
+  assert.ok(Math.abs(r.meta.tinggi - 7.18) < 1e-9);
   const r2 = buildRack({ bay: 1, level: 3, lantaiDasar: false, tampilkanPalet: false });
   assert.equal(r2.meta.posisiPalet, 6);
 });

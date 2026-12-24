@@ -1195,7 +1195,7 @@ export class TapeTool extends Tool {
 // Klik titik awal, klik titik akhir, lalu geser mouse untuk menaruh garis ukur dan klik sekali lagi.
 export class DimTool extends Tool {
   name = 'dim';
-  hint = 'Klik titik awal ukuran, lalu titik akhir. Klik garis = ukur garis itu. Geser untuk menaruh garis ukur, klik untuk selesai.';
+  hint = 'Klik titik awal ukuran, lalu titik akhir. Klik garis = ukur garis itu. Geser untuk menaruh garis ukur, klik untuk selesai. Panah ↑ = tegak lurus lantai. Untuk celah sempit lebih mudah pakai Jarak Otomatis (J).';
   vcbLabel = 'Ukuran';
   reset() {
     super.reset();
@@ -1278,6 +1278,43 @@ export class DimTool extends Tool {
     this.reset();
     this.app.setHint(this.hint);
     this.app.commit(before);
+  }
+}
+
+// ---------------- Jarak otomatis ----------------
+// Tunjuk satu permukaan: jarak tegak lurus ke benda terdekat di depannya langsung tampil; klik = simpan ukurannya.
+export class CelahTool extends Tool {
+  name = 'celah';
+  hint = 'Arahkan ke satu permukaan (mis. atas barang, sisi rak, bawah beam): jarak ke benda di depannya langsung tampil. Klik = simpan ukurannya.';
+  vcbLabel = 'Jarak';
+  reset() {
+    super.reset();
+    this.app.previewDim = null;
+    this.hasil = null;
+  }
+  onMove(e) {
+    this.viewer.clearOverlay();
+    const r = (this.hasil = this.viewer.jarakBebas(e.x, e.y));
+    this.app.previewDim = null;
+    if (r) for (const s of r.tepi) this.viewer.addLine(s, 0xe8743b);
+    if (r && r.jarak !== null) {
+      this.viewer.addLine([r.a, r.b], 0xe8743b);
+      this.app.previewDim = { a: r.a, b: r.b, off: new THREE.Vector3() };
+    }
+    this.app.setVCB('Jarak', !r ? '' : r.jarak === null ? 'kosong' : formatLength(r.jarak));
+    this.viewer.render();
+  }
+  onDown(e) {
+    if (e.button !== 0) return;
+    this.onMove(e);
+    const r = this.hasil;
+    if (!r) return this.app.flash('Arahkan ke permukaan benda dulu');
+    if (r.jarak === null) return this.app.flash('Tidak ada benda di depan permukaan ini');
+    const before = this.model.snapshot();
+    this.model.addDimension(r.a, r.b, new THREE.Vector3());
+    this.reset();
+    this.app.commit(before);
+    this.app.flash(`Jarak ${formatLength(r.jarak)} disimpan. Ctrl+Z = batal.`, 4000);
   }
 }
 

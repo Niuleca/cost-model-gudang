@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
 import { threeMaterial } from './materials.js';
+import { jarakBebas } from './celah.js';
 
 // Raycast dipercepat dengan BVH: tanpa ini, setiap gerakan mouse memeriksa semua segitiga
 // (rak massal = ratusan ribu segitiga) sehingga alat terasa berat.
@@ -1160,6 +1161,12 @@ export class Viewer {
     const hits = this.raycaster.intersectObjects([...this.faceMeshes.values(), ...this.instMeshes], false);
     if (!hits.length || !hits[0].object.userData.triFace) return null;
     return { faceId: hits[0].object.userData.triFace[hits[0].faceIndex], point: hits[0].point.clone(), distance: hits[0].distance };
+  }
+
+  // jarak bebas dari permukaan di bawah kursor ke benda terdekat di depannya
+  jarakBebas(sx, sy) {
+    this.scene.updateMatrixWorld();
+    return jarakBebas([...this.faceMeshes.values(), ...this.instMeshes], this.ray(sx, sy));
   }
 
   // apakah titik p tertutup bidang lain dari sudut pandang kamera

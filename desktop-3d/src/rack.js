@@ -18,7 +18,7 @@ export const RACK_DEFAULTS = {
   tinggiBarang: 1.25, // tinggi barang di atas palet
   barangP: 0, // panjang barang (ke dalam rak); 0 = mengikuti palet
   barangL: 0, // lebar barang (sepanjang balok); 0 = mengikuti palet
-  clearance: 0.1, // ruang bebas di atas barang sampai bawah balok
+  clearance: 0.15, // ruang bebas di atas barang sampai bawah balok
   tinggiBalok: 0.12, // tinggi profil balok
   lantaiDasar: true, // palet juga disimpan di lantai
   level: 4, // jumlah level balok (0 = sebanyak muat sampai tinggi maksimum)
@@ -67,6 +67,25 @@ export function daftarBulat(t) {
     .split(/[;,\s]+/)
     .map((x) => parseInt(x, 10))
     .filter((x) => Number.isFinite(x));
+}
+
+// jarak antar beam yang dibutuhkan: palet + barang + ruang bebas + balok
+export function butuhLevel(p) {
+  return +(p.tebalPalet + p.tinggiBarang + p.clearance + p.tinggiBalok).toFixed(4);
+}
+
+// Isian palet/barang/clearance/balok berubah: level yang tadinya pas mengikuti kebutuhan baru,
+// level yang lebih longgar dibiarkan, dan yang kurang dinaikkan sampai cukup.
+export function sesuaikanLevel(tinggi, lantaiDasar, lama, baru) {
+  return tinggi.map((h, i) => {
+    if (!i && !lantaiDasar) return h; // di bawah beam pertama tidak ada palet
+    return Math.abs(h - lama) < 0.0015 || !(h >= baru - 1e-6) ? baru : h;
+  });
+}
+
+// ruang bebas nyata di atas barang tiap level (null = tidak ada palet di bawahnya)
+export function ruangBebas(tinggi, p) {
+  return tinggi.map((h, i) => (!i && !p.lantaiDasar ? null : +(h - p.tinggiBalok - p.tebalPalet - p.tinggiBarang).toFixed(4)));
 }
 
 // tinggi level: elevasi atas balok tempat palet diletakkan (tanpa lantai dasar)
@@ -154,9 +173,10 @@ export function buildRack(params) {
       const sisa = p.panjangBay - lebar * p.paletPerBay;
       const gap = sisa / (p.paletPerBay + 1);
       const px = x0 + gap + k * (lebar + gap);
-      const z0 = z + 0.001;
+      const z0 = z; // tepat di atas balok / lantai supaya jarak yang diukur sama dengan isiannya
+      const z1 = z + p.tebalPalet;
       if (p.tampilkanPalet) {
-        if (p.jenisMuatan === 'polos') box(v(px, yOff, z0), v(px + lebar, yOff + dalam, z0 + p.tebalPalet), matPalet(p.jenisPalet));
+        if (p.jenisMuatan === 'polos') box(v(px, yOff, z0), v(px + lebar, yOff + dalam, z1), matPalet(p.jenisPalet));
         else paletKayu(P, px, yOff, z0, lebar, dalam, p.tebalPalet, matPalet(p.jenisPalet));
         // ukuran barang sendiri (di tengah palet); boleh menjorok dari palet selama tidak menabrak barang sebelah
         const slot = (p.panjangBay - 0.02 * (p.paletPerBay + 1)) / p.paletPerBay;
@@ -164,7 +184,7 @@ export function buildRack(params) {
         const bp = angka(p.barangP) > 0 ? Math.min(angka(p.barangP), p.kedalaman + 0.3) : dalam;
         const cx = px + lebar / 2;
         const cy = yOff + dalam / 2;
-        isiMuatan(P, jenisKe(p.jenisMuatan, posisi), cx - bl / 2, cy - bp / 2, z0 + p.tebalPalet, cx + bl / 2, cy + bp / 2, z0 + p.tebalPalet + Math.max(0.1, p.tinggiBarang));
+        isiMuatan(P, jenisKe(p.jenisMuatan, posisi), cx - bl / 2, cy - bp / 2, z1, cx + bl / 2, cy + bp / 2, z1 + Math.max(0.1, p.tinggiBarang));
       }
       posisi++;
     }
