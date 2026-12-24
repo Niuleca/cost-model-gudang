@@ -6,6 +6,10 @@ Aplikasi pemodelan 3D untuk Windows yang berjalan **offline**. Cara kerjanya men
 pemodelan "tarik-dorong" (push/pull) yang umum, dengan tampilan, ikon, dan nama sendiri.
 Dibuat khusus untuk merancang layout gudang dan nantinya dihubungkan ke perhitungan biaya.
 
+## 0.16.1
+
+- **Excel mapping dengan lebar bay campuran:** bila ada bay yang lebih lebar (mis. bay underpass 3,5 m untuk 3 palet di antara bay 2,3 m), nomor bay di peta tetap urut, tidak ada garis kosong palsu, dan letaknya sama dengan gambar denah.
+
 ## 0.16.0
 
 - **Tulisan 3D:** tulisan sungguhan di model dengan **tinggi huruf dalam meter**. Tombol huruf A di bilah alat, atau *Alat › Tulisan 3D…*. Bisa beberapa baris, rebah di lantai atau berdiri, rata kiri/tengah/kanan, warna bebas, datar atau bertebal. Dialognya menampilkan lebar jadinya sebelum ditempatkan. Klik 2x untuk mengubah. Tidak masuk RAB dan tidak dianggap halangan oleh Rak Massal.

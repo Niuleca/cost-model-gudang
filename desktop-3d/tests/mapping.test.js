@@ -170,3 +170,34 @@ test('gambar denah dan peta angka memakai data yang sama: letak, warna, nomor ba
   assert.match(w.getCell(kanan + (3 + j)).value, /UNDERPASS/);
   assert.equal(w.getCell('L3').fill.fgColor.argb, a.tipe.find((t) => t.key === a.kolom[0].bay[0]).warna);
 });
+
+test('bay underpass lebih lebar (3,5 m, 3 palet): nomor bay tetap urut, tanpa garis kosong, letak sesuai denah', () => {
+  const R = new Model();
+  lantai(R, 0, 0, 30, 60);
+  const T = 0.09;
+  const def = (o) => { const b = buildRack({ ...PALET, ...o }); return [R.addDefinition(b.nama, 'component', b.model, b.meta), b.meta]; };
+  const biasa = def({ bay: 5 });
+  const lebar = def({ bay: 1, panjangBay: 3.5, paletPerBay: 3, underpass: '1', tinggiUnderpass: 4.2 });
+  const penuh = def({ bay: 1, panjangBay: 3.5, paletPerBay: 3 });
+  let pp = 0;
+  [2, 6.5, 11].forEach((x, i) => {
+    let y = 3;
+    for (const [d, meta] of [biasa, i ? lebar : penuh, biasa]) {
+      R.addInstance(d, new Matrix4().makeTranslation(x + 1.1, y, 0).multiply(new Matrix4().makeRotationZ(Math.PI / 2)));
+      y += meta.panjangTotal - T; // tiang di sambungan dipakai bersama
+      pp += meta.posisiPalet;
+    }
+  });
+  const a = dataMapping(R).area[0];
+  assert.equal(a.baris, 3);
+  assert.equal(a.garis, 11);
+  assert.ok(a.garisC.every((c) => c !== null));
+  assert.equal(a.pp, pp);
+  const kol = a.kolom.filter((k) => k.bay);
+  assert.ok(kol.every((k) => k.bay.every(Boolean)));
+  assert.deepEqual(kol.map((k) => k.bay[5].split('|')[0]), ['3', '3', '3']);
+  a.posisi.forEach((p, i) => p.bay.forEach((b) => assert.equal(kol[i].bay[a.garisC.findIndex((c) => Math.abs(c - b.c) < 0.01)], b.key)));
+  const up = garisUnderpass(a);
+  assert.equal(up.length, 1);
+  assert.ok(Math.abs(up[0].pitch - 3.59) < 1e-9);
+});

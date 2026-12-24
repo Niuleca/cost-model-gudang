@@ -29,12 +29,12 @@ function bacaRak(root) {
     const naik = new Set(m.bayUnderpass || []);
     const tingkat = m.level + (m.lantaiDasar ? 1 : 0);
     const levelUp = naik.size ? Math.max(0, tingkat - Math.round((m.posisiHilang || 0) / (m.paletPerBay * naik.size))) : tingkat;
+    const skala = Math.hypot(inst.m[0], inst.m[1]) || 1;
     const bay = [];
     for (let j = 0; j < m.bay; j++) {
       const up = naik.has(j + 1);
-      bay.push({ c: w(TIANG + j * pitch + m.panjangBay / 2, m.kedalaman / 2)[u], palet: m.paletPerBay, level: up ? levelUp : tingkat, up });
+      bay.push({ c: w(TIANG + j * pitch + m.panjangBay / 2, m.kedalaman / 2)[u], pitch: pitch * skala, palet: m.paletPerBay, level: up ? levelUp : tingkat, up });
     }
-    const skala = Math.hypot(inst.m[0], inst.m[1]) || 1;
     out.push({
       kel: inst.kel || 0,
       arah,
@@ -85,10 +85,17 @@ function susunPeta(root, rak) {
   const q = Math.min(...rak.map((r) => r.pitch));
   const semua = rak.flatMap((r) => r.bay.map((b) => b.c));
   const c1 = Math.max(...semua);
+  // lebar bay campuran (mis. bay underpass 3,5 m di antara bay 2,3 m): nomor bay dihitung berurutan, bukan dari jaraknya
+  const campur = rak.some((r) => r.pitch > q * 1.02);
+  const ujung = Math.max(...rak.flatMap((r) => r.bay.map((b) => b.c + b.pitch / 2)));
   const petak = baris.map((b) => {
     const isi = new Map();
+    let i0 = 0;
+    let batas = ujung; // tepi bawah bay sebelumnya
     for (const bay of b.rak.flatMap((r) => r.bay).sort((m, n) => n.c - m.c)) {
-      let i = Math.round((c1 - bay.c) / q);
+      let i = campur ? i0 + Math.max(0, Math.round((batas - bay.c - bay.pitch / 2) / q)) : Math.round((c1 - bay.c) / q);
+      i0 = i + 1;
+      batas = bay.c - bay.pitch / 2;
       while (isi.has(i)) i++;
       isi.set(i, bay);
     }
@@ -134,6 +141,10 @@ function susunPeta(root, rak) {
     }
     kolom.push({ bay: garis.map((k) => { const x = k === null ? null : petak[i].get(k); return x ? `${x.palet}|${x.level}|${x.up ? 1 : 0}` : null; }) });
   });
+  const letak = (i) => {
+    const c = petak.filter((p) => p.has(i)).map((p) => p.get(i).c);
+    return c.reduce((s, x) => s + x, 0) / c.length;
+  };
   const pp = rak.reduce((s, r) => s + r.pp, 0);
   const lantai = lantaiRak(root, rak);
   const kotak = { x0: Math.min(...rak.map((r) => r.x0)), x1: Math.max(...rak.map((r) => r.x1)), y0: Math.min(...rak.map((r) => r.y0)), y1: Math.max(...rak.map((r) => r.y1)) };
@@ -144,8 +155,8 @@ function susunPeta(root, rak) {
     garis: garis.length,
     // letak sebenarnya di denah, urut sama dengan kolom dan garis peta
     pitch: q,
-    garisC: garis.map((i) => (i === null ? null : c1 - i * q)),
-    posisi: baris.map((b) => ({ t0: b.t0, t1: b.t1, bay: b.rak.flatMap((r) => r.bay.map((x) => ({ c: x.c, pitch: r.pitch, up: x.up, key: `${x.palet}|${x.level}|${x.up ? 1 : 0}` }))) })),
+    garisC: garis.map((i) => (i === null ? null : campur ? letak(i) : c1 - i * q)),
+    posisi: baris.map((b) => ({ t0: b.t0, t1: b.t1, bay: b.rak.flatMap((r) => r.bay.map((x) => ({ c: x.c, pitch: x.pitch, up: x.up, key: `${x.palet}|${x.level}|${x.up ? 1 : 0}` }))) })),
     tipe: daftar,
     baris: baris.length,
     jumlahBay: rak.reduce((s, r) => s + r.bay.length, 0),
