@@ -182,7 +182,7 @@ export const GUDANG = {
     for (const inst of root.instances.values()) {
       if (inst.hidden) continue;
       const meta = root.defs.get(inst.defId)?.meta;
-      if (meta?.faceMe || meta?.jenis === 'orang') continue;
+      if (meta?.faceMe || meta?.jenis === 'orang' || meta?.jenis === 'tulisan') continue;
       const b = root.instanceBounds(inst.id);
       if (!b || b.min.z >= 2.0 || b.max.z <= 0.05) continue;
       if ((b.max.x - b.min.x) * (b.max.y - b.min.y) >= luasArea * 0.25 && kena({ x0: b.min.x, y0: b.min.y, x1: b.max.x, y1: b.max.y })) {
@@ -465,20 +465,26 @@ export const GUDANG = {
     }
   },
 
-  // jalankan fn sementara atap/rangka (benda yang seluruhnya di atas 3 m), sorotan pilihan, dan label tulisan tidak tampil
+  // jalankan fn sementara atap/rangka (benda yang seluruhnya di atas 3 m), sorotan pilihan, dan label tulisan tidak tampil.
+  // Rak yang disembunyikan ikut dihitung di Excel, jadi ikut tampil di gambarnya (tulisan 3D di lantai tidak, supaya tidak menutupi)
   tanpaAtap(fn) {
     const root = this.root;
     const kunci = ['faces', 'edges', 'instances', 'dims', 'guides', 'labels'];
     const pilih = Object.fromEntries(kunci.map((k) => [k, [...this.sel[k]]]));
     const label = root.labels;
-    const disembunyikan = [];
+    const disembunyikan = [], ditampilkan = [];
     try {
       this.clearSelection(false);
       root.labels = new Map();
       for (const i of root.instances.values()) {
-        if (i.hidden || root.defs.get(i.defId)?.meta?.jenis === 'rak') continue;
+        const jenis = root.defs.get(i.defId)?.meta?.jenis;
+        if (jenis === 'rak' && i.hidden) {
+          i.hidden = false;
+          ditampilkan.push(i);
+        }
+        if (i.hidden || jenis === 'rak') continue;
         const b = root.instanceBounds(i.id);
-        if (b && b.min.z >= 3) {
+        if (jenis === 'tulisan' || (b && b.min.z >= 3)) {
           i.hidden = true;
           disembunyikan.push(i);
         }
@@ -490,6 +496,7 @@ export const GUDANG = {
       return null;
     } finally {
       disembunyikan.forEach((i) => (i.hidden = false));
+      ditampilkan.forEach((i) => (i.hidden = true));
       root.labels = label;
       for (const k of kunci) pilih[k].forEach((id) => this.sel[k].add(id));
       this.refresh();

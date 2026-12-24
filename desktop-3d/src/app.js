@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import { exportOBJ, exportSTL } from './export.js';
 import { buildRackWorkbook, rackReport } from './excel.js';
 import { daftarBarang } from './rab.js';
+import { TulisanMixin } from './tulisan.js';
 import * as T from './tools.js';
 import * as T2 from './tools2.js';
 import { buildPerson, buildLamp, PERAN, POSE, LAMPU, rng, randomPose } from './people.js';
@@ -44,7 +45,8 @@ const TOOLBAR = [
   '-',
   ['tape', 'Meteran & garis bantu', 'T', T.TapeTool],
   ['dim', 'Ukuran (dimensi)', 'D', T.DimTool],
-  ['text', 'Teks keterangan', '', T2.TextTool],
+  ['text', 'Teks keterangan (label kecil)', '', T2.TextTool],
+  ['tulisan', 'Tulisan 3D (ukuran huruf bisa diatur)', '', 'buatTulisan'],
   '-',
   ['orbit', 'Orbit', 'O', T.OrbitTool],
   ['pan', 'Geser pandangan', 'H', T.PanTool],
@@ -110,8 +112,8 @@ class App {
       }
       const [name, title, key, Cls] = t;
       const label = key ? `${title} (${key})` : title;
-      if (!Cls) {
-        tb.appendChild(this.iconButton(name, label, () => this.makeDefinition('component'), key));
+      if (!Cls || typeof Cls === 'string') { // tombol perintah, bukan alat
+        tb.appendChild(this.iconButton(name, label, () => (Cls ? this[Cls]() : this.makeDefinition('component')), key));
         continue;
       }
       this.tools[name] = new Cls(this);
@@ -287,7 +289,8 @@ class App {
         '-',
         tool('tape', 'Meteran & Garis Bantu', 'T'),
         tool('dim', 'Ukuran (Dimensi)', 'D'),
-        tool('text', 'Teks'),
+        tool('text', 'Teks Keterangan (label)'),
+        { label: 'Tulisan 3D…', action: () => this.buatTulisan() },
       ] },
       { label: 'Gudang', items: [
         { label: 'Buat Rak Palet…', action: () => this.createRack() },
@@ -333,7 +336,7 @@ class App {
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.15.1\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
+        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.16.0\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
       ] },
     ];
   }
@@ -958,7 +961,7 @@ class App {
       items.push('-');
     }
     if (one && this.bisaDiatur(one.id)) {
-      items.push({ label: 'Pengaturan… (ukuran, harga, link)', key: 'klik 2x', action: () => this.pengaturan(one.id) });
+      items.push({ label: this.root.defs.get(one.defId).meta.jenis === 'tulisan' ? 'Ubah Tulisan…' : 'Pengaturan… (ukuran, harga, link)', key: 'klik 2x', action: () => this.pengaturan(one.id) });
       if (this.root.defs.get(one.defId).meta.link) items.push({ label: 'Buka link pembelian', action: () => this.bukaLink(one.id) });
     }
     if (one) {
@@ -1662,6 +1665,7 @@ class App {
           if (d.meta.bayUnderpass?.length) html += row('Bay underpass', d.meta.bayUnderpass.join(', '));
         }
         if (d.meta?.jenis === 'blok') html += row('Posisi palet', d.meta.posisiPalet) + row('Susunan', `${d.meta.dalam} dalam × ${d.meta.tingkat} tingkat`) + this.barisIsiPalet(d.meta);
+        if (d.meta?.jenis === 'tulisan') html += row('Tinggi huruf', formatLength(d.meta.tinggi)) + row('Tebal huruf', d.meta.tebal > 0 ? formatLength(d.meta.tebal) : 'datar');
         if (d.meta?.jenis === 'orang') html += row('Tinggi badan', formatLength(d.meta.tinggi)) + row('Tinggi mata', formatLength(d.meta.tinggiMata)) + row('Pose', POSE[d.meta.pose] || d.meta.pose);
         if (d.meta?.jenis === 'lampu') html += row('Cahaya', `${d.meta.lumen.toLocaleString('id-ID')} lm · ${d.meta.suhu} K`) + row('Tinggi pasang', formatLength(d.meta.tinggi));
         if (d.meta?.jenis === 'barang') html += row('Kategori', esc(d.meta.kategori)) + row('Ukuran P×L×T', d.meta.ukuran.map((x) => formatLength(x)).join(' × ')) + (d.meta.watt ? row('Daya', `${d.meta.watt.toLocaleString('id-ID')} W`) : '');
@@ -2310,6 +2314,6 @@ function pickFile() {
   });
 }
 
-Object.assign(App.prototype, GUDANG, PUSTAKA, AWAL);
+Object.assign(App.prototype, GUDANG, PUSTAKA, AWAL, TulisanMixin);
 window.app = new App();
 window.app.mulaiAwal();

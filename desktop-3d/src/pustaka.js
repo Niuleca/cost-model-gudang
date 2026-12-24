@@ -198,7 +198,7 @@ export const PUSTAKA = {
   // ---------- pengaturan ----------
   bisaDiatur(iid) {
     const m = this.root.defs.get(this.root.instances.get(iid)?.defId)?.meta;
-    return !!m && ['rak', 'barang', 'lampu', 'impor'].includes(m.jenis);
+    return !!m && ['rak', 'barang', 'lampu', 'impor', 'tulisan'].includes(m.jenis);
   },
 
   pengaturan(iid = [...this.sel.instances][0]) {
@@ -207,6 +207,7 @@ export const PUSTAKA = {
     if (inst.locked) return this.flash('Benda terkunci. Klik kanan › Buka kunci.');
     const d = this.root.defs.get(inst.defId);
     if (d.meta?.jenis === 'rak') return this.pengaturanRak(iid);
+    if (d.meta?.jenis === 'tulisan') return this.pengaturanTulisan(iid);
     return this.pengaturanBarang(iid);
   },
 

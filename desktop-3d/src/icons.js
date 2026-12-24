@@ -11,6 +11,7 @@ export const ICONS = {
   scale: svg('<rect x="3.5" y="10.5" width="10" height="10"/><path d="M10 4h10v10" stroke-dasharray="2 1.8"/><path d="M11 13l8-8M14.5 5H19v4.5"/>'),
   offset: svg('<rect x="3.5" y="3.5" width="17" height="17"/><rect x="8" y="8" width="8" height="8"/><path d="M4 4l3.5 3.5" stroke-width="1.3"/>'),
   text: svg('<path d="M4 20l5-5"/><circle cx="4" cy="20" r="1.5" fill="currentColor"/><rect x="9" y="4" width="12" height="9" rx="1.5"/><path d="M12 7.5h6M12 10h4"/>'),
+  tulisan: svg('<path d="M3.5 17L9 4.5 14.5 17M5.7 12.5h6.6" stroke-width="2.2"/><path d="M20 5v12M18 7l2-2 2 2M18 15l2 2 2-2" stroke-width="1.5"/><path d="M3 20.5h18" stroke-dasharray="2 1.8"/>'),
   zoomwin: svg('<rect x="3" y="3" width="11" height="9" stroke-dasharray="2 1.8"/><circle cx="14" cy="14" r="4.5"/><path d="M17.3 17.3L21 21"/>'),
   select: svg('<path d="M6 3l12 9-5.5 1.2L15 20l-2.6 1-2.6-6.6L6 18z"/>'),
   line: svg('<path d="M4 19L20 5"/><circle cx="4" cy="19" r="1.8" fill="currentColor"/><circle cx="20" cy="5" r="1.8" fill="currentColor"/>'),

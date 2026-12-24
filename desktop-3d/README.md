@@ -6,6 +6,11 @@ Aplikasi pemodelan 3D untuk Windows yang berjalan **offline**. Cara kerjanya men
 pemodelan "tarik-dorong" (push/pull) yang umum, dengan tampilan, ikon, dan nama sendiri.
 Dibuat khusus untuk merancang layout gudang dan nantinya dihubungkan ke perhitungan biaya.
 
+## 0.16.0
+
+- **Tulisan 3D:** tulisan sungguhan di model dengan **tinggi huruf dalam meter**. Tombol huruf A di bilah alat, atau *Alat › Tulisan 3D…*. Bisa beberapa baris, rebah di lantai atau berdiri, rata kiri/tengah/kanan, warna bebas, datar atau bertebal. Dialognya menampilkan lebar jadinya sebelum ditempatkan. Klik 2x untuk mengubah. Tidak masuk RAB dan tidak dianggap halangan oleh Rak Massal.
+- **Excel mapping dan denah rak:** rak yang sedang disembunyikan tetap dihitung, dan sekarang juga tetap tampil di gambarnya.
+
 ## 0.15.1
 
 - **Excel mapping: gambar denah sama dengan peta angkanya.** Tiap bay di gambar memakai angka PP dan warna yang sama dengan sel petanya, nomor baris dan nomor bay sama, underpass ditandai, dan sisi depan/belakang tertulis. Baris sejajar X digambar terputar, mengikuti petanya.
@@ -111,6 +116,7 @@ npm run dist:win   # membuat release/Esa-win32-x64 (Esa.exe, dengan ikon Esa)
 | T | Meteran & garis bantu | Ukur dua titik (ΔX, ΔY, ΔZ) dan beri titik bantu. Klik garis lalu geser = garis bantu sejajar; ketik jarak. Ctrl = hanya mengukur |
 | — | Teks | Klik titik acuan lalu letak tulisan; isi otomatis koordinat/panjang/luas/nama komponen. Klik 2x untuk mengubah |
 | — | Zoom jendela | Seret kotak area yang ingin diperbesar |
+| — | Tulisan 3D | Isi tulisan, tinggi huruf (m), posisi, dan warna, lalu klik letaknya. Tab = putar. Klik 2x untuk mengubah |
 | D | Ukuran (dimensi) | Klik titik awal, titik akhir, lalu geser untuk menaruh garis ukur dan klik. Klik di tengah garis = langsung ukur garis itu. Ukuran ikut berubah bila titiknya dipindah |
 | B | Cat | Warnai bidang. Ctrl = semua yang terhubung, Shift = semua bermaterial sama, Alt = ambil material |
 | O / H / Z | Orbit / Geser / Zoom | Orbit berporos di titik bawah kursor; seret ke atas = model ikut naik (bisa dibalik: Tampilan › Balik arah orbit). Tombol tengah **atau klik kanan + seret** = orbit, tambah Shift = geser, roda = zoom ke arah kursor. Klik kanan tanpa seret = menu |
@@ -323,6 +329,7 @@ Batasan: render memakai GPU (WebGL), belum ada mode CPU/path tracing dan pass re
 - `src/viewer.js`: tampilan 3D (Three.js), kamera, dan picking
 - `src/inference.js`: snap/inferensi
 - `src/tools.js`: alat dasar (pilih, garis, persegi, tarik/dorong, pindah, hapus, meteran, ukuran, cat, kamera)
+- `src/tulisan.js`: tulisan 3D; bentuk huruf dari Droid Sans Bold (Apache License 2.0), dibuat oleh `tools/buat-huruf.mjs`
 - `src/tools2.js`: busur, lingkaran, poligon, putar, skala, offset, teks, zoom jendela
 - `src/export.js`: ekspor OBJ dan STL
 - `src/app.js`: antarmuka, urungkan/ulangi, berkas, mode edit grup/komponen, gambar ukuran (SVG)

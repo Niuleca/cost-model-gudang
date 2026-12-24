@@ -147,7 +147,9 @@ body.no-panel #panel { display: none; }
 .modal.wide .modal-field.penuh { grid-column: 1 / -1; grid-template-columns: 1fr minmax(150px, 60%); }
 .modal-input { display: flex; align-items: center; gap: 6px; }
 .modal-input input { width: 100%; background: #11172a; border: 1px solid var(--line); border-radius: 6px; color: #fff; padding: 6px 8px; font: inherit; }
-.modal-input input:focus { outline: none; border-color: var(--accent); }
+.modal-input textarea { width: 100%; background: #11172a; border: 1px solid var(--line); border-radius: 6px; color: #fff; padding: 6px 8px; font: inherit; resize: vertical; }
+.modal-input input[type=color] { height: 30px; padding: 2px 4px; }
+.modal-input textarea:focus, .modal-input input:focus { outline: none; border-color: var(--accent); }
 .modal-input em { color: var(--muted); font-style: normal; }
 .modal-check { display: flex; gap: 8px; align-items: center; color: var(--panel-text); }
 .modal-check input { accent-color: var(--accent); }

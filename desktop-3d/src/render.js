@@ -172,8 +172,8 @@ export class RenderEngine {
       opacity: src.opacity ?? 1,
       depthWrite: src.depthWrite !== false,
       polygonOffset: true,
-      polygonOffsetFactor: 1,
-      polygonOffsetUnits: 1,
+      polygonOffsetFactor: src.polygonOffset ? src.polygonOffsetFactor : 1,
+      polygonOffsetUnits: src.polygonOffset ? src.polygonOffsetUnits : 1,
       roughness: info.kilap ? 0.32 : 0.82,
       metalness: /logam/.test(id) ? 0.75 : /^rak-/.test(id) ? 0.3 : 0,
     });

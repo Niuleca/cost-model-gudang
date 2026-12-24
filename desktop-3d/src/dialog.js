@@ -1,8 +1,9 @@
 // Kotak dialog sederhana (pengganti prompt(), yang tidak tersedia di aplikasi desktop).
-// fields: [{ key, label, type: 'text'|'number'|'checkbox'|'select', value, satuan, min, max, step, options: [{value, label}] }]
+// fields: [{ key, label, type: 'text'|'number'|'checkbox'|'select'|'paragraf'|'warna', value, satuan, min, max, step, options: [{value, label}] }]
 // type 'section' = judul kelompok isian. live(values) -> html: kotak info yang diperbarui saat isian berubah.
+// periksa(values) -> pesan salah ('' = boleh disimpan).
 // wide: dialog lebar dua kolom (untuk isian panjang); isian dengan penuh: true memakai selebar dialog.
-export function showDialog({ title, fields, ok = 'OK', cancel = 'Batal', note = '', live = null, wide = false }) {
+export function showDialog({ title, fields, ok = 'OK', cancel = 'Batal', note = '', live = null, wide = false, periksa = null }) {
   return new Promise((resolve) => {
     const back = document.createElement('div');
     back.className = 'modal-backdrop';
@@ -16,6 +17,8 @@ export function showDialog({ title, fields, ok = 'OK', cancel = 'Batal', note = 
         if (f.type === 'checkbox') {
           return `<label class="modal-check"><input type="checkbox" data-key="${f.key}" ${f.value ? 'checked' : ''}/> ${f.label}</label>`;
         }
+        if (f.type === 'paragraf') return `<label class="modal-field penuh"><span>${f.label}</span><span class="modal-input"><textarea rows="${f.baris || 3}" data-key="${f.key}" spellcheck="false">${escapeAttr(f.value ?? '')}</textarea></span></label>`;
+        if (f.type === 'warna') return `<label class="modal-field"><span>${f.label}</span><span class="modal-input"><input type="color" data-key="${f.key}" value="${escapeAttr(f.value)}"/></span></label>`;
         const v = f.type === 'number' ? String(f.value).replace('.', ',') : f.value ?? '';
         return `<label class="modal-field${f.penuh ? ' penuh' : ''}"><span>${f.label}</span><span class="modal-input"><input type="text" data-key="${f.key}" data-type="${f.type || 'text'}" value="${escapeAttr(v)}" />${f.satuan ? `<em>${f.satuan}</em>` : ''}</span></label>`;
       })
@@ -23,7 +26,7 @@ export function showDialog({ title, fields, ok = 'OK', cancel = 'Batal', note = 
     back.innerHTML = `<form class="modal${wide ? ' wide' : ''}"><h2>${title}</h2>${note ? `<p class="modal-note">${note}</p>` : ''}<div class="modal-body">${rows}</div>${live ? '<div class="modal-live"></div>' : ''}<div class="modal-error"></div><div class="modal-actions"><button type="button" class="modal-cancel">${cancel}</button><button type="submit" class="modal-ok">${ok}</button></div></form>`;
     document.body.appendChild(back);
     const form = back.querySelector('form');
-    const first = form.querySelector('input[type=text]');
+    const first = form.querySelector('input[type=text], textarea');
     // fokus ditunda satu giliran: tombol Enter yang membuka dialog ini tidak boleh langsung menekan OK
     if (first) {
       setTimeout(() => {
@@ -81,12 +84,18 @@ export function showDialog({ title, fields, ok = 'OK', cancel = 'Batal', note = 
           out[f.key] = f.integer ? Math.round(n) : n;
         } else out[f.key] = el.value.trim();
       }
+      const salah = periksa ? periksa(out) : '';
+      if (salah) {
+        form.querySelector('.modal-error').textContent = salah;
+        return;
+      }
       done(out);
     });
     back.querySelector('.modal-cancel').addEventListener('click', () => done(null));
     back.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'Escape') done(null);
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) form.requestSubmit(); // di isian beberapa baris, Enter = baris baru
     });
     back.addEventListener('mousedown', (e) => {
       if (e.target === back) done(null);

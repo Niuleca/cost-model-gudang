@@ -10,7 +10,7 @@ export function daftarBarang(root) {
     const d = root.defs.get(defId);
     if (!d) continue;
     const m = d.meta || {};
-    if (m.jenis === 'kolom' || m.jenis === 'blok') continue;
+    if (m.jenis === 'kolom' || m.jenis === 'blok' || m.jenis === 'tulisan') continue;
     if ((m.jenis === 'orang' || d.type === 'group') && !(m.harga > 0)) continue;
     const kategori = m.jenis === 'rak' ? 'Racking' : m.kategori || (m.jenis === 'lampu' ? 'Listrik & Pencahayaan' : m.jenis === 'orang' ? 'Orang' : 'Lainnya');
     const lampuLama = m.jenis === 'lampu' && m.watt === undefined;

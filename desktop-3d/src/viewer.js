@@ -600,6 +600,7 @@ export class Viewer {
       else {
         const base = inst.mat ? threeMaterial(inst.mat, this.matFace) : this.matFace;
         mats = dg.keys.map((k) => this.look(k ? threeMaterial(k, this.matFace) : base));
+        if (def.meta?.jenis === 'tulisan') mats = mats.map((m) => this.diAtasLantai(m));
       }
       const selected = !faded && sel && sel.instances && sel.instances.has(inst.id);
       // orang (menghadap kamera) dan yang dipilih digambar sendiri; sisanya digabung (instancing)
@@ -911,6 +912,19 @@ export class Viewer {
     this.renderer.setSize(w, h, false);
     this.render();
     return out;
+  }
+
+  // tulisan di lantai: selalu menang dari bidang di bawahnya, supaya tidak pecah-pecah dilihat dari jauh
+  diAtasLantai(mat) {
+    this.atasCache = this.atasCache || new Map();
+    if (!this.atasCache.has(mat.uuid)) {
+      const x = mat.clone();
+      x.polygonOffset = true;
+      x.polygonOffsetFactor = -1;
+      x.polygonOffsetUnits = -4;
+      this.atasCache.set(mat.uuid, x);
+    }
+    return this.atasCache.get(mat.uuid);
   }
 
   // versi tembus pandang dari sebuah material (mode X-ray)
