@@ -333,7 +333,7 @@ class App {
       ] },
       { label: 'Bantuan', items: [
         { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.15.0\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
+        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.15.1\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
       ] },
     ];
   }
@@ -1935,8 +1935,7 @@ class App {
     this.refresh();
     let planImage = null;
     try {
-      const labels = rep.racks.map((r) => ({ p: new THREE.Vector3(r.cx, r.cy, r.top), text: String(r.no) }));
-      if (this.root.bounds()) planImage = this.viewer.snapshotPlan(this.root, labels);
+      planImage = this.denahRak(rep.racks);
     } catch (err) {
       console.warn('denah gagal dibuat', err);
     }

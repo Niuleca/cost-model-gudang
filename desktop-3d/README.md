@@ -6,6 +6,12 @@ Aplikasi pemodelan 3D untuk Windows yang berjalan **offline**. Cara kerjanya men
 pemodelan "tarik-dorong" (push/pull) yang umum, dengan tampilan, ikon, dan nama sendiri.
 Dibuat khusus untuk merancang layout gudang dan nantinya dihubungkan ke perhitungan biaya.
 
+## 0.15.1
+
+- **Excel mapping: gambar denah sama dengan peta angkanya.** Tiap bay di gambar memakai angka PP dan warna yang sama dengan sel petanya, nomor baris dan nomor bay sama, underpass ditandai, dan sisi depan/belakang tertulis. Baris sejajar X digambar terputar, mengikuti petanya.
+- **Peta PP & CBM:** lebar gangway mengikuti jarak sebenarnya, row spacer lebar (menyesuaikan pilar) terlihat sebagai celah tipis, makin tinggi rak makin gelap warnanya, bay di atas underpass berwarna jingga.
+- **Denah di Excel rak & RAB:** bila rak banyak, nomor ditulis di dalam tiap rak (tidak lagi saling menumpuk) dan nomor barisnya sama dengan Excel mapping.
+
 ## 0.15.0
 
 - **Mapping PP & CBM ke Excel** (menu Gudang, Berkas › Ekspor, atau tombol di panel Komponen & Rak). Peta rak dari atas, satu sel = satu bay, berisi PP dan CBM; dilengkapi denah, kop gambar, target CBM, dan rencana inbound per bulan dengan warna per bulan. Rumusnya hidup: ubah sel kuning (CBM per PP, palet, level, rencana, target) dan angka lain ikut berubah. Tiap grup rak menjadi satu lembar, atau semua digabung dalam satu lembar.

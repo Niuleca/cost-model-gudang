@@ -1063,7 +1063,7 @@ export class Viewer {
     this.persp.lookAt(this.target);
     this.parallel = saved.parallel;
     this.render();
-    return { dataUrl, width: out.width / pixelRatio, height: out.height / pixelRatio };
+    return { dataUrl, canvas: out, width: out.width / pixelRatio, height: out.height / pixelRatio };
   }
 
   // ---------- pratinjau ----------

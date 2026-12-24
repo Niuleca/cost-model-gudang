@@ -3,10 +3,12 @@
 import { Matrix4, Vector3 } from 'three';
 import ExcelJS from 'exceljs';
 import { RACK_DEFAULTS, isiPalet, daftarAngka } from './rack.js';
+import { garisUnderpass } from './gambarpeta.js';
 
 const TIANG = 0.09;
 export const NAMA_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const MENEMPEL = 1.5; // jarak antar baris di bawah ini = row spacer (digambar menempel), selebihnya gangway
+const CELAH_LEBAR = 0.45; // row spacer selebar ini (menyesuaikan pilar) digambar sebagai celah tipis
 
 // ---------- data dari model ----------
 function bacaRak(root) {
@@ -109,7 +111,11 @@ function susunPeta(root, rak) {
   }
   const daftar = [...tipe.values()].sort((a, b) => a.up - b.up || b.jumlah - a.jumlah);
   const nUp = daftar.filter((t) => t.up).length;
-  daftar.forEach((t, i) => (t.nama = t.up ? (nUp > 1 ? `Bay underpass ${t.palet}×${t.level}` : 'Bay di atas lorong') : i === 0 ? (daftar.length - nUp > 1 ? 'Bay utama' : 'Semua bay biasa') : `Bay ${t.palet} palet × ${t.level} level`));
+  // makin tinggi makin gelap; bay di atas underpass berwarna jingga. Warna ini dipakai peta dan gambar denah.
+  const biasa = daftar.filter((t) => !t.up).sort((a, b) => a.palet * a.level - b.palet * b.level);
+  biasa.forEach((t, i) => (t.warna = BIRU[Math.min(BIRU.length - 1, i + (biasa.length < 3 ? 1 : 0))]));
+  daftar.filter((t) => t.up).forEach((t) => (t.warna = JINGGA));
+  daftar.forEach((t, i) => (t.nama = t.up ? (nUp > 1 ? `Bay underpass ${t.palet}×${t.level}` : 'Bay di atas underpass') : i === 0 ? (daftar.length - nUp > 1 ? 'Bay utama' : 'Semua bay biasa') : `Bay ${t.palet} palet × ${t.level} level`));
   if (daftar.length === 1) daftar[0].nama = 'Semua bay';
   const kolom = [];
   const gangway = [];
@@ -121,7 +127,10 @@ function susunPeta(root, rak) {
       if (g > MENEMPEL) {
         kolom.push({ lorong: g });
         gangway.push(g);
-      } else spacer.push(g);
+      } else {
+        spacer.push(g);
+        if (g >= CELAH_LEBAR) kolom.push({ celah: g });
+      }
     }
     kolom.push({ bay: garis.map((k) => { const x = k === null ? null : petak[i].get(k); return x ? `${x.palet}|${x.level}|${x.up ? 1 : 0}` : null; }) });
   });
@@ -133,6 +142,10 @@ function susunPeta(root, rak) {
     arah: rak[0].arah,
     kolom,
     garis: garis.length,
+    // letak sebenarnya di denah, urut sama dengan kolom dan garis peta
+    pitch: q,
+    garisC: garis.map((i) => (i === null ? null : c1 - i * q)),
+    posisi: baris.map((b) => ({ t0: b.t0, t1: b.t1, bay: b.rak.flatMap((r) => r.bay.map((x) => ({ c: x.c, pitch: r.pitch, up: x.up, key: `${x.palet}|${x.level}|${x.up ? 1 : 0}` }))) })),
     tipe: daftar,
     baris: baris.length,
     jumlahBay: rak.reduce((s, r) => s + r.bay.length, 0),
@@ -206,7 +219,8 @@ export function isiBulan(cap, rencana, bulan) {
 // ---------- gaya ----------
 const TEPI = 'FF0E2841';
 const KUNING = 'FFFFF2B3';
-const BIRU = ['FFDCEAF7', 'FFEEF4FA', 'FFC9DDF0', 'FFE4E9F5', 'FFD3E7EC'];
+const BIRU = ['FFF1F6FB', 'FFDCEAF7', 'FFBFD7EE', 'FF9FC3E6', 'FF84B0DB'];
+const JINGGA = 'FFFFDDB3';
 const BIRU2 = 'FFA6CAEC';
 const HIJAU = 'FF47D359';
 const HIJAU2 = 'FFC1F0C8';
@@ -223,6 +237,8 @@ export function huruf(n) {
   for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
   return s;
 }
+// lebar kolom peta mengikuti jarak sebenarnya: gangway 3,3 m = 3,7; lorong samping 6 m = 6,7
+const lebarKolom = (k) => (k?.lorong ? Math.min(9, Math.max(3, (3.7 * k.lorong) / 3.3)) : k?.celah ? 1 : 5.5);
 const bulat = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 
 function penulis(ws) {
@@ -275,7 +291,8 @@ function lembarMapping(wb, a, o) {
   [2, 17, 13, 11].forEach((w, i) => (ws.getColumn(i + 1).width = w));
   for (let c = 5; c <= akhirKiri; c++) ws.getColumn(c).width = 11;
   ws.getColumn(akhirKiri + 1).width = 4;
-  for (let c = k0; c <= kz; c++) ws.getColumn(c).width = a.kolom[c - k0]?.lorong ? 3.7 : 5.5;
+  for (let c = k0; c <= kz; c++) ws.getColumn(c).width = lebarKolom(a.kolom[c - k0]);
+  ws.getColumn(kz + 1).width = 13;
 
   // hasil hitung (disimpan bersama rumus agar pratinjau tanpa Excel juga benar)
   const ppTipe = new Map(a.tipe.map((x) => [x.key, x.palet * x.level]));
@@ -312,11 +329,11 @@ function lembarMapping(wb, a, o) {
   const alamatTipe = new Map();
   a.tipe.forEach((x, i) => {
     const r = 7 + i;
-    label(`E${r}`, `G${r}`, x.nama);
+    label(`E${r}`, `G${r}`, x.nama, { fill: x.warna });
     t(`H${r}`, x.palet, { fill: KUNING });
     t(`I${r}`, x.level, { fill: KUNING });
     t(`J${r}`, F(`H${r}*I${r}`, x.palet * x.level), { bold: true });
-    alamatTipe.set(x.key, { ref: `$J$${r}`, warna: BIRU[i % BIRU.length] });
+    alamatTipe.set(x.key, { ref: `$J$${r}`, warna: x.warna });
   });
   // --- rencana inbound
   const rp = Math.max(12, 8 + a.tipe.length);
@@ -376,7 +393,8 @@ function lembarMapping(wb, a, o) {
     'Sel kuning bisa diubah; angka lain ikut menghitung.',
     'Nama bulan di atas peta CBM terisi otomatis per baris rak. Bisa diganti lewat pilihan di selnya.',
     a.arah === 'Y' ? 'Peta dilihat dari atas seperti denah. Satu kolom = satu baris rak, satu sel = satu bay.' : 'Peta dilihat dari atas, diputar 90°: sisi atas peta = sisi kanan denah. Satu kolom = satu baris rak, satu sel = satu bay.',
-    'Angka kecil di antara baris rak = lebar gangway dalam meter.',
+    'Angka kecil di antara baris rak = lebar gangway dalam meter. Celah tipis = row spacer yang lebih lebar.',
+    ...(o.gambar ? ['Gambar denah memakai nomor, angka PP, dan warna yang sama dengan peta PP; dibuat dari model saat ekspor.'] : []),
     ...(a.cbmBeda ? ['Isi palet antar rak berbeda; CBM per PP di atas adalah rata-ratanya.'] : []),
     ...(a.adaLantai ? [] : ['Lantai belum digambar di model; P dan L diambil dari batas rak.']),
     ...(o.blok > 0 ? [`Blok tumpuk ${o.blok.toLocaleString('id-ID')} PP di model tidak termasuk di peta ini.`] : []),
@@ -389,11 +407,12 @@ function lembarMapping(wb, a, o) {
   const kolAda = adaKol.map((i) => huruf(k0 + i));
   a.kolom.forEach((k, i) => {
     const c = huruf(k0 + i);
+    if (k.celah) return;
     if (!k.bay) {
       t(`${c}${p0 - 1}`, bulat(k.lorong), { size: 6, b: false, color: ABU, f: '0.0#' });
       return;
     }
-    t(`${c}${p0 - 1}`, ++no, { size: 8, b: false, color: ABU });
+    t(`${c}${p0 - 1}`, ++no, { size: 9, bold: true, b: false, color: TEPI });
     k.bay.forEach((key, j) => {
       if (!key) return;
       const tp = alamatTipe.get(key);
@@ -418,6 +437,18 @@ function lembarMapping(wb, a, o) {
       if (nk > 1) ws.mergeCells(`${A}${q + j}:${Z}${q + j}`);
       t(`${A}${q + j}`, 'lorong tengah', { b: false, size: 8, italic: true, color: ABU });
     }
+  }
+  // nomor bay (1 = paling depan), sisi depan/belakang, dan tanda underpass; sama dengan yang tertulis di gambar denah
+  const kn = huruf(akhirKiri + 1);
+  const bayAda = a.garisC.filter((x) => x !== null).length;
+  const naik = garisUnderpass(a).map((x) => a.garisC.findIndex((y) => y !== null && Math.abs(y - x.c) < a.pitch * 0.4)).filter((j) => j >= 0);
+  const sisi = a.arah === 'Y' ? ['BELAKANG', 'DEPAN'] : ['KANAN', 'KIRI'];
+  for (const q of [p0, c0]) {
+    let nomor = bayAda;
+    a.garisC.forEach((x, j) => x !== null && t(`${kn}${q + j}`, nomor--, { size: 8, b: false, color: ABU }));
+    for (const j of naik) t(`${huruf(kz + 1)}${q + j}`, '◄ UNDERPASS', { size: 9, bold: true, b: false, al: 'left', color: 'FFB45309' });
+    t(`${A}${q === p0 ? 1 : kode - 1}`, `▲ ${sisi[0]}`, { size: 9, bold: true, b: false, al: 'left', color: TEPI });
+    t(`${A}${q + n}`, `▼ ${sisi[1]}`, { size: 9, bold: true, b: false, al: 'left', color: TEPI });
   }
   // warna mengikuti kode bulan (juga saat kode diganti lewat pilihan)
   let pr = 1;
@@ -459,7 +490,7 @@ function lembarMapping(wb, a, o) {
   kotak(k0 + 3, k0 + 8, g + 5, F('C8', totalCBM), { f: N0, fill: HIJAU2, bold: true, tepi: true, al: 'right' });
   const akhir = Math.max(g + 5, rb + 3 + catatan.length);
   for (let r = 1; r <= akhir; r++) ws.getRow(r).height = 15;
-  ws.pageSetup = { orientation: 'landscape', paperSize: 8, fitToPage: true, fitToWidth: 1, fitToHeight: 1, margins: { left: 0.3, right: 0.3, top: 0.3, bottom: 0.3, header: 0.2, footer: 0.2 }, printArea: `A1:${huruf(kz)}${akhir}` };
+  ws.pageSetup = { orientation: 'landscape', paperSize: 8, fitToPage: true, fitToWidth: 1, fitToHeight: 1, margins: { left: 0.3, right: 0.3, top: 0.3, bottom: 0.3, header: 0.2, footer: 0.2 }, printArea: `A1:${huruf(kz + 1)}${akhir}` };
   return { nama: ws.name, plan: `C${rp + 1}`, target: `C${rp + 4}`, barisPP: `${A}${T}:${Z}${T}`, bay: `${A}${p0}:${Z}${p1}`, sqm, pp: totalPP, cbmPP: o.cbm, cbm: totalCBM, rencana: plan, tujuan: o.target > 0 ? o.target : 0, baris: a.baris, jumlahBay: a.jumlahBay };
 }
 

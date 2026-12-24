@@ -45,6 +45,7 @@ export function rackReport(root) {
       cx: b ? (b.min.x + b.max.x) / 2 : 0,
       cy: b ? (b.min.y + b.max.y) / 2 : 0,
       top: b ? b.max.z : 0,
+      kotak: b ? { x0: b.min.x, y0: b.min.y, x1: b.max.x, y1: b.max.y } : null,
       arah,
       tapak: round(m.panjangTotal * m.kedalaman, 4),
     });
@@ -349,10 +350,12 @@ export async function buildRackWorkbook(root, { judul = 'Tanpa judul', planImage
   // ----- Denah -----
   if (planImage) {
     const denah = wb.addWorksheet('Denah', { properties: { tabColor: { argb: PEACH } }, views: [{ showGridLines: false }] });
-    denah.getCell('A1').value = 'Denah (tampak atas, proyeksi paralel). Nomor = kolom No di sheet Daftar Rak. Grid lantai 1 m, garis tebal tiap 5 m.';
+    denah.getCell('A1').value = planImage.padat
+      ? 'Denah area rak (tampak atas). Nomor di dalam rak = kolom No di sheet Daftar Rak; nomor di atas = nomor baris, sama dengan Excel mapping. Perbesar (zoom) untuk membaca nomornya.'
+      : 'Denah (tampak atas, proyeksi paralel). Nomor = kolom No di sheet Daftar Rak.';
     denah.getCell('A1').font = { bold: true, color: { argb: NAVY } };
     const id = wb.addImage({ base64: planImage.dataUrl, extension: 'png' });
-    const scale = Math.min(1, 1100 / planImage.width);
+    const scale = Math.min(1, (planImage.padat ? 1900 : 1100) / planImage.width);
     denah.addImage(id, { tl: { col: 0, row: 1.5 }, ext: { width: planImage.width * scale, height: planImage.height * scale } });
   }
 

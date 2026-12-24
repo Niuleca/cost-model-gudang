@@ -6,9 +6,11 @@ import { buildRack, buildBlockLane, buildColumn, hitungLevel, tingkatBlok, isiPa
 import { tataRak, tataBlok, matriksKotak, arahDalam, TATA_DEFAULTS } from './tata.js';
 import { showDialog } from './dialog.js';
 import { dataMapping, buildMappingWorkbook, daftarRencana, NAMA_BULAN } from './mapping.js';
+import { gambarPeta } from './gambarpeta.js';
 
 const f2 = (v) => (Math.round(v * 100) / 100).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const f3 = (v) => (+v).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+const lebihkan = (k, t = 0.2) => ({ x0: k.x0 - t, y0: k.y0 - t, x1: k.x1 + t, y1: k.y1 + t });
 const bulat2 = (v) => Math.round(v * 100) / 100;
 const nf = (v) => Math.round(v).toLocaleString('id-ID');
 
@@ -463,14 +465,13 @@ export const GUDANG = {
     }
   },
 
-  // potongan denah per area tanpa atap/rangka, sorotan pilihan, dan label tulisan
-  denahMapping(daftar) {
+  // jalankan fn sementara atap/rangka (benda yang seluruhnya di atas 3 m), sorotan pilihan, dan label tulisan tidak tampil
+  tanpaAtap(fn) {
     const root = this.root;
     const kunci = ['faces', 'edges', 'instances', 'dims', 'guides', 'labels'];
     const pilih = Object.fromEntries(kunci.map((k) => [k, [...this.sel[k]]]));
     const label = root.labels;
     const disembunyikan = [];
-    const hasil = [];
     try {
       this.clearSelection(false);
       root.labels = new Map();
@@ -483,20 +484,45 @@ export const GUDANG = {
         }
       }
       this.refresh();
-      for (const a of daftar) {
-        const k = a.kotak;
-        const tepi = 0.2;
-        hasil.push(this.viewer.snapshotPlan(root, [], 2, { x0: k.x0 - tepi, y0: k.y0 - tepi, x1: k.x1 + tepi, y1: k.y1 + tepi }));
-      }
+      return fn();
     } catch (err) {
-      console.warn('denah mapping gagal dibuat', err);
+      console.warn('gambar denah gagal dibuat', err);
+      return null;
     } finally {
       disembunyikan.forEach((i) => (i.hidden = false));
       root.labels = label;
       for (const k of kunci) pilih[k].forEach((id) => this.sel[k].add(id));
       this.refresh();
     }
-    return hasil;
+  },
+
+  // gambar denah per area dengan nomor, angka, dan warna yang sama dengan peta PP
+  denahMapping(daftar) {
+    return this.tanpaAtap(() => daftar.map((a) => {
+      const kotak = lebihkan(a.kotak);
+      return gambarPeta(this.viewer.snapshotPlan(this.root, [], 3, kotak), kotak, [a], { putar: a.arah !== 'Y' });
+    })) || [];
+  },
+
+  // denah bernomor untuk Excel rak & RAB. Bila nomor bulat akan saling menumpuk (rak banyak), denah dipotong
+  // ke area rak dan nomor ditulis di dalam raknya, dengan nomor baris yang sama seperti di Excel mapping.
+  denahRak(racks) {
+    const b = this.root.bounds();
+    if (!b) return null;
+    const v = this.viewer;
+    const skala = 0.9 * Math.min(v.width / Math.max(0.1, b.max.x - b.min.x), v.height / Math.max(0.1, b.max.y - b.min.y));
+    const urut = [...racks].sort((p, q) => p.cx - q.cx);
+    const padat = urut.some((p, i) => {
+      for (let j = i + 1; j < urut.length && (urut[j].cx - p.cx) * skala < 24; j++) if (Math.abs(urut[j].cy - p.cy) * skala < 24) return true;
+      return false;
+    });
+    if (!padat) return v.snapshotPlan(this.root, racks.map((r) => ({ p: new THREE.Vector3(r.cx, r.cy, r.top), text: String(r.no) })));
+    return this.tanpaAtap(() => {
+      const area = dataMapping(this.root).area;
+      const kotak = lebihkan(area.map((a) => a.kotak).reduce((s, k) => ({ x0: Math.min(s.x0, k.x0), y0: Math.min(s.y0, k.y0), x1: Math.max(s.x1, k.x1), y1: Math.max(s.y1, k.y1) })));
+      const hasil = gambarPeta(v.snapshotPlan(this.root, [], 3, kotak), kotak, area, { isi: 'rak', rak: racks.map((r) => ({ ...r.kotak, no: r.no })) });
+      return { ...hasil, padat: true };
+    });
   },
 
   // ---------- grid kolom ----------

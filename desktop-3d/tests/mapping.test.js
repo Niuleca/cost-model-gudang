@@ -5,6 +5,7 @@ import ExcelJS from 'exceljs';
 import { Model } from '../src/model.js';
 import { buildRack } from '../src/rack.js';
 import { tataRak, matriksKotak } from '../src/tata.js';
+import { garisUnderpass } from '../src/gambarpeta.js';
 import { dataMapping, buildMappingWorkbook, daftarRencana, isiBulan, huruf } from '../src/mapping.js';
 
 const PALET = { panjangBay: 2.3, kedalaman: 1.1, paletPerBay: 2, tebalPalet: 0.165, tinggiBarang: 1.085, level: 6, jenisMuatan: 'polos' };
@@ -131,4 +132,41 @@ test('Excel mapping: satu rak saja, 12 bulan, dan rak tanpa lantai tetap bisa', 
   assert.equal(wb.worksheets[0].getCell('E12').value, 'Des');
   assert.equal(wb.worksheets[0].getCell('P12').value, 'Nov');
   assert.equal(dataMapping(new Model()).area.length, 0);
+});
+
+test('gambar denah dan peta angka memakai data yang sama: letak, warna, nomor bay, underpass', async () => {
+  const R = new Model();
+  lantai(R, 0, 0, 40, 50);
+  isiArea(R, { x0: 0, x1: 40, y0: 5, y1: 45 }, { arah: 'Y', underpassTiap: 7, celah: 0.8 }, 101);
+  const a = dataMapping(R).area[0];
+  const kol = a.kolom.filter((k) => k.bay);
+  assert.equal(a.posisi.length, kol.length);
+  // tiap bay di gambar jatuh di sel peta yang sama (baris ke-i, garis dengan letak c)
+  a.posisi.forEach((p, i) => {
+    assert.equal(p.bay.length, kol[i].bay.filter(Boolean).length);
+    for (const b of p.bay) {
+      const j = a.garisC.findIndex((c) => c !== null && Math.abs(c - b.c) < a.pitch * 0.4);
+      assert.equal(kol[i].bay[j], b.key);
+    }
+  });
+  // makin tinggi makin gelap; underpass berwarna lain
+  assert.equal(new Set(a.tipe.map((t) => t.warna)).size, a.tipe.length);
+  const up = garisUnderpass(a);
+  assert.equal(up.length, 1);
+  const j = a.garisC.findIndex((c) => c !== null && Math.abs(c - up[0].c) < 0.1);
+  // row spacer 0,8 m = celah tipis, bukan gangway
+  assert.ok(a.kolom.some((k) => k.celah === 0.8));
+  assert.ok(a.kolom.filter((k) => k.lorong).every((k) => k.lorong > 1.5));
+  const { data } = await buildMappingWorkbook({ area: [a], blok: 0 }, { judul: 'Uji', cbm: 1.3, kop: {}, area: [{ nama: 'A', rencana: [], target: 0 }] });
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(data);
+  const w = wb.worksheets[0];
+  const n = a.garisC.filter((c) => c !== null).length;
+  assert.equal(w.getCell('K3').value, n); // paling belakang
+  assert.equal(w.getCell('K' + (2 + a.garis)).value, 1); // paling depan
+  assert.match(w.getCell('L1').value, /BELAKANG/);
+  assert.match(w.getCell('L' + (3 + a.garis)).value, /DEPAN/);
+  const kanan = huruf(12 + Math.max(a.kolom.length, 21));
+  assert.match(w.getCell(kanan + (3 + j)).value, /UNDERPASS/);
+  assert.equal(w.getCell('L3').fill.fgColor.argb, a.tipe.find((t) => t.key === a.kolom[0].bay[0]).warna);
 });
