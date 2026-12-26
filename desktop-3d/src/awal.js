@@ -21,17 +21,18 @@ export const AWAL = {
   },
 
   dataDokumen() {
-    return JSON.stringify({ ...this.root.toJSON(), kamera: this.cameraState(), satuan: getUnit(), render: this.renderSettings, ...(this.mapping ? { mapping: this.mapping } : {}) });
+    return JSON.stringify({ ...this.root.toJSON(), kamera: this.cameraState(), satuan: getUnit(), render: this.renderSettings, ...(this.mapping ? { mapping: this.mapping } : {}), ...this.dataTambahan() });
   },
 
   // salinan cadangan terpisah: berkas milik pengguna tidak pernah ditimpa tanpa Ctrl+S
   async simpanOtomatis() {
     if (!window.esa?.otomatisTulis || !this.dirty || this.tool.stage > 0) return false;
-    const isi = JSON.stringify(this.root.toJSON());
+    const isi = JSON.stringify([this.root.toJSON(), this.dataTambahan()]);
     if (isi === this.otomatisTerakhir) return false;
     try {
       await window.esa.otomatisTulis({ data: this.dataDokumen(), path: this.filePath });
       this.otomatisTerakhir = isi;
+      this.statusOtomatis();
       return true;
     } catch (err) {
       this.flash('Simpan otomatis gagal: ' + err.message);

@@ -6,6 +6,15 @@ Aplikasi pemodelan 3D untuk Windows yang berjalan **offline**. Cara kerjanya men
 pemodelan "tarik-dorong" (push/pull) yang umum, dengan tampilan, ikon, dan nama sendiri.
 Dibuat khusus untuk merancang layout gudang dan nantinya dihubungkan ke perhitungan biaya.
 
+## 0.18.0
+
+- **Tampilan baru:** menu (Berkas, Ubah, Tampilan, Kamera, Gambar, Alat, Desain Gudang, Simulasi, Material & Cahaya, Pratinjau, Biaya & Penawaran, Utilitas, Jendela, Bantuan), bilah standar, bilah GUDANG, palet alat dua kolom, panel kanan yang bisa dilipat, dan bilah status (posisi palet, CBM, peringatan).
+- **Alat gambar baru:** Lasso, garis bebas, persegi panjang miring, busur dari pusat, busur 3 titik, juring, ikuti jalur (Follow Me), busur derajat, sumbu gambar, bidang potong, posisi kamera, jalan, lihat sekeliling.
+- **Bilah GUDANG:** bangunan, atap + rangka, lantai, mezzanine, office, loading dock (dinding ikut dilubangi), pintu, ramp, area segregasi, marka gang, jalur pejalan kaki, arsir, wizard layout otomatis, simulasi alat angkut & dock, dan penawaran ke Excel (tarif diisi sendiri).
+- **Peringatan aturan gudang** otomatis: reach truck 11 m, 1,2 m ke atap, 0,15 m ke beam, gang minimal 3,3 m, underpass 6 m, rak menumpuk. Batasnya bisa diubah.
+- **Lapisan (tag), Adegan, Gaya, Bayangan & Kabut, Outliner, Instruktur** di panel kanan.
+- **Impor dan ekspor DWG / DXF** (berkas CAD masuk sebagai garis di lantai, terkunci, untuk dijiplak).
+
 ## 0.17.0
 
 - **Jarak Otomatis (J):** tunjuk satu permukaan (atas barang, sisi rak, bawah beam, lantai) dan jarak tegak lurus ke benda terdekat di depannya langsung tampil. Klik untuk menyimpan ukurannya. Beam di tepi barang tetap terbaca walau kursor di tengah barang.

@@ -9,6 +9,9 @@ export const AXES = {
   z: { dir: new THREE.Vector3(0, 0, 1), color: THEME.axisZ, label: 'Sejajar sumbu Z' },
 };
 
+// titik asal sumbu gambar (bisa dipindah dengan alat Sumbu)
+export const ASAL = new THREE.Vector3();
+
 const LABELS = {
   endpoint: 'Titik ujung',
   midpoint: 'Titik tengah',
@@ -98,9 +101,9 @@ export function infer(viewer, model, sx, sy, opts = {}) {
   }
 
   // titik asal
-  const so = viewer.toScreen(new THREE.Vector3());
+  const so = viewer.toScreen(ASAL);
   if (!so.behind && Math.hypot(so.x - sx, so.y - sy) < 10) {
-    return { point: new THREE.Vector3(), type: 'origin', label: LABELS.origin, face };
+    return { point: ASAL.clone(), type: 'origin', label: LABELS.origin, face };
   }
 
   // inferensi sumbu dari titik awal

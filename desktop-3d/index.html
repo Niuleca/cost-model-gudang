@@ -3,48 +3,44 @@
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
-  <title>Esa — Layout Gudang 3D</title>
+  <title>Esa — Tanpa Judul</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header id="topbar">
-    <div class="brand"><img class="brand-mark" src="assets/logo.png" alt="" />Esa</div>
+  <header id="menurow">
+    <img class="brand-mark" src="assets/logo.png" alt="Esa" />
     <div id="menubar"></div>
-    <div class="sep"></div>
-    <div class="group" id="file-actions"></div>
-    <div class="sep"></div>
-    <div class="group" id="edit-actions"></div>
-    <div class="sep"></div>
-    <div class="group" id="view-actions"></div>
-    <div class="spacer"></div>
-    <div id="docname">Tanpa judul</div>
+    <div id="docname">Tanpa Judul — Meter</div>
   </header>
+  <div class="toolrow" id="bar-std"></div>
+  <div class="toolrow" id="bar-gudang"><span class="rowlabel">GUDANG</span></div>
   <main>
     <nav id="toolbar"></nav>
     <section id="viewport">
       <div id="marker" class="marker"><span class="marker-dot"></span><span class="marker-label"></span></div>
       <div id="selbox"></div>
       <svg id="dims"></svg>
+      <svg id="lasso"><path></path></svg>
       <div id="toast"></div>
     </section>
     <aside id="panel">
-      <h3>Pustaka Komponen</h3>
-      <div id="library" class="info"></div>
-      <h3>Komponen &amp; Rak</h3>
-      <div id="components" class="info"></div>
-      <h3>Warna &amp; Material</h3>
-      <div id="materials"></div>
-      <h3>Info Pilihan</h3>
-      <div id="info-sel" class="info"></div>
-      <h3>Ringkasan Model</h3>
-      <div id="info-model" class="info"></div>
-      <h3>Pintasan</h3>
-      <div class="shortcuts" id="shortcuts"></div>
+      <div class="sec" data-sec="info"><h3>Info Entitas</h3><div class="isi"><div id="info-sel" class="info"></div><div id="info-kapasitas" class="info"></div><div class="info"><details><summary>Ringkasan model</summary><div id="info-model"></div></details></div></div></div>
+      <div class="sec" data-sec="warn"><h3 id="judul-warn">Peringatan (0)</h3><div class="isi"><div id="peringatan"></div></div></div>
+      <div class="sec" data-sec="lapisan"><h3>Lapisan (Tag)</h3><div class="isi"><div id="lapisan"></div></div></div>
+      <div class="sec" data-sec="material"><h3>Material</h3><div class="isi"><div id="materials"></div></div></div>
+      <div class="sec" data-sec="komponen"><h3>Komponen</h3><div class="isi"><div id="components"></div><div id="library"></div></div></div>
+      <div class="sec" data-sec="adegan"><h3>Adegan</h3><div class="isi"><div id="adegan"></div></div></div>
+      <div class="sec" data-sec="gaya"><h3>Gaya</h3><div class="isi"><div id="gaya"></div></div></div>
+      <div class="sec" data-sec="bayangan"><h3>Bayangan &amp; Kabut</h3><div class="isi"><div id="bayangan"></div></div></div>
+      <div class="sec" data-sec="outliner"><h3>Outliner</h3><div class="isi"><div id="outliner"></div></div></div>
+      <div class="sec" data-sec="instruktur"><h3>Instruktur</h3><div class="isi"><div id="instruktur"><b id="alat-nama"></b><div id="hint"></div><div class="petunjuk">Tombol tengah: orbit · Shift+tengah: geser · Roda: zoom · Klik kanan: menu</div></div><div class="shortcuts" id="shortcuts"></div></div></div>
     </aside>
   </main>
   <footer id="statusbar">
-    <div id="hint"></div>
-    <div id="vcb"><label id="vcb-label">Ukuran</label><div id="vcb-value"></div></div>
+    <div id="status-kiri">Siap</div>
+    <div id="status-pp">0 posisi palet · 0,0 CBM</div>
+    <button id="status-warn" class="ok-text" type="button">✓ Tidak ada peringatan</button>
+    <div id="vcb"><label id="vcb-label">Jarak</label><div id="vcb-value"></div></div>
   </footer>
   <input type="file" id="file-input" accept=".esa,.rancang,.json" hidden />
   <script src="dist/app.js"></script>

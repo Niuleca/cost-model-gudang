@@ -330,7 +330,7 @@ export class RectTool extends Tool {
     this.plane = new THREE.Plane().setFromNormalAndCoplanarPoint(this.n, this.p1);
   }
   datar() {
-    this.basis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0));
+    this.basis(AXES.x.dir, AXES.y.dir);
     this.tegak = false;
   }
   // persegi tegak yang memuat arah mendatar h (sejajar sumbu bila hampir sejajar)

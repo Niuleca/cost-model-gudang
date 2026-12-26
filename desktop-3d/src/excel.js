@@ -308,7 +308,7 @@ export async function buildRackWorkbook(root, { judul = 'Tanpa judul', planImage
     line('SPR capacity per bay', t.tingkat * t.paletPerBay, 'palet', 'Level × palet per level');
     line('Tinggi rak', t.tinggi, 'm', 'Tinggi tiang', { fmt: '0.00' });
   } else {
-    ringkas.getCell(r++, 2).value = 'Belum ada rak di model. Buat lewat menu Gudang › Buat Rak Palet.';
+    ringkas.getCell(r++, 2).value = 'Belum ada rak di model. Buat lewat menu Desain Gudang › Buat Rak Palet.';
   }
   r++;
   ringkas.getCell(r, 2).value = 'Rincian per rak ada di sheet "Daftar Rak", per jenis di "Per Jenis", dan gambar denah bernomor di "Denah".';

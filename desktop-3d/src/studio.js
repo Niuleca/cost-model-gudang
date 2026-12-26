@@ -114,7 +114,7 @@ export class Studio {
         ${row('Ketinggian', rng('elevasi', 2, 90, 1, (v) => v + '°'))}
         ${row('Kekuatan matahari', rng('matahariKuat', 0, 8, 0.1))}
         ${row('Bayangan', chk('bayangan'))}
-        ${row('Lampu dari komponen Lampu', chk('lampu'), st.lampu ? `${st.lampu} lampu di model.` : 'Belum ada lampu. Tambahkan lewat Gudang › Tambah Lampu.')}
+        ${row('Lampu dari komponen Lampu', chk('lampu'), st.lampu ? `${st.lampu} lampu di model.` : 'Belum ada lampu. Tambahkan lewat Desain Gudang › Peralatan & Orang › Tambah Lampu.')}
         ${row('Kekuatan lampu', rng('lampuKuat', 0, 4, 0.05))}
         ${row('Eksposur', rng('eksposur', -3, 3, 0.1, (v) => (v > 0 ? '+' : '') + v + ' EV'))}
         ${row('White balance', rng('suhu', 2500, 10000, 100, (v) => v + ' K'), 'Angka kecil = gambar lebih biru (untuk lampu hangat), besar = lebih hangat.')}
@@ -196,7 +196,7 @@ export class Studio {
     if (a === 'orientasi') {
       this.close();
       app.setFaceStyle('orientasi');
-      return app.flash('Sisi depan = putih, sisi belakang = biru. Pilih bidang biru lalu Edit › Balik Bidang. Buka lagi lewat Render › Studio Render.', 7000);
+      return app.flash('Sisi depan = putih, sisi belakang = biru. Pilih bidang biru lalu Utilitas › Balik Bidang. Buka lagi lewat Pratinjau › Studio Render.', 7000);
     }
     if (a === 'mata') {
       app.eyeLevel();

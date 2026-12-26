@@ -1,17 +1,18 @@
 {
   "name": "esa-gudang-3d",
   "productName": "Esa",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "description": "Aplikasi desktop pemodelan 3D untuk layout gudang (offline)",
   "main": "main.cjs",
   "private": true,
   "scripts": {
-    "build": "esbuild src/app.js --bundle --format=iife --outfile=dist/app.js",
+    "build": "esbuild src/app.js --bundle --format=iife --keep-names --outfile=dist/app.js",
     "start": "npm run build && electron .",
     "test": "node --test tests/*.test.js",
     "dist:win": "npm run build && electron-packager . Esa --icon=build/icon.ico --app-copyright=Esa --win32metadata.CompanyName=Esa --platform=win32 --arch=x64 --out=release --overwrite --ignore=^/src --ignore=^/release --ignore=^/tests --ignore=^/node_modules --asar"
   },
   "devDependencies": {
+    "@node-projects/acad-ts": "3.10.0",
     "@electron/packager": "^18.3.6",
     "electron": "^33.2.1",
     "esbuild": "^0.24.2",

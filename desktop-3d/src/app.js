@@ -24,36 +24,16 @@ import { buildPerson, buildLamp, PERAN, POSE, LAMPU, rng, randomPose } from './p
 import { parseAsset, inspectAsset, guessUnit, assetToModel, IMPORT_EXT, MAX_TRIANGLES } from './importer.js';
 import { RenderEngine } from './render.js';
 import { Studio, renderSettings } from './studio.js';
+import { UI, ALAT_BARU, JUDUL_ALAT } from './ui.js';
+import { GUDANG2 } from './gudang2.js';
+import { menuEsa } from './menudef.js';
 
-const TOOLBAR = [
-  ['select', 'Pilih', 'Spasi', T.SelectTool],
-  ['erase', 'Hapus', 'E', T.EraseTool],
-  ['paint', 'Cat (warna & material)', 'B', T.PaintTool],
-  ['component', 'Buat komponen', 'G', null],
-  '-',
-  ['line', 'Garis', 'L', T.LineTool],
-  ['arc', 'Busur 2 titik', 'A', T2.ArcTool],
-  ['rect', 'Persegi panjang', 'R', T.RectTool],
-  ['circle', 'Lingkaran', 'C', T2.CircleTool],
-  ['polygon', 'Poligon', '', T2.PolygonTool],
-  '-',
-  ['move', 'Pindah / Salin', 'M', T.MoveTool],
-  ['pushpull', 'Tarik/Dorong (Push/Pull)', 'P', T.PushPullTool],
-  ['rotate', 'Putar', 'Q', T2.RotateTool],
-  ['scale', 'Skala', 'S', T2.ScaleTool],
-  ['offset', 'Offset', 'F', T2.OffsetTool],
-  '-',
-  ['tape', 'Meteran & garis bantu', 'T', T.TapeTool],
-  ['dim', 'Ukuran (dimensi)', 'D', T.DimTool],
-  ['celah', 'Jarak otomatis (tunjuk satu permukaan)', 'J', T.CelahTool],
-  ['text', 'Teks keterangan (label kecil)', '', T2.TextTool],
-  ['tulisan', 'Tulisan 3D (ukuran huruf bisa diatur)', '', 'buatTulisan'],
-  '-',
-  ['orbit', 'Orbit', 'O', T.OrbitTool],
-  ['pan', 'Geser pandangan', 'H', T.PanTool],
-  ['zoom', 'Zoom', 'Z', T.ZoomTool],
-  ['zoomwin', 'Zoom jendela', '', T2.ZoomWindowTool],
-];
+// alat lama yang sudah ada; alat tambahan ada di ALAT_BARU (ui.js)
+const ALAT = {
+  select: T.SelectTool, erase: T.EraseTool, paint: T.PaintTool, line: T.LineTool, arc: T2.ArcTool, rect: T.RectTool, circle: T2.CircleTool, polygon: T2.PolygonTool,
+  move: T.MoveTool, pushpull: T.PushPullTool, rotate: T2.RotateTool, scale: T2.ScaleTool, offset: T2.OffsetTool, tape: T.TapeTool, dim: T.DimTool, celah: T.CelahTool,
+  text: T2.TextTool, orbit: T.OrbitTool, pan: T.PanTool, zoom: T.ZoomTool, zoomwin: T2.ZoomWindowTool, place: T.PlaceTool, area: T.AreaTool,
+};
 
 const KEYMAP = { ' ': 'select', l: 'line', r: 'rect', p: 'pushpull', m: 'move', e: 'erase', t: 'tape', d: 'dim', j: 'celah', b: 'paint', o: 'orbit', h: 'pan', z: 'zoom', a: 'arc', c: 'circle', q: 'rotate', s: 'scale', f: 'offset' };
 
@@ -85,12 +65,15 @@ class App {
     this.studio = new Studio(this, this.renderEngine);
     setUnit((localStorage.getItem('esa.satuan') || localStorage.getItem('rancang.satuan')) || 'm');
     this.viewer.balikOrbit = localStorage.getItem('esa.balikOrbit') === '1';
-    this.viewer.setBackdrop(localStorage.getItem('esa.latar') || 'langit-putih');
+    this.viewer.setBackdrop(localStorage.getItem('esa.latar2') || 'abu');
     this.tampilGrid(localStorage.getItem('esa.grid') === '1'); // lantai polos kecuali pengguna menyalakan grid
+    this.siapkanDokumen();
     this.buildUI();
     this.bindEvents();
     this.setTool('select');
     this.refresh();
+    this.gambarPeringatan();
+    this.setDirty(false);
     this.viewer.zoomExtents(this.model);
   }
 
@@ -105,43 +88,8 @@ class App {
 
   // ---------- UI ----------
   buildUI() {
-    const tb = document.getElementById('toolbar');
-    for (const t of TOOLBAR) {
-      if (t === '-') {
-        tb.insertAdjacentHTML('beforeend', '<div class="tsep"></div>');
-        continue;
-      }
-      const [name, title, key, Cls] = t;
-      const label = key ? `${title} (${key})` : title;
-      if (!Cls || typeof Cls === 'string') { // tombol perintah, bukan alat
-        tb.appendChild(this.iconButton(name, label, () => (Cls ? this[Cls]() : this.makeDefinition('component')), key));
-        continue;
-      }
-      this.tools[name] = new Cls(this);
-      const b = this.iconButton(name, label, () => this.setTool(name), key.length === 1 ? key : '');
-      b.dataset.tool = name;
-      tb.appendChild(b);
-    }
-    this.tools.place = new T.PlaceTool(this);
-    this.tools.area = new T.AreaTool(this);
-    const fa = document.getElementById('file-actions');
-    fa.append(
-      this.iconButton('new', 'Baru (Ctrl+N)', () => this.newFile()),
-      this.iconButton('open', 'Buka (Ctrl+O)', () => this.openFile()),
-      this.iconButton('save', 'Simpan (Ctrl+S)', () => this.saveFile()),
-      this.iconButton('export', 'Ekspor OBJ', () => this.exportFile())
-    );
-    const ea = document.getElementById('edit-actions');
-    ea.append(this.iconButton('undo', 'Urungkan (Ctrl+Z)', () => this.undo()), this.iconButton('redo', 'Ulangi (Ctrl+Y)', () => this.redo()));
-    const va = document.getElementById('view-actions');
-    va.append(
-      this.iconButton('iso', 'Pandangan iso', () => this.setView('iso')),
-      this.iconButton('top', 'Pandangan atas (denah)', () => this.setView('atas')),
-      this.iconButton('front', 'Pandangan depan', () => this.setView('depan')),
-      this.iconButton('side', 'Pandangan kanan', () => this.setView('kanan')),
-      this.iconButton('extents', 'Zoom semua (Shift+Z)', () => this.zoomAll()),
-      (this.parallelBtn = this.iconButton('parallel', 'Proyeksi paralel / perspektif (V)', () => this.setParallel(!this.viewer.parallel)))
-    );
+    for (const [name, Cls] of Object.entries({ ...ALAT, ...ALAT_BARU })) this.tools[name] = new Cls(this);
+    this.buatBilah();
     const sc = [
       ['Spasi', 'Pilih'], ['L', 'Garis'], ['R', 'Persegi'], ['P', 'Push/Pull'], ['Ctrl / Alt (Push/Pull)', 'Bidang asal tetap / Stretch'], ['Klik 2x (Push/Pull)', 'Ulangi jarak'], ['M', 'Pindah'], ['Ctrl', 'Salin (saat pindah)'],
       ['E', 'Hapus'], ['T', 'Meteran'], ['D', 'Ukuran (dimensi)'], ['J', 'Jarak otomatis'], ['B', 'Cat (Alt = ambil)'], ['O / H / Z', 'Orbit / Geser / Zoom'], ['Tengah / kanan + seret', 'Orbit (di titik kursor)'],
@@ -151,201 +99,13 @@ class App {
     document.getElementById('shortcuts').innerHTML = sc.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('');
     this.buildMaterialPanel();
     this.buildLibrary();
-    this.menu = buildMenuBar(document.getElementById('menubar'), this.menuDefinition());
-  }
-
-  // ---------- menu seperti aplikasi desktop ----------
-  menuDefinition() {
-    const tool = (id, label, key) => ({ label, key, action: () => this.setTool(id), checked: () => this.tool?.name === id });
-    const view = (id, label) => ({ label, action: () => this.setView(id) });
-    const unit = (u, label) => ({ label, action: () => this.setUnitPref(u), checked: () => getUnit() === u });
-    const style = (id, label) => ({ label, action: () => this.setFaceStyle(id), checked: () => this.viewer.faceStyle === id });
-    const anySel = () => Object.values(this.sel).some((x) => x.size);
-    const instSel = () => this.sel.instances.size > 0;
-    const adaPilihan = () => this.sel.instances.size > 0 || this.sel.faces.size > 0 || this.sel.edges.size > 0;
-    return [
-      { label: 'Berkas', items: [
-        { label: 'Baru', key: 'Ctrl+N', action: () => this.newFile() },
-        { label: 'Buka…', key: 'Ctrl+O', action: () => this.openFile() },
-        '-',
-        { label: 'Simpan', key: 'Ctrl+S', action: () => this.saveFile() },
-        { label: 'Simpan Sebagai…', key: 'Ctrl+Shift+S', action: () => this.saveFile(true) },
-        { label: 'Kembalikan ke Versi Tersimpan', action: () => this.revertFile(), enabled: () => !!this.filePath && !!window.esa },
-        { label: 'Impor Model 3D…', action: () => this.importModel() },
-        '-',
-        { label: 'Ekspor', items: [
-          { label: 'Model 3D (OBJ)…', action: () => this.exportFile() },
-          { label: 'Model 3D (STL, mm)…', action: () => this.exportSTLFile() },
-          { label: 'Gambar Pandangan (PNG)…', action: () => this.exportImage() },
-          '-',
-          { label: 'Rak & Palet ke Excel…', action: () => this.exportExcel() },
-          { label: 'Mapping PP & CBM ke Excel…', action: () => this.eksporMapping() },
-        ] },
-        { label: 'Cetak…', key: 'Ctrl+P', action: () => this.printView() },
-        '-',
-        { label: 'Keluar', action: () => window.close() },
-      ] },
-      { label: 'Edit', items: [
-        { label: 'Urungkan', key: 'Ctrl+Z', action: () => this.undo(), enabled: () => this.undoStack.length > 0 },
-        { label: 'Ulangi', key: 'Ctrl+Y', action: () => this.redo(), enabled: () => this.redoStack.length > 0 },
-        '-',
-        { label: 'Potong', key: 'Ctrl+X', action: () => this.cutSelection(), enabled: anySel },
-        { label: 'Salin', key: 'Ctrl+C', action: () => this.copySelection(), enabled: anySel },
-        { label: 'Tempel', key: 'Ctrl+V', action: () => this.paste(false), enabled: () => !!this.clipboard },
-        { label: 'Tempel di Tempat', key: 'Ctrl+Shift+V', action: () => this.paste(true), enabled: () => !!this.clipboard },
-        { label: 'Hapus', key: 'Del', action: () => this.deleteSelection(), enabled: anySel },
-        '-',
-        { label: 'Pilih Semua', key: 'Ctrl+A', action: () => this.selectAll() },
-        { label: 'Batalkan Pilihan', key: 'Ctrl+T', action: () => this.clearSelection() },
-        '-',
-        { label: 'Sembunyikan', key: 'Ctrl+H', action: () => this.setHidden(true), enabled: instSel },
-        { label: 'Tampilkan', items: () => this.menuTampilkan(), enabled: () => this.adaTersembunyi() },
-        { label: 'Tampilkan Semua', key: 'Ctrl+Shift+H', action: () => this.unhideAll(), enabled: () => this.adaTersembunyi() },
-        { label: 'Kunci', action: () => this.setLocked(true), enabled: instSel },
-        { label: 'Buka Kunci', action: () => this.setLocked(false), enabled: instSel },
-        '-',
-        { label: 'Buat Grup', key: 'Ctrl+G', action: () => this.makeDefinition('group'), enabled: () => !this.ctx },
-        { label: 'Buat Komponen…', key: 'G', action: () => this.makeDefinition('component'), enabled: () => !this.ctx },
-        { label: 'Edit Grup/Komponen', action: () => this.enterEdit([...this.sel.instances][0]), enabled: () => this.sel.instances.size === 1 },
-        { label: 'Tutup Grup/Komponen', key: 'Esc', action: () => this.exitEdit(), enabled: () => !!this.ctx },
-        { label: 'Pecah (Explode)', action: () => this.explodeSelection(), enabled: instSel },
-        { label: 'Putar & Balik Arah', items: this.menuPutarBalik().map((it) => (it === '-' ? it : { ...it, enabled: adaPilihan })) },
-        '-',
-        { label: 'Hapus Semua Garis Bantu', action: () => this.clearGuides(), enabled: () => this.model.guides.size > 0 },
-        '-',
-        { label: 'Potong Bidang (Intersect Faces)', items: [
-          { label: 'Dengan model', action: () => this.intersectSelection(false) },
-          { label: 'Dengan pilihan', action: () => this.intersectSelection(true), enabled: () => this.sel.faces.size > 1 },
-        ] },
-        { label: 'Balik Bidang', action: () => this.reverseSelectedFaces(), enabled: () => this.sel.faces.size > 0 },
-        { label: 'Haluskan Garis', action: () => this.softenSelected(true), enabled: () => this.sel.edges.size > 0 },
-        { label: 'Tegaskan Garis', action: () => this.softenSelected(false), enabled: () => this.sel.edges.size > 0 },
-      ] },
-      { label: 'Tampilan', items: [
-        { label: 'Grid lantai (kotak-kotak)', action: () => this.toggleGrid('grid'), checked: () => this.viewer.grid.children[0].visible },
-        { label: 'Sumbu', action: () => this.toggleGrid('axes'), checked: () => this.viewer.grid.children[2].visible },
-        { label: 'Garis bantu', action: () => this.toggleGuides(), checked: () => this.viewer.guidesVisible },
-        { label: 'Garis halus (tersembunyi)', action: () => this.toggleSoft(), checked: () => this.viewer.showSoft },
-        { label: 'Latar', items: [
-          ...[['langit-putih', 'Langit + lantai putih'], ['langit-hitam', 'Langit + lantai hitam'], ['putih', 'Putih polos'], ['hitam', 'Hitam polos'], ['krem', 'Krem (lama)']].map(([id, label]) => ({ label, action: () => this.setBackdrop(id), checked: () => this.viewer.latar === id })),
-        ] },
-        { label: 'Balik arah orbit atas/bawah', action: () => this.toggleOrbitFlip(), checked: () => !!this.viewer.balikOrbit },
-        { label: 'Panel kanan', action: () => this.togglePanel(), checked: () => !document.body.classList.contains('no-panel') },
-        '-',
-        { label: 'Gaya Bidang', items: [
-          { label: 'X-ray (tembus pandang)', action: () => this.toggleXray(), checked: () => !!this.viewer.xray },
-          '-',
-          style('rangka', 'Rangka (wireframe)'),
-          style('garis', 'Garis tersembunyi'),
-          style('warna', 'Berwarna'),
-          style('tekstur', 'Berwarna dengan tekstur'),
-          style('monokrom', 'Monokrom'),
-          '-',
-          style('orientasi', 'Orientasi bidang (depan/belakang)'),
-        ] },
-        '-',
-        { label: 'Satuan', items: [unit('m', 'Meter (m)'), unit('cm', 'Sentimeter (cm)'), unit('mm', 'Milimeter (mm)')] },
-      ] },
-      { label: 'Kamera', items: [
-        { label: 'Sebelumnya', action: () => this.prevCamera(), enabled: () => this.camIdx > 0 },
-        { label: 'Berikutnya', action: () => this.nextCamera(), enabled: () => this.camIdx < this.camHist.length - 1 },
-        '-',
-        { label: 'Proyeksi Paralel', key: 'V', action: () => this.setParallel(true), checked: () => this.viewer.parallel },
-        { label: 'Perspektif', action: () => this.setParallel(false), checked: () => !this.viewer.parallel },
-        { label: 'Denah (atas + paralel)', key: 'Shift+T', action: () => this.planView() },
-        '-',
-        { label: 'Pandangan Standar', items: [
-          view('iso', 'Iso'),
-          view('atas', 'Atas'),
-          view('depan', 'Depan'),
-          view('kanan', 'Kanan'),
-          view('belakang', 'Belakang'),
-          view('kiri', 'Kiri'),
-        ] },
-        '-',
-        tool('orbit', 'Orbit', 'O'),
-        tool('pan', 'Geser', 'H'),
-        tool('zoom', 'Zoom', 'Z'),
-        tool('zoomwin', 'Zoom Jendela'),
-        { label: 'Zoom Semua', key: 'Shift+Z', action: () => this.zoomAll() },
-      ] },
-      { label: 'Gambar', items: [
-        tool('line', 'Garis', 'L'),
-        tool('arc', 'Busur 2 Titik', 'A'),
-        '-',
-        tool('rect', 'Persegi Panjang', 'R'),
-        tool('circle', 'Lingkaran', 'C'),
-        tool('polygon', 'Poligon'),
-      ] },
-      { label: 'Alat', items: [
-        tool('select', 'Pilih', 'Spasi'),
-        tool('erase', 'Hapus', 'E'),
-        tool('paint', 'Cat', 'B'),
-        '-',
-        tool('move', 'Pindah / Salin', 'M'),
-        tool('rotate', 'Putar', 'Q'),
-        tool('scale', 'Skala', 'S'),
-        tool('pushpull', 'Tarik/Dorong', 'P'),
-        tool('offset', 'Offset', 'F'),
-        '-',
-        tool('tape', 'Meteran & Garis Bantu', 'T'),
-        tool('dim', 'Ukuran (Dimensi)', 'D'),
-        tool('celah', 'Jarak Otomatis', 'J'),
-        tool('text', 'Teks Keterangan (label)'),
-        { label: 'Tulisan 3D…', action: () => this.buatTulisan() },
-      ] },
-      { label: 'Gudang', items: [
-        { label: 'Buat Rak Palet…', action: () => this.createRack() },
-        { label: 'Rak Massal di Area…', action: () => this.rakMassal(false) },
-        { label: 'Rak Massal di area terakhir…', action: () => this.rakMassal(true), enabled: () => !!this.lastAreaRak },
-        { label: 'Blok Tumpuk (Block Stack) di Area…', action: () => this.blokTumpuk(false) },
-        { label: 'Blok Tumpuk di area terakhir…', action: () => this.blokTumpuk(true), enabled: () => !!this.lastAreaBlok },
-        { label: 'Grid Kolom / Pilar…', action: () => this.gridKolom() },
-        '-',
-        { label: 'Pilih Semua Rak', action: () => this.selectAllRacks() },
-        { label: 'Pilih Semua Blok Tumpuk', action: () => this.selectAllRacks('blok') },
-        '-',
-        { label: 'Tambah Orang…', action: () => this.createPeople() },
-        { label: 'Variasikan Orang Terpilih', items: [
-          { label: 'Ganti warna pakaian', action: () => this.varyPeople(false), enabled: () => this.selectedPeople().length > 0 },
-          { label: 'Ganti warna & pose', action: () => this.varyPeople(true), enabled: () => this.selectedPeople().length > 0 },
-        ] },
-        { label: 'Tambah Lampu…', action: () => this.createLamp() },
-        '-',
-        { label: 'Impor Model 3D (OBJ, FBX, GLB)…', action: () => this.importModel() },
-        '-',
-        { label: 'Harga, Link & RAB…', action: () => this.daftarRab() },
-        { label: 'Hitung Kebutuhan (WiFi, CCTV, Listrik)…', action: () => this.hitungKebutuhan() },
-        { label: 'Tampilkan Label Harga', action: () => this.setLabelHarga(!this.labelHarga), checked: () => !!this.labelHarga },
-        '-',
-        { label: 'Ekspor Mapping PP & CBM ke Excel…', action: () => this.eksporMapping() },
-        { label: 'Ekspor Rak, RAB & Utilitas ke Excel…', action: () => this.exportExcel() },
-      ] },
-      { label: 'Render', items: [
-        { label: 'Studio Render…', key: 'F9', action: () => this.studio.open() },
-        { label: 'Render Uji Cepat', action: () => this.quickRender() },
-        '-',
-        { label: 'Persiapan Scene…', action: () => this.studio.open('persiapan') },
-        { label: 'Pencahayaan & Kamera…', action: () => this.studio.open('cahaya') },
-        { label: 'Pengaturan Kualitas…', action: () => this.studio.open('kualitas') },
-        { label: 'Render Elements / Pass…', action: () => this.studio.open('pass') },
-        '-',
-        { label: 'Periksa Orientasi Bidang', action: () => this.setFaceStyle(this.viewer.faceStyle === 'orientasi' ? 'tekstur' : 'orientasi'), checked: () => this.viewer.faceStyle === 'orientasi' },
-        { label: 'Hapus Objek Tersembunyi', action: () => this.deleteHidden(), enabled: () => [...this.root.instances.values()].some((i) => i.hidden) },
-        { label: 'Bersihkan Komponen Tak Terpakai', action: () => this.purgeUnused() },
-        '-',
-        { label: 'Kamera Setinggi Mata (1,6 m)', action: () => this.eyeLevel() },
-      ] },
-      { label: 'Bantuan', items: [
-        { label: 'Pintasan Keyboard', action: () => this.showPanelSection('shortcuts') },
-        { label: 'Tentang Esa', action: () => { const g = this.viewer.gpuInfo(); alert(`Esa 0.17.0\nPemodelan 3D offline untuk layout gudang.\n\nKartu grafis: ${g.name}${g.software ? '\n(Peringatan: 3D digambar oleh prosesor, bukan kartu grafis, sehingga orbit/geser bisa lambat. Coba perbarui driver kartu grafis.)' : ''}`); } },
-      ] },
-    ];
+    this.siapkanPanel();
+    this.menu = buildMenuBar(document.getElementById('menubar'), menuEsa(this));
   }
 
   setBackdrop(id) {
     this.viewer.setBackdrop(id);
-    try { localStorage.setItem('esa.latar', id); } catch {}
+    try { localStorage.setItem('esa.latar2', id); } catch {}
     this.refresh();
   }
 
@@ -571,7 +331,7 @@ class App {
     this.flash(jenis === 'balik' ? `Dibalik arah sumbu ${nama}` : `Diputar ${Math.round(THREE.MathUtils.radToDeg(angle))}° pada sumbu ${nama}`);
   }
 
-  // submenu putar & balik (dipakai di menu Edit dan klik kanan)
+  // submenu putar & balik (dipakai di menu Ubah dan klik kanan)
   menuPutarBalik() {
     return [
       { label: 'Putar 90° ke kiri', action: () => this.rotateSelection(Math.PI / 2) },
@@ -666,7 +426,7 @@ class App {
     const last = this.lastLamp || { jenis: 'highbay', tinggi: 9, lumen: 20000, suhu: 5000, beberapa: true };
     const r = await showDialog({
       title: 'Tambah Lampu',
-      note: 'Lampu menyala saat render (Render › Studio Render). Klik lantai untuk menempatkan; lampu otomatis berada di tinggi pasang.',
+      note: 'Lampu menyala saat render (Pratinjau › Studio Render). Klik lantai untuk menempatkan; lampu otomatis berada di tinggi pasang.',
       fields: [
         { key: 'jenis', label: 'Jenis', type: 'select', value: last.jenis, options: LAMPU.map((l) => ({ value: l.id, label: l.nama })) },
         { key: 'tinggi', label: 'Tinggi pasang (dari lantai)', type: 'number', value: last.tinggi, satuan: 'm', min: 1.8, max: 40 },
@@ -1209,7 +969,7 @@ class App {
       for (const id of sel.instances) {
         const i = this.root.instances.get(id);
         const d = this.root.defs.get(i.defId);
-        instances.push({ defId: i.defId, m: [...i.m], mat: i.mat || null, kel: i.kel || null, hidden: !!i.hidden, def: { name: d.name, type: d.type, meta: d.meta, geo: d.model.toJSON() } });
+        instances.push({ defId: i.defId, m: [...i.m], mat: i.mat || null, kel: i.kel || null, lapis: i.lapis || null, hidden: !!i.hidden, def: { name: d.name, type: d.type, meta: d.meta, geo: d.model.toJSON() } });
       }
     }
     const b = new THREE.Box3();
@@ -1264,6 +1024,7 @@ class App {
         const M = new THREE.Matrix4().makeTranslation(delta.x, delta.y, delta.z).multiply(new THREE.Matrix4().fromArray(ci.m));
         const nid = this.root.addInstance(defId, M, ci.mat);
         if (ci.hidden) this.root.instances.get(nid).hidden = true;
+        if (ci.lapis) this.root.instances.get(nid).lapis = ci.lapis;
         if (ci.kel) {
           if (!kelBaru.has(ci.kel)) kelBaru.set(ci.kel, this.root.newId());
           this.root.instances.get(nid).kel = kelBaru.get(ci.kel);
@@ -1362,14 +1123,15 @@ class App {
     setTimeout(() => this.viewer.resize(), 0);
   }
 
-  showPanelSection(id) {
-    if (document.body.classList.contains('no-panel')) this.togglePanel();
-    document.getElementById(id).scrollIntoView({ behavior: 'smooth' });
+  toggleBilahGudang() {
+    document.body.classList.toggle('no-gudang');
+    setTimeout(() => this.viewer.resize(), 0);
   }
 
   setUnitPref(u) {
     setUnit(u);
     localStorage.setItem('esa.satuan', u);
+    this.setDirty(this.dirty);
     this.refresh();
     this.flash('Satuan: ' + UNITS[u].label);
   }
@@ -1406,11 +1168,11 @@ class App {
     document.querySelectorAll('#materials [data-mat]').forEach((b) => b.classList.toggle('active', b.dataset.mat === this.currentMaterial));
   }
 
-  iconButton(icon, title, onClick, key = '') {
+  iconButton(icon, title, onClick) {
     const b = document.createElement('button');
     b.className = 'icon';
     b.title = title;
-    b.innerHTML = ICONS[icon] + (key ? `<span class="key">${key}</span>` : '');
+    b.innerHTML = ICONS[icon];
     b.addEventListener('click', () => {
       onClick();
       b.blur();
@@ -1424,7 +1186,8 @@ class App {
     document.getElementById('viewport').style.setProperty('--kursor', kursorAlat(name));
     this.clearVCB();
     this.tool.activate();
-    document.querySelectorAll('#toolbar button').forEach((b) => b.classList.toggle('active', b.dataset.tool === name));
+    document.querySelectorAll('button[data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === name));
+    document.getElementById('alat-nama').textContent = JUDUL_ALAT[name] || '';
     document.getElementById('viewport').className = 'tool-' + name;
   }
 
@@ -1641,7 +1404,7 @@ class App {
     }
     for (const id of [...this.sel.instances]) {
       const i = this.root.instances.get(id);
-      if (i.hidden && !kelTampak.has(i.kel)) this.sel.instances.delete(id);
+      if ((i.hidden && !kelTampak.has(i.kel)) || (!this.viewer.tampak(i, this.root.defs.get(i.defId)) && !kelTampak.has(i.kel))) this.sel.instances.delete(id);
     }
     const hl = highlight || this.sel;
     this.dimHighlight = hl.dims || new Set();
@@ -1651,6 +1414,7 @@ class App {
     this.viewer.rebuild(this.model, hl, this.hoverFace);
     this.updateInfo();
     this.updateComponentPanel();
+    this.segarkanPanel();
   }
 
   barisIsiPalet(meta) {
@@ -1675,13 +1439,13 @@ class App {
         if (b) html += row('Posisi', `${formatLength(b.min.x, false)}; ${formatLength(b.min.y, false)}; ${formatLength(b.min.z, false)}`) + row('Ukuran (X×Y×Z)', dims(b));
         if (inst.mat) html += row('Warna', materialName(inst.mat));
         if (d.meta && d.meta.jenis === 'rak') {
-          html += row('Posisi palet', d.meta.posisiPalet) + this.barisIsiPalet(d.meta);
+          html += this.barisIsiPalet(d.meta);
           if (d.meta.elevasi?.length) html += row('Atas balok', d.meta.elevasi.map((z) => formatLength(z, false)).join(' · '));
           if (d.meta.beamToBeamHitung?.length) html += row('Beam to beam', [...new Set(d.meta.beamToBeamHitung.map((z) => formatLength(z, false)))].join(' / '));
           if (d.meta.tinggiBarang) html += row('Tinggi barang', formatLength(d.meta.tinggiBarang));
           if (d.meta.bayUnderpass?.length) html += row('Bay underpass', d.meta.bayUnderpass.join(', '));
         }
-        if (d.meta?.jenis === 'blok') html += row('Posisi palet', d.meta.posisiPalet) + row('Susunan', `${d.meta.dalam} dalam × ${d.meta.tingkat} tingkat`) + this.barisIsiPalet(d.meta);
+        if (d.meta?.jenis === 'blok') html += row('Susunan', `${d.meta.dalam} dalam × ${d.meta.tingkat} tingkat`) + this.barisIsiPalet(d.meta);
         if (d.meta?.jenis === 'tulisan') html += row('Tinggi huruf', formatLength(d.meta.tinggi)) + row('Tebal huruf', d.meta.tebal > 0 ? formatLength(d.meta.tebal) : 'datar');
         if (d.meta?.jenis === 'orang') html += row('Tinggi badan', formatLength(d.meta.tinggi)) + row('Tinggi mata', formatLength(d.meta.tinggiMata)) + row('Pose', POSE[d.meta.pose] || d.meta.pose);
         if (d.meta?.jenis === 'lampu') html += row('Cahaya', `${d.meta.lumen.toLocaleString('id-ID')} lm · ${d.meta.suhu} K`) + row('Tinggi pasang', formatLength(d.meta.tinggi));
@@ -1693,9 +1457,6 @@ class App {
         const kels = new Set([...instances].map((id) => this.root.instances.get(id).kel || 0));
         if (kels.size === 1 && !kels.has(0)) html += row('Grup', `berisi ${this.root.kelompok([...kels][0]).length} objek`);
         html += row('Grup/komponen', instances.size) + row('Jenis', defs.size);
-        let pp = 0;
-        for (const id of instances) pp += this.root.defs.get(this.root.instances.get(id).defId).meta?.posisiPalet || 0;
-        if (pp) html += row('Posisi palet', pp);
       }
     }
     const dsel = this.sel.dims;
@@ -1705,7 +1466,7 @@ class App {
     }
     if (this.sel.guides.size) html += row('Garis bantu', this.sel.guides.size);
     if (this.sel.labels.size) html += row('Teks', this.sel.labels.size);
-    if (!faces.size && !edges.size && !instances.size && !dsel.size && !this.sel.guides.size && !this.sel.labels.size) html = '<div class="empty">Belum ada yang dipilih</div>';
+    if (!faces.size && !edges.size && !instances.size && !dsel.size && !this.sel.guides.size && !this.sel.labels.size) html = '<div class="empty">Tidak ada yang dipilih.</div>';
     else if (faces.size || edges.size) {
       if (faces.size) {
         let area = 0;
@@ -1776,6 +1537,8 @@ class App {
   // ---------- urungkan / ulangi ----------
   // catat langkah urungkan untuk model yang sedang diedit
   commit(before) {
+    this.tandaiLapisanBaru(before);
+    this.jadwalPeriksa();
     this.undoStack.push({ key: this.ctx ? this.ctx.defId : 'root', data: before });
     if (this.undoStack.length > 200) this.undoStack.shift();
     this.redoStack = [];
@@ -1807,6 +1570,7 @@ class App {
     this.resetToolMemory();
     this.setDirty(true);
     this.refresh();
+    this.jadwalPeriksa();
   }
 
   redo() {
@@ -1821,6 +1585,7 @@ class App {
     this.resetToolMemory();
     this.setDirty(true);
     this.refresh();
+    this.jadwalPeriksa();
   }
 
   // setelah urungkan, alat tidak boleh lagi mengubah operasi terakhir lewat ketikan ukuran
@@ -1852,8 +1617,8 @@ class App {
     this.dirty = d;
     const name = this.filePath ? this.filePath.split(/[\\/]/).pop() : 'Tanpa judul';
     const inside = this.ctx ? ' › ' + (this.root.defs.get(this.ctx.defId)?.name || '') : '';
-    document.getElementById('docname').textContent = name + (d ? ' •' : '') + inside;
-    document.title = `${name}${d ? ' •' : ''} — Esa`;
+    document.getElementById('docname').textContent = `${this.filePath ? name : 'Tanpa Judul'}${d ? ' •' : ''}${inside} — ${{ m: 'Meter', cm: 'Sentimeter', mm: 'Milimeter' }[getUnit()]}`;
+    document.title = `Esa — ${this.filePath ? name : 'Tanpa Judul'}${d ? ' •' : ''}`;
   }
 
   // ---------- berkas ----------
@@ -1865,9 +1630,13 @@ class App {
     this.redoStack = [];
     this.filePath = null;
     this.mapping = null;
+    this.siapkanDokumen();
+    this.viewer.sembunyiLepas = false;
+    this.resetPandangan();
     this.clearSelection(false);
     this.setDirty(false);
     this.refresh();
+    this.jadwalPeriksa(0);
     this.viewer.zoomExtents(this.model);
     this.buangOtomatis();
     this.layarAwal();
@@ -1918,6 +1687,9 @@ class App {
       this.filePath = res.path || null;
       this.undoStack = [];
       this.redoStack = [];
+      this.mapping = j.mapping || null;
+      this.muatTambahan(j);
+      this.resetPandangan();
       this.clearSelection(false);
       this.setDirty(false);
       this.refresh();
@@ -1925,7 +1697,7 @@ class App {
       if (j.kamera) this.setCameraState(j.kamera);
       else this.viewer.zoomExtents(this.model);
       this.renderSettings = renderSettings(j.render);
-      this.mapping = j.mapping || null;
+      this.jadwalPeriksa(50);
       this.studio.result = null;
       this.viewer.grid.scale.setScalar(1);
       return true;
@@ -2331,6 +2103,6 @@ function pickFile() {
   });
 }
 
-Object.assign(App.prototype, GUDANG, PUSTAKA, AWAL, TulisanMixin);
+Object.assign(App.prototype, UI, GUDANG2, GUDANG, PUSTAKA, AWAL, TulisanMixin);
 window.app = new App();
 window.app.mulaiAwal();

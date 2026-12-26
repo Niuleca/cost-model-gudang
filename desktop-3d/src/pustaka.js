@@ -111,7 +111,7 @@ export const PUSTAKA = {
     const isi = () => {
       const q = cari.value.trim().toLowerCase();
       const list = KATALOG.filter((i) => (q ? (i.nama + ' ' + i.kat).toLowerCase().includes(q) : i.kat === pilih.value));
-      grid.innerHTML = list.map((i) => `<div class="lib-item" draggable="true" data-id="${i.id}" title="${esc(i.nama)} — seret ke lantai, atau klik lalu klik di lantai"><img draggable="false" src="${gambarKecil(i.id)}" alt=""/><span>${esc(i.nama)}</span></div>`).join('') || '<div class="empty small">Tidak ada yang cocok. Model lain bisa diimpor (Gudang › Impor Model 3D).</div>';
+      grid.innerHTML = list.map((i) => `<div class="lib-item" draggable="true" data-id="${i.id}" title="${esc(i.nama)} — seret ke lantai, atau klik lalu klik di lantai"><img draggable="false" src="${gambarKecil(i.id)}" alt=""/><span>${esc(i.nama)}</span></div>`).join('') || '<div class="empty small">Tidak ada yang cocok. Model lain bisa diimpor (Berkas › Impor Model 3D).</div>';
       for (const el of grid.querySelectorAll('.lib-item')) {
         el.addEventListener('click', () => this.taruhBarang(el.dataset.id, true));
         el.addEventListener('dragstart', (e) => {

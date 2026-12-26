@@ -9,7 +9,7 @@ const Z = new THREE.Vector3(0, 0, 1);
 
 // bidang gambar: kunci panah (sumbu) > bidang di bawah kursor > lantai datar setinggi titik
 // e (posisi kursor) dipakai saat bergerak; saat klik, arah dari gerakan terakhir dipakai lagi
-function drawPlane(tool, inf, point, e = null) {
+export function drawPlane(tool, inf, point, e = null) {
   let n;
   if (tool.lock) n = AXES[tool.lock].dir.clone();
   else {
@@ -34,7 +34,7 @@ function drawPlane(tool, inf, point, e = null) {
 }
 
 // basis (u, v) di bidang dengan normal n, u sejajar sumbu dunia bila bisa
-function planeBasis(n) {
+export function planeBasis(n) {
   const pick = [AXES.x.dir, AXES.y.dir, AXES.z.dir].find((a) => Math.abs(a.dot(n)) < 1e-6);
   const u = pick ? pick.clone() : new THREE.Vector3().crossVectors(n, Math.abs(n.z) < 0.9 ? Z : AXES.x.dir).normalize();
   const v = new THREE.Vector3().crossVectors(n, u).normalize();
@@ -42,7 +42,7 @@ function planeBasis(n) {
 }
 
 // titik kursor di bidang: titik inferensi diproyeksikan, atau perpotongan sinar dengan bidang
-function pointOnPlane(tool, e, plane, start) {
+export function pointOnPlane(tool, e, plane, start) {
   const inf = infer(tool.viewer, tool.model, e.x, e.y, { start, plane, lockAxis: null });
   tool.lastInf = inf;
   if (inf && inf.type !== 'face' && inf.type !== 'ground') {
@@ -549,7 +549,7 @@ export class ScaleTool extends TransformTool {
     if (!super.grab(e)) return false;
     const rak = this.ents.instances.some((id) => this.app.root.defs.get(this.model.instances.get(id)?.defId)?.meta?.jenis === 'rak');
     if (rak) {
-      this.app.flash('Rak tidak bisa diskala (jumlah palet akan salah). Buat rak baru lewat Gudang › Buat Rak Palet.', 5000);
+      this.app.flash('Rak tidak bisa diskala (jumlah palet akan salah). Buat rak baru lewat Desain Gudang › Buat Rak Palet.', 5000);
       return false;
     }
     return true;

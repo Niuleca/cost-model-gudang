@@ -43,7 +43,7 @@ export class Model {
         ? { defs: [...this.defs.values()].map((d) => ({ id: d.id, name: d.name, type: d.type, meta: d.meta || null, geo: d.model.toJSON() })) }
         : {}),
       ...(this.instances.size
-        ? { inst: [...this.instances.values()].map((i) => ({ id: i.id, defId: i.defId, m: i.m, mat: i.mat || null, ...(i.hidden ? { hidden: true } : {}), ...(i.locked ? { locked: true } : {}), ...(i.kel ? { kel: i.kel } : {}) })) }
+        ? { inst: [...this.instances.values()].map((i) => ({ id: i.id, defId: i.defId, m: i.m, mat: i.mat || null, ...(i.hidden ? { hidden: true } : {}), ...(i.locked ? { locked: true } : {}), ...(i.kel ? { kel: i.kel } : {}), ...(i.lapis ? { lapis: i.lapis } : {}) })) }
         : {}),
       ...(this.guides.size ? { guide: [...this.guides.values()].map((g) => ({ id: g.id, kind: g.kind, p: g.p.toArray(), dir: g.dir ? g.dir.toArray() : null })) } : {}),
       ...(this.labels.size ? { label: [...this.labels.values()].map((l) => ({ id: l.id, p: l.p.toArray(), q: l.q.toArray(), text: l.text })) } : {}),
@@ -68,7 +68,7 @@ export class Model {
       model.fromJSON(d.geo);
       this.defs.set(d.id, { id: d.id, name: d.name, type: d.type, meta: d.meta || null, model });
     }
-    for (const i of j.inst || []) this.instances.set(i.id, { id: i.id, defId: i.defId, m: [...i.m], mat: i.mat || null, hidden: !!i.hidden, locked: !!i.locked, ...(i.kel ? { kel: i.kel } : {}) });
+    for (const i of j.inst || []) this.instances.set(i.id, { id: i.id, defId: i.defId, m: [...i.m], mat: i.mat || null, hidden: !!i.hidden, locked: !!i.locked, ...(i.kel ? { kel: i.kel } : {}), ...(i.lapis ? { lapis: i.lapis } : {}) });
     for (const g of j.guide || []) this.guides.set(g.id, { id: g.id, kind: g.kind, p: new Vector3(...g.p), dir: g.dir ? new Vector3(...g.dir) : null });
     for (const l of j.label || []) this.labels.set(l.id, { id: l.id, p: new Vector3(...l.p), q: new Vector3(...l.q), text: l.text });
     for (const d of j.dim || []) {

@@ -14,6 +14,10 @@ export function buildMenuBar(root, menus) {
         list.insertAdjacentHTML('beforeend', '<div class="menu-sep"></div>');
         continue;
       }
+      if (it.head) {
+        list.insertAdjacentHTML('beforeend', `<div class="menu-head">${it.head}</div>`);
+        continue;
+      }
       const el = document.createElement('div');
       el.className = 'menu-item';
       const disabled = it.enabled && !it.enabled();
@@ -30,6 +34,8 @@ export function buildMenuBar(root, menus) {
           // daftar panjang digeser ke atas supaya tidak keluar layar
           el.addEventListener('mouseenter', () => {
             sub.style.top = '';
+            sub.classList.remove('kiri');
+            if (sub.getBoundingClientRect().right > window.innerWidth - 4) sub.classList.add('kiri');
             const lebih = sub.getBoundingClientRect().bottom - window.innerHeight + 6;
             if (lebih > 0) sub.style.top = `${-6 - lebih}px`;
           });
@@ -57,7 +63,9 @@ export function buildMenuBar(root, menus) {
     const show = () => {
       close();
       renderItems(list, m.items); // status centang/aktif dihitung ulang setiap dibuka
+      list.classList.remove('kanan');
       menu.classList.add('open');
+      if (list.getBoundingClientRect().right > window.innerWidth - 4) list.classList.add('kanan');
       open = menu;
     };
     title.addEventListener('mousedown', (e) => {

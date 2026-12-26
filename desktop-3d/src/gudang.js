@@ -90,7 +90,7 @@ function infoLevel(v) {
   return html;
 }
 
-function spekRak(v) {
+export function spekRak(v) {
   const lv = hitungLevel(v);
   const tingkat = lv.elevasi.length + (v.lantaiDasar ? 1 : 0);
   const bebas = v.tinggiUnderpass;
@@ -104,7 +104,7 @@ export const GUDANG = {
     const last = { ...RACK_DEFAULTS, ...(this.lastRack || {}) };
     const r = await showDialog({
       title: 'Buat Rak Palet Selektif',
-      note: 'Tinggi level dihitung dari palet + barang + clearance + balok (bisa diganti dengan beam to beam). Untuk banyak rak sekaligus pakai Gudang › Rak Massal di Area.',
+      note: 'Tinggi level dihitung dari palet + barang + clearance + balok (bisa diganti dengan beam to beam). Untuk banyak rak sekaligus pakai Desain Gudang › Rak Massal di Area.',
       fields: isianRak(last, { tunggal: true }),
       live: (v) => infoLevel(v) + `<br>Posisi palet: <b>${nf(buildRackInfo(v))}</b>`,
       wide: true,
@@ -286,7 +286,7 @@ export const GUDANG = {
     ids.forEach((id) => this.sel.instances.add(id));
     this.setTool('select');
     this.commit(before);
-    this.flash(`${ids.length} rak dibuat (${nf(hasil.total)} posisi palet). Satu grup: klik 2x untuk memilih satu rak. Ulangi dengan pengaturan lain: Ctrl+Z lalu Gudang › Rak Massal di area terakhir.`, 6000);
+    this.flash(`${ids.length} rak dibuat (${nf(hasil.total)} posisi palet). Satu grup: klik 2x untuk memilih satu rak. Ulangi dengan pengaturan lain: Ctrl+Z lalu Desain Gudang › Rak Massal di area terakhir.`, 6000);
   },
 
   // ---------- blok tumpuk ----------
@@ -367,7 +367,7 @@ export const GUDANG = {
     if (this.ctx) this.exitEdit();
     this.tool.cancel();
     const awal = dataMapping(this.root, 'grup');
-    if (!awal.area.length) return this.flash('Belum ada rak di model. Buat dulu lewat Gudang › Rak Massal di Area.', 5000);
+    if (!awal.area.length) return this.flash('Belum ada rak di model. Buat dulu lewat Desain Gudang › Rak Massal di Area.', 5000);
     const pisahAwal = dataMapping(this.root).cara;
     const pilihan = { grup: awal, satu: awal.bisaPisah ? dataMapping(this.root, 'satu') : awal };
     // kop gambar diingat di komputer ini; rencana & nama area disimpan bersama berkas .esa

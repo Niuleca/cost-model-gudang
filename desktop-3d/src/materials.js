@@ -34,6 +34,8 @@ export const LIBRARY = [
     { id: 'rak-lubang', nama: 'Lubang tiang rak', warna: '#1c2f6b' },
     { id: 'dinding-panel', nama: 'Dinding panel sandwich', tekstur: 'gelombang', warna: '#dfe3e6', ukuran: 1 },
     { id: 'atap-spandek', nama: 'Atap spandek', tekstur: 'gelombang', warna: '#9fb0bf', ukuran: 1 },
+    { id: 'atap-tembus', nama: 'Atap tembus pandang', warna: '#9fb0bf', transparan: 0.16 },
+    { id: 'baja', nama: 'Rangka baja', warna: '#8f979f' },
     { id: 'lampu-nyala', nama: 'Lampu (menyala saat render)', warna: '#fff4d6', nyala: true },
   ] },
   { grup: 'Material', items: [
