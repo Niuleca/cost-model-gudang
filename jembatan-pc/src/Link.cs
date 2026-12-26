@@ -12,7 +12,8 @@ namespace JembatanPC
     public static class Msg
     {
         public const byte Hello = 1, Ping = 2, Enter = 3, Leave = 4, Move = 5, Button = 6, Key = 7,
-            Release = 8, FileBegin = 9, FileChunk = 10, FileEnd = 11, FileAbort = 12;
+            Release = 8, FileBegin = 9, FileChunk = 10, FileEnd = 11, FileAbort = 12,
+            ListRequest = 13, ListReply = 14, GetRequest = 15, Clipboard = 16;
 
         public static byte[] Make(byte type, params object[] values)
         {
@@ -31,6 +32,13 @@ namespace JembatanPC
             w.Flush();
             return ms.ToArray();
         }
+    }
+
+    public sealed class Entry
+    {
+        public string Name;
+        public bool IsFolder;
+        public long Size;
     }
 
     public sealed class Link : IDisposable
@@ -52,6 +60,9 @@ namespace JembatanPC
         long incomingSize;
 
         public string DownloadDir;
+        public volatile string ShareDir;   // folder yang boleh dilihat komputer lain
+        public Action<string, List<Entry>> OnList = delegate { };
+        readonly List<Entry> listing = new List<Entry>();
         public Action<byte, BinaryReader> OnMessage = delegate { };
         public Action<string> OnStatus = delegate { };
 
@@ -287,6 +298,16 @@ namespace JembatanPC
                     case Msg.FileAbort:
                         AbortIncoming();
                         break;
+                    case Msg.ListRequest:
+                        ReplyList(r.ReadString());
+                        break;
+                    case Msg.ListReply:
+                        ReadList(r);
+                        break;
+                    case Msg.GetRequest:
+                        var wanted = Resolve(r.ReadString());
+                        if (wanted != null && File.Exists(wanted)) SendFile(wanted);
+                        break;
                     default:
                         OnMessage(type, r);
                         break;
@@ -294,6 +315,82 @@ namespace JembatanPC
             }
             catch (UnauthorizedAccessException e) { AbortIncoming(); OnStatus("Gagal menyimpan: " + e.Message); }
             catch (DirectoryNotFoundException e) { AbortIncoming(); OnStatus("Gagal menyimpan: " + e.Message); }
+        }
+
+        public const int MaxClipboard = 60000;
+
+        public void RequestList(string relative) { Send(Msg.Make(Msg.ListRequest, relative)); }
+        public void RequestFile(string relative) { Send(Msg.Make(Msg.GetRequest, relative)); }
+
+        // Jalur dari komputer lain tidak boleh keluar dari folder yang dibagikan.
+        public string Resolve(string relative)
+        {
+            var share = ShareDir;
+            if (string.IsNullOrEmpty(share)) return null;
+            try
+            {
+                var sep = Path.DirectorySeparatorChar;
+                var root = Path.GetFullPath(share).TrimEnd(sep);
+                var rel = relative.Replace('\\', sep).Replace('/', sep);
+                if (Path.IsPathRooted(rel)) return null;
+                var full = Path.GetFullPath(root + sep + rel).TrimEnd(sep);
+                return full == root || full.StartsWith(root + sep, StringComparison.Ordinal) ? full : null;
+            }
+            catch (ArgumentException) { return null; }
+            catch (NotSupportedException) { return null; }
+            catch (PathTooLongException) { return null; }
+        }
+
+        void ReplyList(string relative)
+        {
+            var entries = new List<Entry>();
+            var dir = Resolve(relative);
+            try
+            {
+                if (dir != null)
+                    foreach (var info in new DirectoryInfo(dir).GetFileSystemInfos())
+                    {
+                        if ((info.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0) continue;
+                        var file = info as FileInfo;
+                        entries.Add(new Entry { Name = info.Name, IsFolder = file == null, Size = file == null ? 0 : file.Length });
+                        if (entries.Count == 5000) break;
+                    }
+            }
+            catch (IOException) { OnStatus("Folder tidak bisa dibaca"); }
+            catch (UnauthorizedAccessException) { OnStatus("Folder tidak bisa dibaca"); }
+
+            // Dipecah supaya muat dalam satu bingkai.
+            int at = 0;
+            do
+            {
+                var ms = new MemoryStream();
+                var w = new BinaryWriter(ms);
+                int n = Math.Min(50, entries.Count - at);
+                w.Write(Msg.ListReply);
+                w.Write(relative);
+                w.Write(at == 0);
+                w.Write(at + n >= entries.Count);
+                w.Write(n);
+                for (int i = at; i < at + n; i++)
+                {
+                    w.Write(entries[i].Name);
+                    w.Write(entries[i].IsFolder);
+                    w.Write(entries[i].Size);
+                }
+                w.Flush();
+                Send(ms.ToArray());
+                at += n;
+            } while (at < entries.Count);
+        }
+
+        void ReadList(BinaryReader r)
+        {
+            var relative = r.ReadString();
+            if (r.ReadBoolean()) listing.Clear();
+            bool last = r.ReadBoolean();
+            for (int n = r.ReadInt32(); n > 0; n--)
+                listing.Add(new Entry { Name = r.ReadString(), IsFolder = r.ReadBoolean(), Size = r.ReadInt64() });
+            if (last) OnList(relative, new List<Entry>(listing));
         }
 
         public static string SafeName(string name)

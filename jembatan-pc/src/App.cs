@@ -9,7 +9,7 @@ using System.Threading;
 using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("JembatanPC")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.0.0")]
 
 namespace JembatanPC
 {
@@ -25,6 +25,16 @@ namespace JembatanPC
         readonly string downloads = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "JembatanPC");
 
+        readonly Button browse = new Button(), change = new Button();
+        readonly Label shareLabel = new Label();
+        readonly CheckBox clip = new CheckBox();
+        Browser browser;
+        string lastClip;
+        volatile string share = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern bool AddClipboardFormatListener(IntPtr window);
+
         volatile bool running;
         volatile Link link;
         TcpListener listener;
@@ -33,11 +43,11 @@ namespace JembatanPC
 
         MainForm()
         {
-            Text = "JembatanPC v1";
+            Text = "JembatanPC v2";
             Font = new Font("Segoe UI", 9f);
             AutoScaleDimensions = new SizeF(96, 96);
             AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(460, 470);
+            ClientSize = new Size(460, 570);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             AllowDrop = true;
@@ -57,9 +67,15 @@ namespace JembatanPC
             Place(start, "Mulai", 14, 210, 120, 32);
             Place(send, "Kirim file...", 142, 210, 120, 32);
             Place(open, "Folder terima", 270, 210, 120, 32);
-            Place(status, "Belum tersambung", 14, 252, 432, 22);
+            Place(browse, "Lihat file komputer lain...", 14, 248, 248, 32);
+            Place(shareLabel, "Folder yang dibagikan: " + share, 14, 292, 340, 36);
+            shareLabel.AutoEllipsis = true;
+            Place(change, "Ganti...", 366, 290, 80, 28);
+            Place(clip, "Bagikan clipboard (copy di sini, paste di sana)", 14, 330, 430, 24);
+            clip.Checked = true;
+            Place(status, "Belum tersambung", 14, 362, 432, 22);
             status.Font = new Font(Font, FontStyle.Bold);
-            Place(log, null, 14, 278, 432, 178);
+            Place(log, null, 14, 388, 432, 170);
             log.HorizontalScrollbar = true;
 
             rbMain.Checked = true;
@@ -69,6 +85,23 @@ namespace JembatanPC
             {
                 using (var d = new OpenFileDialog { Multiselect = true })
                     if (d.ShowDialog(this) == DialogResult.OK) Queue(d.FileNames);
+            };
+            browse.Click += delegate
+            {
+                if (link == null) return;
+                if (browser == null || browser.IsDisposed) { browser = new Browser(link); browser.Show(); }
+                else browser.Activate();
+            };
+            change.Click += delegate
+            {
+                using (var d = new FolderBrowserDialog { SelectedPath = share })
+                {
+                    if (d.ShowDialog(this) != DialogResult.OK) return;
+                    share = d.SelectedPath;
+                    shareLabel.Text = "Folder yang dibagikan: " + share;
+                    var l = link;
+                    if (l != null) l.ShareDir = share;
+                }
             };
             open.Click += delegate
             {
@@ -119,7 +152,8 @@ namespace JembatanPC
                 ? "Isi IP dan kode yang tampil di komputer kedua.\nTombol Scroll Lock = tarik kursor kembali ke komputer ini."
                 : "IP komputer ini: " + LocalIps() + "\nMasukkan IP dan kode ini di komputer utama.";
             start.Text = running ? "Berhenti" : "Mulai";
-            send.Enabled = link != null;
+            send.Enabled = browse.Enabled = link != null;
+            if (link == null && browser != null) { browser.Close(); browser = null; }
         }
 
         void Queue(string[] paths)
@@ -131,6 +165,39 @@ namespace JembatanPC
                 if (File.Exists(p)) l.SendFile(p);
                 else Log("Folder belum didukung, kompres ke ZIP dulu: " + Path.GetFileName(p));
             }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            AddClipboardFormatListener(Handle);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg == 0x31D) ClipboardChanged(); // WM_CLIPBOARDUPDATE
+        }
+
+        void ClipboardChanged()
+        {
+            var l = link;
+            if (l == null || !clip.Checked) return;
+            string text;
+            try { text = Clipboard.ContainsText() ? Clipboard.GetText() : null; }
+            catch (System.Runtime.InteropServices.ExternalException) { return; }
+            if (string.IsNullOrEmpty(text) || text == lastClip) return;
+            lastClip = text;
+            if (System.Text.Encoding.UTF8.GetByteCount(text) > Link.MaxClipboard) { Log("Teks clipboard terlalu besar, tidak dibagikan"); return; }
+            l.Send(Msg.Make(Msg.Clipboard, text));
+        }
+
+        void ReceiveClipboard(string text)
+        {
+            if (!clip.Checked || text.Length == 0) return;
+            lastClip = text; // supaya tidak dikirim balik
+            try { Clipboard.SetDataObject(text, true, 5, 50); }
+            catch (System.Runtime.InteropServices.ExternalException) { Log("Clipboard sedang dipakai program lain"); }
         }
 
         void Ui(Action a)
@@ -185,16 +252,32 @@ namespace JembatanPC
                     link = l;
                     lastError = null;
                     var current = l;
+                    l.ShareDir = share;
                     l.OnStatus = delegate(string s) { Ui(delegate { Log(s); }); };
+                    l.OnList = delegate(string path, List<Entry> items)
+                    {
+                        Ui(delegate { if (browser != null && !browser.IsDisposed) browser.ShowList(path, items); });
+                    };
                     if (!main)
                     {
                         inj = new Injector(l);
-                        l.OnMessage = inj.Handle;
+                        var injector = inj;
+                        l.OnMessage = delegate(byte t, BinaryReader r)
+                        {
+                            if (t != Msg.Clipboard) { injector.Handle(t, r); return; }
+                            var text = r.ReadString();
+                            Ui(delegate { ReceiveClipboard(text); });
+                        };
                     }
                     else
                     {
                         l.OnMessage = delegate(byte t, BinaryReader r)
                         {
+                            if (t == Msg.Clipboard)
+                            {
+                                var text = r.ReadString();
+                                Ui(delegate { ReceiveClipboard(text); });
+                            }
                             if (t != Msg.Leave) return;
                             double ratio = r.ReadDouble();
                             Ui(delegate { if (capture != null) capture.Leave(ratio); });
@@ -262,7 +345,7 @@ namespace JembatanPC
         static void Main()
         {
             bool first;
-            using (new Mutex(true, "JembatanPC-v1", out first))
+            using (new Mutex(true, "JembatanPC-v2", out first))
             {
                 if (!first) return;
                 Native.SetProcessDPIAware();

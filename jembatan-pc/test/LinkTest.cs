@@ -82,6 +82,28 @@ class LinkTest
         Check(Link.SafeName("..\\..\\Windows\\x.exe") == "x.exe" && Link.SafeName("../../etc/passwd") == "passwd"
               && Link.SafeName("..") == "file" && Link.SafeName("a:b?.txt") == "a_b_.txt", "nama file berbahaya dibersihkan");
 
+        var shared = Path.Combine(dir, "bagi");
+        Directory.CreateDirectory(Path.Combine(shared, "sub"));
+        for (int i = 0; i < 300; i++) File.WriteAllText(Path.Combine(shared, "sub", "berkas " + i + ".txt"), "isi " + i);
+        File.WriteAllText(Path.Combine(dir, "rahasia.txt"), "x");
+        a.ShareDir = shared;
+        System.Collections.Generic.List<Entry> list = null;
+        var listed = new AutoResetEvent(false);
+        b.OnList = delegate(string p, System.Collections.Generic.List<Entry> e) { list = e; listed.Set(); };
+        b.RequestList("");
+        Check(listed.WaitOne(5000) && list.Count == 1 && list[0].IsFolder && list[0].Name == "sub", "daftar folder utama");
+        b.RequestList("sub");
+        Check(listed.WaitOne(5000) && list.Count == 300, "daftar 300 file");
+        b.RequestList("..");
+        Check(listed.WaitOne(5000) && list.Count == 0, "daftar di luar folder ditolak");
+        b.RequestFile("..\\rahasia.txt");
+        b.RequestFile(Path.Combine(dir, "rahasia.txt"));
+        b.RequestFile("sub\\berkas 7.txt");
+        var taken = Path.Combine(dir, "b", "berkas 7.txt");
+        for (int i = 0; i < 50 && !File.Exists(taken); i++) Thread.Sleep(100);
+        Check(File.Exists(taken) && File.ReadAllText(taken) == "isi 7", "ambil file dari komputer lain");
+        Check(!File.Exists(Path.Combine(dir, "b", "rahasia.txt")), "file di luar folder tidak bisa diambil");
+
         Thread.Sleep(10000);
         Check(ta.IsAlive && tb.IsAlive, "tetap tersambung saat diam 10 detik");
         b.Dispose();
